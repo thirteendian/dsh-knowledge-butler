@@ -1,0 +1,9 @@
+# 打包时排除本机虚拟环境、字节码与临时产物。
+# `files` 已把 server 收窄到 butlerd.py / kb / ocr / mcp_server.py，这里再兜一层。
+server/.venv/
+server/**/__pycache__/
+server/**/*.pyc
+.preview/
+.dsh/
+*.log
+.DS_Store

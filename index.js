@@ -33,6 +33,10 @@ export const inject = ['webServer', 'credentials', 'tools', 'systemPrompt'];
 
 const PLUGIN_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const ROUTE = '/api/knowledge-butler';
+// 写请求只接受本机回环地址；`Host` 是浏览器无法伪造的头，配合 `Origin` 可挡住
+// 任意网页对本机插件端口的 CSRF（跨站 fetch 一定带 Origin / Sec-Fetch-Site）。
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
+const NATIVE_WRITE_ROUTES = new Set(['/credential', '/credential/', '/admin/key', '/admin/key/', '/pick-dir', '/pick-dir/', '/settings', '/settings/']);
 const CREDENTIAL = 'SILICONFLOW_API_KEY';
 const MAX_BODY = 220 * 1024 * 1024; // 200MB 上传再留点余量
 const HEALTH_INTERVAL_MS = 10_000;
@@ -749,6 +753,12 @@ function createService({ ctx, log, settings }) {
     const search = url.search || '';
 
     try {
+      // 非 GET/HEAD 一律先过同源检查。没有 Origin 的本机脚本仍可用，但 Host 自带的
+      // 写接口要求 JSON（浏览器跨站表单只能发 text/plain/multipart，发不了 JSON）。
+      if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS' && !originAllowed(req, sub)) {
+        return sendJson(res, 403, fail('forbidden_origin', '仅允许本机同源写请求'));
+      }
+
       if (sub === '/ping' || sub === '/ping/') {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
           res.setHeader('allow', 'GET');
@@ -1046,6 +1056,42 @@ function parseJson(buffer) {
   } catch {
     return null;
   }
+}
+
+/**
+ * 判断写请求是否来自本机同源页面。
+ *
+ * - 浏览器跨站请求一定带 `Origin` 或 `Sec-Fetch-Site: cross-site`，直接拒绝；
+ * - 有 `Origin` 时要求 host 与 `Host` 完全一致（同时挡住 DNS rebinding 的异源 Host）；
+ * - 无 `Origin` 的本机 curl/脚本允许，但 Host 自带的写接口要求 JSON，避免
+ *   `<form enctype="text/plain">` 这类“无预检”的跨站提交被当成合法写请求。
+ */
+function originAllowed(req, sub) {
+  const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (site === 'cross-site') return false;
+
+  const host = String(req.headers.host || '').toLowerCase();
+  const hostname = host.replace(/:\d+$/, '');
+  if (!LOOPBACK_HOSTS.has(hostname)) return false;
+
+  const origin = req.headers.origin;
+  if (origin) {
+    let parsed;
+    try {
+      parsed = new URL(origin);
+    } catch {
+      return false;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return parsed.host.toLowerCase() === host;
+  }
+
+  // DELETE 没有 body，跨站浏览器也无法在不触发预检的情况下发出；本机脚本放行。
+  if (req.method === 'DELETE') return true;
+  if (NATIVE_WRITE_ROUTES.has(sub)) {
+    return String(req.headers['content-type'] || '').toLowerCase().includes('application/json');
+  }
+  return true;
 }
 
 function sendJson(res, status, payload) {

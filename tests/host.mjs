@@ -486,6 +486,33 @@ await check('POST /settings 拒未知键 / 空 patch / 非布尔', async () => {
   return '400/400/400 → 200 → 复原';
 });
 
+// ---- 写接口的同源保护（CSRF） ----
+
+await check('跨源写设置被拒（CSRF）', async () => {
+  const res = await request('POST', `${PREFIX}/settings`, { dockBar: false }, { origin: 'https://evil.example' });
+  assert(res.status === 403, `跨源写应当 403，实际 ${res.status}`);
+  assert(res.json.error.code === 'forbidden_origin', `错误码=${res.json.error.code}`);
+  const after = await request('GET', `${PREFIX}/settings`);
+  assert(after.json.data.dockBar === true, '被拒的跨源请求改了设置');
+  return '403 + 设置未变';
+});
+
+await check('同源写设置通过', async () => {
+  const res = await request('POST', `${PREFIX}/settings`, { dockBar: false }, { origin: base });
+  assert(res.status === 200, `同源写 HTTP ${res.status}：${res.text.slice(0, 200)}`);
+  assert(res.json.data.dockBar === false, '同源写没生效');
+  await request('POST', `${PREFIX}/settings`, { dockBar: true }, { origin: base });
+  return '200 + 生效';
+});
+
+await check('无 Origin 的非 JSON 写设置被拒', async () => {
+  const res = await request('POST', `${PREFIX}/settings`, '{"dockBar":false}', { 'content-type': 'text/plain' });
+  assert(res.status === 403, `text/plain 写应当 403，实际 ${res.status}`);
+  const after = await request('GET', `${PREFIX}/settings`);
+  assert(after.json.data.dockBar === true, '被拒的 text/plain 请求改了设置');
+  return '403 + 设置未变';
+});
+
 await check('kb_activity 计数：searches / cites / turn', () => {
   const activity = agentMod.kbActivity;
   assert(activity && typeof activity.note === 'function' && typeof activity.read === 'function', '没有导出 kbActivity');

@@ -106,24 +106,28 @@ def _open_in_app(path, page, app):
     Preview 没有跳页 API，只能打开到第一页（面板里的内嵌阅读器才是主力）。
     """
     path = os.path.abspath(path)
+    # 路径只经 osascript 的 argv 传入，绝不拼进 AppleScript 源码：
+    # 旧实现只把 `"` 替换成 `\"`，路径里出现 `\"` 就能闭合字符串执行 shell。
+    if any(ch in path for ch in ("\x00", "\r", "\n")):
+        raise KBError("bad_request", "PDF 路径包含控制字符", {"path": path})
     if app in ("skim", "auto") and os.path.isdir("/Applications/Skim.app"):
         script = (
-            'set theFile to POSIX file "%s"\n'
-            'tell application "Skim"\n'
-            "  set theDoc to open theFile\n"
-            "%s"
-            "end tell\n"
-        ) % (
-            path.replace('"', '\\"'),
-            (
-                "  tell theDoc to set current page to page %d of theDoc\n" % int(page)
-                if page
-                else ""
-            ),
+            "on run argv\n"
+            "  set theFile to POSIX file (item 1 of argv)\n"
+            '  tell application "Skim"\n'
+            "    set theDoc to open theFile\n"
+            "    if (count of argv) > 1 then\n"
+            "      tell theDoc to set current page to page (item 2 of argv as integer)\n"
+            "    end if\n"
+            "  end tell\n"
+            "end run\n"
         )
+        args = ["osascript", "-e", script, "--", path]
+        if page:
+            args.append(str(int(page)))
         try:
             subprocess.run(
-                ["osascript", "-e", script],
+                args,
                 check=True,
                 capture_output=True,
                 timeout=20,

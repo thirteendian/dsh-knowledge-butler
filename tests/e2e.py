@@ -22,6 +22,7 @@ import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
 DAEMON = os.path.join(ROOT, "server", "butlerd.py")
 KEEP = "--keep" in sys.argv
 
@@ -174,6 +175,7 @@ def run_suite(store_path):
         assert health.get("daemon_state") in ("ready", "degraded"), health.get("daemon_state")
         print(f"       version={health.get('version')} state={health.get('daemon_state')} degraded={health.get('degraded')}")
     check("未带 token 的请求被拒绝", lambda: call_unauth())
+    check("open-external 的 AppleScript 路径不拼进脚本", check_open_in_app_argv)
 
     print("\n[store / collection]")
     insp = check("POST /stores/inspect 识别不存在的路径", lambda: call("POST", "/stores/inspect", {"path": store_path}))
@@ -1038,6 +1040,33 @@ def call_unauth():
     except urllib.error.HTTPError as e:
         assert e.code in (401, 403), f"未带 token 返回 {e.code}，期望 401/403"
         return e.code
+
+
+def check_open_in_app_argv():
+    """P0-02：恶意路径必须作为 argv 单独传入，不能出现在 AppleScript 源码里。"""
+    from server.kb import service as svc
+
+    evil = '/tmp/kb-" & do shell script "true" & ".pdf'
+    captured = {}
+    original = svc.subprocess.run
+
+    def fake_run(args, **kwargs):
+        captured["args"] = list(args)
+        return subprocess.CompletedProcess(args, 0, b"", b"")
+
+    svc.subprocess.run = fake_run
+    try:
+        svc._open_in_app(evil, 7, "skim")
+    finally:
+        svc.subprocess.run = original
+
+    args = captured.get("args") or []
+    assert evil in args, f"路径没有作为单独 argv 传入：{args!r}"
+    if args and args[0] == "osascript":
+        script = args[2]
+        assert evil not in script, "恶意路径被拼进了 AppleScript 源码"
+        assert args[-1] == "7", f"页码没有作为 argv 传入：{args!r}"
+    return "argv 参数化"
 
 
 if __name__ == "__main__":
