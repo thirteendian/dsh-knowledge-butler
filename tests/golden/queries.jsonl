@@ -1,0 +1,45 @@
+{"query":"rule octave ascending descending","target":[{"slug":"en_rule_of_the_octave","page":1}],"mode":"keyword","note":"英文概念；ascending/descending 只出现在 p.1"}
+{"query":"scale degree chord cadence","target":[{"slug":"en_rule_of_the_octave","page":1}],"mode":"keyword","note":"p.1 的 scale degree 与 cadence"}
+{"query":"unfigured bass realization keyboard","target":[{"slug":"en_rule_of_the_octave","page":2}],"mode":"keyword","note":"partimento 段落的 unfigured bass"}
+{"query":"partimento Durante apprentices Naples","target":[{"slug":"en_rule_of_the_octave","page":2}],"mode":"keyword","note":"人名 + 城市锁定 p.2"}
+{"query":"solfeggio solfa syllables","target":[{"slug":"en_rule_of_the_octave","page":3}],"mode":"keyword","note":"p.3 的 solfeggio 段"}
+{"query":"singing lesson reading sight","target":[{"slug":"en_rule_of_the_octave","page":3}],"mode":"keyword","note":"p.3 末句 reading at sight"}
+{"query":"species counterpoint cantus firmus","target":[{"slug":"en_species_counterpoint","page":1}],"mode":"keyword","note":"对位书 p.1"}
+{"query":"Fux Gradus Parnassum five species","target":[{"slug":"en_species_counterpoint","page":1}],"mode":"keyword","note":"人名与书名"}
+{"query":"suspension prepared resolved step","target":[{"slug":"en_species_counterpoint","page":2}],"mode":"keyword","note":"p.2 的 suspension 规则"}
+{"query":"passing tone neighbor tone dissonance","target":[{"slug":"en_species_counterpoint","page":2}],"mode":"keyword","note":"p.2 的两种经过型不协和音"}
+{"query":"imitation canon invertible counterpoint","target":[{"slug":"en_species_counterpoint","page":3}],"mode":"keyword","note":"p.3 的模仿与卡农"}
+{"query":"subject another voice exchange","target":[{"slug":"en_species_counterpoint","page":3}],"mode":"keyword","note":"p.3 声部交换"}
+{"query":"figured bass thoroughbass numerals","target":[{"slug":"en_figured_bass","page":1}],"mode":"hybrid","note":"数字低音书 p.1"}
+{"query":"third sixth seventh intervals","target":[{"slug":"en_figured_bass","page":1}],"mode":"hybrid","note":"p.1 的音程数字"}
+{"query":"chromatic alteration accidental chord tone","target":[{"slug":"en_figured_bass","page":2}],"mode":"hybrid","note":"p.2 变化音"}
+{"query":"diminished seventh modulation resolution","target":[{"slug":"en_figured_bass","page":2}],"mode":"hybrid","note":"p.2 减七与转调"}
+{"query":"recitative continuo organ harpsichord","target":[{"slug":"en_figured_bass","page":3}],"mode":"hybrid","note":"p.3 宣叙调的持续低音"}
+{"query":"secco accompaniment declamation voice","target":[{"slug":"en_figured_bass","page":3}],"mode":"hybrid","note":"p.3 secco 伴奏"}
+{"query":"partimento solfeggio conservatorio Naples","target":[{"slug":"mixed_naples","page":1}],"mode":"hybrid","note":"混排 p.1 的训练体系"}
+{"query":"orphan students keyboard realization","target":[{"slug":"mixed_naples","page":1}],"mode":"hybrid","note":"orphan 只出现在混排 p.1"}
+{"query":"hexachord mutation six notes","target":[{"slug":"mixed_naples","page":2}],"mode":"hybrid","note":"混排 p.2 的六声音阶"}
+{"query":"clausula closure polyphonic voices","target":[{"slug":"mixed_naples","page":3}],"mode":"hybrid","note":"混排 p.3 的收束"}
+{"query":"solfa syllables scale degrees","target":[{"slug":"en_rule_of_the_octave","page":3}],"mode":"hybrid","note":"跨文档干扰：solfa 只在英文书 p.3"}
+{"query":"octave tonic degree scale","target":[{"slug":"en_rule_of_the_octave","page":1}],"mode":"hybrid","note":"p.1 的音阶八度"}
+{"query":"数字低音 和弦标记","target":[{"slug":"zh_digital_bass","page":1}],"mode":"keyword","note":"中文笔记 p.1"}
+{"query":"终止式 导音 解决","target":[{"slug":"zh_digital_bass","page":2}],"mode":"keyword","note":"中文笔记 p.2"}
+{"query":"转位 六四和弦 不协和音","target":[{"slug":"zh_digital_bass","page":3}],"mode":"keyword","note":"中文笔记 p.3"}
+{"query":"装饰音 颤音 波音","target":[{"slug":"zh_ornament","page":1}],"mode":"keyword","note":"装饰音笔记 p.1"}
+{"query":"倚音 回音 演奏惯例","target":[{"slug":"zh_ornament","page":2}],"mode":"hybrid","note":"装饰音笔记 p.2"}
+{"query":"法国序曲 附点节奏 即兴","target":[{"slug":"zh_ornament","page":3}],"mode":"hybrid","note":"装饰音笔记 p.3"}
+{"query":"那不勒斯 音乐院 孤儿","target":[{"slug":"mixed_naples","page":1}],"mode":"hybrid","note":"混排 p.1 的中文关键词"}
+{"query":"克劳苏拉 收束 复调","target":[{"slug":"mixed_naples","page":3}],"mode":"hybrid","note":"混排 p.3 的 clausula 中文名"}
+{"query":"Durante","target":[{"slug":"en_rule_of_the_octave","page":2}],"mode":"keyword","note":"单术语：人名"}
+{"query":"Fux","target":[{"slug":"en_species_counterpoint","page":1}],"mode":"keyword","note":"单术语：人名"}
+{"query":"Gradus Parnassum","target":[{"slug":"en_species_counterpoint","page":1}],"mode":"keyword","note":"单术语：书名"}
+{"query":"hexachord","target":[{"slug":"mixed_naples","page":2}],"mode":"keyword","note":"单术语：六声音阶"}
+{"query":"partimento","target":[{"slug":"en_rule_of_the_octave","page":2},{"slug":"mixed_naples","page":1}],"mode":"hybrid","note":"单术语：两页都有，全部命中才算满分"}
+{"query":"solfeggio","target":[{"slug":"en_rule_of_the_octave","page":3},{"slug":"mixed_naples","page":1}],"mode":"hybrid","note":"单术语：两页都有"}
+{"query":"thoroughbass","target":[{"slug":"en_figured_bass","page":1}],"mode":"hybrid","note":"单术语：通奏低音"}
+{"query":"clausula","target":[{"slug":"mixed_naples","page":3}],"mode":"hybrid","note":"单术语：拉丁术语"}
+{"query":"quantum chromodynamics lattice","target":[],"mode":"keyword","note":"no-match：物理，语料完全无关"}
+{"query":"photosynthesis chlorophyll chloroplast","target":[],"mode":"keyword","note":"no-match：生物"}
+{"query":"量子色动力学 格点规范","target":[],"mode":"keyword","note":"no-match：中文物理"}
+{"query":"synthesizer waveform oscillator","target":[],"mode":"keyword","note":"no-match：电子音乐制作"}
+{"query":"冲浪摇滚 电吉他","target":[],"mode":"keyword","note":"no-match：中文流行音乐史"}

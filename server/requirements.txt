@@ -1,0 +1,10 @@
+# 知识管家 butlerd 依赖说明
+#
+# 零第三方 Python 依赖：仅使用 Python 3.9+ 标准库
+# （http.server / sqlite3 / urllib.request / threading / json / hashlib /
+#   shutil / uuid / secrets / argparse / logging 等）。
+# 不在本文件中声明任何 pip 包，因此无需 pip install。
+#
+# PDF 文本层抽取使用系统已安装的 PyMuPDF（`import fitz`），
+# 由运行环境提供，不作为 Python 包依赖安装；缺少时 PDF 摄入会返回
+# internal 错误并提示安装 PyMuPDF 或改用 md/txt。

@@ -1,0 +1,12 @@
+# 依赖与运行期产物
+node_modules/
+server/.venv/
+__pycache__/
+*.pyc
+
+# 本地预览 / 浏览器边车留下的东西
+.dsh/
+.preview/
+
+# 系统垃圾
+.DS_Store

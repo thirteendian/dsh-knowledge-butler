@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" fill="none" role="img" aria-label="知识管家面板结构示意">
+  <rect width="1200" height="720" fill="#0f1115"/>
+  <!-- 侧边栏图标区 -->
+  <rect x="0" y="0" width="56" height="720" fill="#15181e"/>
+  <rect x="16" y="24" width="24" height="24" rx="6" fill="#1d222b"/>
+  <path d="M22 30h5.5c1 0 1.8.8 1.8 1.8V44c0-.8-.7-1.5-1.5-1.5H22z" stroke="#7aa2f7" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M34 30h-5.5c-1 0-1.8.8-1.8 1.8V44c0-.8.7-1.5 1.5-1.5H34z" stroke="#7aa2f7" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M28 31.8V44" stroke="#7aa2f7" stroke-width="1.2" stroke-linecap="round"/>
+  <rect x="16" y="76" width="24" height="24" rx="6" fill="none" stroke="#2a303c"/>
+  <rect x="16" y="128" width="24" height="24" rx="6" fill="none" stroke="#2a303c"/>
+
+  <!-- 面板 -->
+  <rect x="56" y="0" width="1144" height="720" fill="#0b0d11"/>
+  <rect x="56" y="0" width="1144" height="1" fill="#20252f"/>
+
+  <!-- 左导航 -->
+  <rect x="56" y="0" width="232" height="720" fill="#10131a"/>
+  <rect x="288" y="0" width="1" height="720" fill="#1c212b"/>
+  <text x="80" y="46" fill="#e6e9f0" font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif" font-size="17" font-weight="600">知识管家</text>
+  <!-- 导航项 -->
+  <rect x="72" y="72" width="200" height="34" rx="8" fill="#1a1f29"/>
+  <text x="92" y="94" fill="#e6e9f0" font-family="-apple-system,'PingFang SC',sans-serif" font-size="13">概览</text>
+  <text x="92" y="140" fill="#8b93a5" font-family="-apple-system,'PingFang SC',sans-serif" font-size="13">资料</text>
+  <text x="92" y="186" fill="#8b93a5" font-family="-apple-system,'PingFang SC',sans-serif" font-size="13">笔记</text>
+  <text x="92" y="232" fill="#8b93a5" font-family="-apple-system,'PingFang SC',sans-serif" font-size="13">学习线</text>
+  <text x="92" y="278" fill="#8b93a5" font-family="-apple-system,'PingFang SC',sans-serif" font-size="13">设置</text>
+  <!-- 仓库卡片 -->
+  <rect x="72" y="320" width="200" height="88" rx="10" fill="#12161e" stroke="#1f2530"/>
+  <text x="88" y="344" fill="#8b93a5" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11">当前仓库</text>
+  <text x="88" y="366" fill="#e6e9f0" font-family="-apple-system,'PingFang SC',sans-serif" font-size="13">KnowledgeButler</text>
+  <circle cx="90" cy="388" r="4" fill="#4cc38a"/>
+  <text x="102" y="392" fill="#6f7a8d" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11">服务就绪 · 混合检索</text>
+
+  <!-- 顶部条 -->
+  <rect x="289" y="0" width="911" height="52" fill="#0e1016"/>
+  <rect x="289" y="51" width="911" height="1" fill="#1c212b"/>
+  <text x="317" y="32" fill="#e6e9f0" font-family="-apple-system,'PingFang SC',sans-serif" font-size="14" font-weight="600">资料 · baroque</text>
+  <rect x="1060" y="14" width="120" height="24" rx="6" fill="#151a23" stroke="#232a36"/>
+  <text x="1078" y="30" fill="#8b93a5" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11">baroque ▾</text>
+
+  <!-- 内容卡：搜索结果 -->
+  <rect x="317" y="80" width="855" height="150" rx="12" fill="#10141b" stroke="#1f2530"/>
+  <rect x="337" y="100" width="380" height="30" rx="8" fill="#0b0e13" stroke="#232a36"/>
+  <text x="352" y="120" fill="#5d6678" font-family="-apple-system,'PingFang SC',sans-serif" font-size="12">partimento 转位在低音上的处理</text>
+  <rect x="731" y="100" width="76" height="30" rx="8" fill="#1d3a5c"/>
+  <text x="751" y="120" fill="#c6dcff" font-family="-apple-system,'PingFang SC',sans-serif" font-size="12">搜索</text>
+  <text x="337" y="158" fill="#e6e9f0" font-family="-apple-system,'PingFang SC',sans-serif" font-size="12">C011 · p.49</text>
+  <rect x="400" y="148" width="54" height="14" rx="7" fill="#182231"/>
+  <text x="410" y="158" fill="#7aa2f7" font-family="-apple-system,'PingFang SC',sans-serif" font-size="9">引用</text>
+  <text x="337" y="180" fill="#8b93a5" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11">…the seventh is prepared on the bass and resolved downward into…</text>
+  <text x="337" y="202" fill="#6f7a8d" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11">score 0.83 · 来自 bach_precepts_1994.md</text>
+
+  <!-- 内容卡：笔记阅读 -->
+  <rect x="317" y="246" width="855" height="430" rx="12" fill="#10141b" stroke="#1f2530"/>
+  <text x="345" y="282" fill="#e6e9f0" font-family="-apple-system,'PingFang SC',sans-serif" font-size="18" font-weight="600">七音与转位：一条可复用的判断路径</text>
+  <rect x="345" y="296" width="799" height="1" fill="#1f2530"/>
+  <text x="345" y="326" fill="#8b93a5" font-family="-apple-system,'PingFang SC',sans-serif" font-size="12">笔记 · concept · 2026-11-27 · rev 3</text>
+  <text x="345" y="360" fill="#c9d1e0" font-family="-apple-system,'PingFang SC',sans-serif" font-size="12">引用「C011 · p.49」时，看的是低音承担哪一音，而不是和弦名。</text>
+  <rect x="345" y="380" width="799" height="120" rx="8" fill="#0c1016" stroke="#1c212b"/>
+  <text x="361" y="404" fill="#7aa2f7" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11">### 判断顺序</text>
+  <text x="361" y="426" fill="#9aa4b8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11">1. 低音上是哪一音？</text>
+  <text x="361" y="446" fill="#9aa4b8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11">2. 它上面还叠着什么？</text>
+  <text x="361" y="466" fill="#9aa4b8" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11">3. 解决的方向是上行还是下行？</text>
+  <text x="345" y="530" fill="#c9d1e0" font-family="-apple-system,'PingFang SC',sans-serif" font-size="12">— 见 C011 p.49–51，Bach 用同一手法在两处不同终止里。</text>
+  <rect x="345" y="556" width="130" height="26" rx="13" fill="#151a23" stroke="#232a36"/>
+  <text x="361" y="573" fill="#8b93a5" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11">学习线 · partimento</text>
+  <rect x="489" y="556" width="96" height="26" rx="13" fill="#151a23" stroke="#232a36"/>
+  <text x="505" y="573" fill="#8b93a5" font-family="-apple-system,'PingFang SC',sans-serif" font-size="11">编辑</text>
+
+  <!-- 右下角 agent 提示 -->
+  <rect x="317" y="690" width="855" height="0" fill="none"/>
+</svg>

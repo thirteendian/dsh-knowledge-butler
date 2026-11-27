@@ -1,0 +1,214 @@
+/* 知识管家 · 对话页集成（P16-UI）
+ * 三个面的样式都在 .kb-root 之内，因此 --kb-* 变量可用；
+ * 尺寸都按「一行 / 一条」控制，避免挤压输入框与消息流。 */
+
+/* ---------- 面 A：输入框上方的一行状态条 ----------
+ * 版式参照 dsh-bottom-info-bar：占对话内容宽度、居中、小字号、次要色、
+ * `·` 分隔、数字加粗；常态一行，窄屏逐级收起次要字段（lg → md → sm），
+ * 只在按钮区保留图标。刻意不加边框/底色，避免与底部插件叠成两层卡片。 */
+.kba-bar {
+  /* .kb-root 默认是「整屏面板」：这里必须抹平，否则会在输入框上方刷一块底色 */
+  display: block;
+  height: auto;
+  min-height: 0;
+  background: transparent;
+  width: var(--dsh-chat-content-width, 100%);
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 0;
+  font-size: var(--dsh-content-font-size-secondary, 12px);
+  line-height: 18px;
+  color: var(--kb-fg-3);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.kba-bar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 2px;
+  min-width: 0;
+  padding: 4px 2px 2px;
+}
+.kba-bar-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  height: 20px;
+  margin-left: 0;
+  padding: 0 4px 0 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--kb-fg-2);
+  font: inherit;
+  cursor: pointer;
+}
+.kba-bar-lead:hover {
+  background: var(--kb-hover);
+  color: var(--kb-fg);
+}
+.kba-bar-name {
+  font-weight: 600;
+}
+.kba-bar-dot {
+  display: inline-flex;
+  align-items: center;
+}
+.kba-bar-body {
+  display: inline-flex;
+  align-items: center;
+  /* 整行居中：body 不抢占剩余宽度，三组按内容宽度并排后整体居中 */
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.kba-bar-chip {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--kb-border);
+  background: var(--kb-bg-2);
+  color: var(--kb-fg-2);
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 0 auto;
+}
+.kba-bar-chip[data-empty='true'] {
+  color: var(--kb-fg-3);
+}
+.kba-bar-meta {
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.kba-bar-meta::before {
+  /* 分隔符跟着字段一起隐藏：窄屏收起某段时不会留下悬空的 `·` */
+  content: '·';
+  margin: 0 6px;
+  opacity: 0.7;
+}
+.kba-bar-meta b {
+  color: var(--kb-fg-2);
+  font-weight: 600;
+}
+.kba-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  /* 居中版式下不再把按钮推到最右侧，只留一点比 column-gap 更大的间隔 */
+  margin-left: 6px;
+}
+.kba-bar-act {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--kb-fg-3);
+  font: inherit;
+  cursor: pointer;
+}
+.kba-bar-act:hover {
+  border-color: var(--kb-border);
+  background: var(--kb-bg-1);
+  color: var(--kb-fg);
+}
+.kba-bar-act-label {
+  display: inline;
+}
+@media (max-width: 1080px) {
+  .kba-bar-hide-lg {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  .kba-bar-hide-md {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .kba-bar-act-label {
+    display: none;
+  }
+  .kba-bar-act {
+    padding: 0 4px;
+  }
+}
+@media (max-width: 560px) {
+  .kba-bar-hide-sm {
+    display: none;
+  }
+}
+
+/* ---------- 面 B：每条回答后的按钮 ---------- */
+.kba-msg-action {
+  display: inline-flex;
+  align-items: center;
+}
+.kba-msg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--kb-fg-3);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.kba-msg-btn:hover {
+  border-color: var(--kb-border);
+  background: var(--kb-bg-2);
+  color: var(--kb-fg);
+}
+.kba-msg-btn.is-saved {
+  color: var(--kb-success);
+}
+
+/* ---------- 面 C：turn 尾提示条 ---------- */
+.kba-turn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--kb-border);
+  border-left: 3px solid var(--kb-brand);
+  border-radius: 10px;
+  background: var(--kb-bg-1);
+  font-size: 12px;
+  color: var(--kb-fg-2);
+}
+.kba-turn-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ---------- 存笔记弹窗 ---------- */
+.kba-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.kba-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 560px) {
+  .kba-form-row {
+    grid-template-columns: 1fr;
+  }
+}

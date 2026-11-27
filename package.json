@@ -1,0 +1,57 @@
+{
+  "name": "@local/dsh-knowledge-butler",
+  "version": "0.1.0",
+  "private": true,
+  "description": "知识管家 — local knowledge base for DSH: book sources, markdown notes, learning lines, and agent tools over one store.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client/index.js",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "files": [
+    "index.js",
+    "client",
+    "server",
+    "locale",
+    "docs",
+    "scripts",
+    "icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "BUILDLOG.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "build:check": "node scripts/build-client.mjs --check",
+    "setup": "bash scripts/setup.sh",
+    "selftest": "bash scripts/selftest.sh",
+    "paths": "node scripts/sync-paths.mjs",
+    "import": "node scripts/import.mjs",
+    "import:dry": "node scripts/import.mjs --dry-run",
+    "e2e": "python3 tests/e2e.py"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    },
+    "manifestVersion": 1
+  }
+}

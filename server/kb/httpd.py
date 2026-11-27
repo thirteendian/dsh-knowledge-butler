@@ -1,0 +1,750 @@
+"""HTTP 层：路由、Bearer 鉴权、统一信封、上传、优雅退出。
+
+信封严格按 docs/API.md：
+  成功 200 {"ok": true, "data": {...}}
+  失败      {"ok": false, "error": {"code", "message", "detail"}}
+
+二进制响应（PDF、PNG）走 RawResponse：不进 JSON 信封，带自己的头，
+PDF 还支持 HTTP Range（浏览器内置阅读器要靠它做随机跳页）。
+"""
+
+import hmac
+import json
+import logging
+import mimetypes
+import os
+import threading
+import time
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlparse
+
+from .errors import KBError, bad_request, not_found, path_escape, too_large
+
+MAX_JSON_BODY = 4 * 1024 * 1024
+MAX_UPLOAD_BODY = 200 * 1024 * 1024
+
+log = logging.getLogger("kb.http")
+
+
+class RawResponse(object):
+    """处理器返回它表示「不要包 JSON 信封，按字节发出去」。"""
+
+    __slots__ = ("body", "content_type", "status", "headers", "file_path")
+
+    def __init__(self, body=None, content_type="application/octet-stream",
+                 status=200, headers=None, file_path=None):
+        self.body = body
+        self.content_type = content_type
+        self.status = status
+        self.headers = dict(headers or {})
+        self.file_path = file_path
+
+
+class KBServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, address, handler, service, token):
+        self.service = service
+        self.token = token or ""
+        self._stopping = False
+        self._stop_lock = threading.Lock()
+        super().__init__(address, handler)
+
+    @property
+    def port(self):
+        return self.server_address[1]
+
+    def request_shutdown(self):
+        with self._stop_lock:
+            if self._stopping:
+                return
+            self._stopping = True
+        threading.Thread(
+            target=self.shutdown, name="kb-shutdown", daemon=True
+        ).start()
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "KnowledgeButler/0.1"
+    sys_version = ""
+    protocol_version = "HTTP/1.1"
+
+    # ---- 基础 -------------------------------------------------------
+
+    def log_message(self, fmt, *args):
+        log.debug("%s - %s", self.address_string(), fmt % args)
+
+    @staticmethod
+    def _repair_text(value):
+        """修复原始 UTF-8 字节被 http.server 按 latin-1 解码后的乱码。"""
+        if not value:
+            return value
+        try:
+            return value.encode("latin-1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            return value
+
+    def _parse(self):
+        parsed = urlparse(self.path)
+        raw_parts = [p for p in parsed.path.strip("/").split("/") if p]
+        parts = []
+        for part in raw_parts:
+            value = self._repair_text(unquote(part))
+            if value in ("..", ".") or "\x00" in value:
+                raise path_escape("请求路径不合法", {"path": parsed.path})
+            parts.append(value)
+        raw_query = parse_qs(parsed.query, keep_blank_values=True)
+        query = {
+            key: [self._repair_text(item) for item in values]
+            for key, values in raw_query.items()
+        }
+        return parts, query
+
+    def do_GET(self):
+        self._handle("GET")
+
+    def do_POST(self):
+        self._handle("POST")
+
+    def do_PATCH(self):
+        self._handle("PATCH")
+
+    def do_DELETE(self):
+        self._handle("DELETE")
+
+    def do_PUT(self):
+        self._handle("PUT")
+
+    # ---- 信封 -------------------------------------------------------
+
+    def _send_json(self, status, payload):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _ok(self, data):
+        self._send_json(200, {"ok": True, "data": data})
+
+    def _fail(self, error):
+        self._send_json(error.status, error.to_payload())
+
+    # ---- 二进制（PDF / PNG） ---------------------------------------
+
+    def _parse_range(self, length):
+        """解析单段 Range。返回 (start, end inclusive) 或 None（整份发送）。
+
+        多段 Range 不做（阅读器只会发单段）；语法不合法按 RFC 7233 忽略。
+        """
+        raw = (self.headers.get("Range") or "").strip()
+        if not raw or not raw.startswith("bytes="):
+            return None
+        spec = raw[len("bytes=") :].strip()
+        if "," in spec:
+            return None
+        start_text, _, end_text = spec.partition("-")
+        try:
+            if start_text == "":
+                # bytes=-N：最后 N 字节
+                suffix = int(end_text)
+                if suffix <= 0:
+                    return None
+                start = max(0, length - suffix)
+                return (start, length - 1)
+            start = int(start_text)
+            if start >= length:
+                # 契约错误码里没有 416；按 RFC 7233 允许忽略 Range 后整份发送
+                return None
+            if end_text == "":
+                return (start, length - 1)
+            end = min(int(end_text), length - 1)
+            if end < start:
+                return None
+            return (start, end)
+        except ValueError:
+            return None
+
+    def _send_raw(self, response):
+        """发送二进制响应；file_path 走分块读，避免整本 PDF 进内存。"""
+        path = response.file_path
+        if path is not None:
+            try:
+                length = os.path.getsize(path)
+                handle = open(path, "rb")
+            except OSError:
+                self._fail(not_found("文件不存在"))
+                return
+        else:
+            body = response.body or b""
+            length = len(body)
+            handle = None
+
+        rng = self._parse_range(length)
+        try:
+            if rng is None:
+                status = 200
+                start, end = 0, length - 1
+            else:
+                status = 206
+                start, end = rng
+            count = 0 if length == 0 else end - start + 1
+            self.send_response(status)
+            self.send_header("Content-Type", response.content_type)
+            self.send_header("Content-Length", str(count))
+            self.send_header("Accept-Ranges", "bytes")
+            if status == 206:
+                self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, length))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for name, value in response.headers.items():
+                self.send_header(name, value)
+            self.end_headers()
+            if count <= 0:
+                return
+            if handle is None:
+                self.wfile.write(body[start : start + count])
+                return
+            handle.seek(start)
+            remaining = count
+            while remaining > 0:
+                chunk = handle.read(min(256 * 1024, remaining))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                remaining -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            if handle is not None:
+                handle.close()
+
+    # ---- 鉴权 -------------------------------------------------------
+
+    def _authorized(self):
+        token = self.server.token
+        header = self.headers.get("Authorization") or ""
+        if header.startswith("Bearer "):
+            supplied = header[len("Bearer ") :].strip()
+        else:
+            supplied = ""
+        if not supplied or not token:
+            return False
+        return hmac.compare_digest(supplied.encode("utf-8"), token.encode("utf-8"))
+
+    # ---- 请求体 -----------------------------------------------------
+
+    def _content_length(self):
+        raw = self.headers.get("Content-Length")
+        if raw is None or raw == "":
+            return None
+        try:
+            length = int(raw)
+        except ValueError:
+            raise bad_request("Content-Length 非法")
+        if length < 0:
+            raise bad_request("Content-Length 非法")
+        return length
+
+    def _read_body(self):
+        if (self.headers.get("Transfer-Encoding") or "").lower() == "chunked":
+            body = self._read_chunked()
+            self._body_read = True
+            return body
+        length = self._content_length()
+        if length is None:
+            return b""
+        if length > MAX_UPLOAD_BODY:
+            raise too_large(
+                "请求体超过 200MB 上限",
+                {"size": length, "max": MAX_UPLOAD_BODY},
+            )
+        data = self.rfile.read(length)
+        if len(data) != length:
+            raise bad_request("请求体不完整")
+        self._body_read = True
+        return data
+
+    def _read_chunked(self):
+        """Host 侧代理是流式转发的，没有 Content-Length，这里按 RFC 9112 解分块。"""
+        chunks = []
+        total = 0
+        while True:
+            line = self.rfile.readline(65536)
+            if not line:
+                raise bad_request("chunked 请求体不完整")
+            size_text = line.split(b";", 1)[0].strip()
+            try:
+                size = int(size_text, 16)
+            except ValueError:
+                raise bad_request("chunked 分块长度非法")
+            if size == 0:
+                # 丢掉 trailer，读到空行为止
+                while True:
+                    trailer = self.rfile.readline(65536)
+                    if trailer in (b"\r\n", b"\n", b""):
+                        break
+                break
+            total += size
+            if total > MAX_UPLOAD_BODY:
+                raise too_large(
+                    "请求体超过 200MB 上限", {"size": total, "max": MAX_UPLOAD_BODY}
+                )
+            data = self.rfile.read(size)
+            if len(data) != size:
+                raise bad_request("chunked 请求体不完整")
+            chunks.append(data)
+            self.rfile.read(2)  # 每个分块后面的 CRLF
+        return b"".join(chunks)
+
+    def _json_body(self):
+        data = self._read_body()
+        if not data:
+            return {}
+        if len(data) > MAX_JSON_BODY:
+            raise too_large(
+                "JSON 请求体过大", {"size": len(data), "max": MAX_JSON_BODY}
+            )
+        try:
+            payload = json.loads(data.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise bad_request("请求体不是合法的 UTF-8 JSON")
+        if not isinstance(payload, dict):
+            raise bad_request("请求体必须是 JSON 对象")
+        return payload
+
+    # ---- 分发 -------------------------------------------------------
+
+    def _handle(self, method):
+        started = time.time()
+        self._body_read = False
+        try:
+            parts, query = self._parse()
+            if not self._authorized():
+                from .errors import missing_credentials
+
+                self._fail(
+                    missing_credentials(
+                        "缺少或错误的 Bearer token",
+                        {"header": "Authorization"},
+                    )
+                )
+                return
+            # 可选 key：只进内存
+            self.server.service.apply_key(self.headers.get("x-kb-key"))
+            handler = self._route(method, parts, query)
+            if handler is None:
+                raise not_found("接口不存在", {"method": method, "path": self.path})
+            data = handler()
+            if isinstance(data, RawResponse):
+                self._send_raw(data)
+                return
+            self._ok(data)
+        except KBError as exc:
+            self._fail(exc)
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception as exc:  # noqa: BLE001
+            log.error(
+                "未处理异常 %s %s: %s\n%s",
+                method,
+                self.path,
+                exc,
+                traceback.format_exc(limit=8),
+            )
+            from .errors import internal
+
+            self._fail(internal("服务器内部错误：%s" % str(exc)[:300]))
+        finally:
+            # 处理器没读请求体时（例如 POST 一个不接 body 的路由），残留的
+            # chunked 分块会被 keep-alive 的下一轮当成请求行，客户端只会看到
+            # 一句 "Parse Error"。直接关连接最省钱：让客户端换条连接。
+            if not getattr(self, "_body_read", False):
+                chunked = (self.headers.get("Transfer-Encoding") or "").lower() == "chunked"
+                try:
+                    length = self._content_length() or 0
+                except KBError:
+                    length = 0
+                if chunked or length > 0:
+                    self.close_connection = True
+            log.debug(
+                "%s %s %.1fms",
+                method,
+                urlparse(self.path).path,
+                (time.time() - started) * 1000,
+            )
+
+    def _header_text(self, name):
+        """HTTP 头按 latin-1 解码，这里尝试还原 UTF-8 文件名。"""
+        raw = self.headers.get(name)
+        if raw is None:
+            return None
+        try:
+            return raw.encode("latin-1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            return raw
+
+    def _store_param(self, body, query):
+        value = None
+        if isinstance(body, dict):
+            value = body.get("store")
+        if value in (None, ""):
+            values = query.get("store")
+            if values:
+                value = values[0]
+        return value or None
+
+    def _route(self, method, parts, query):
+        svc = self.server.service
+        routes = {
+            ("GET", ("health",)): lambda: svc.health(),
+            ("GET", ("stores",)): lambda: svc.list_stores(),
+            ("GET", ("jobs",)): lambda: svc.list_jobs(
+                state=(query.get("state") or [None])[0],
+                kind=(query.get("kind") or [None])[0],
+                resumable=(
+                    None
+                    if (query.get("resumable") or [None])[0] is None
+                    else (query.get("resumable") or ["0"])[0] in ("1", "true", "yes")
+                ),
+            ),
+            ("GET", ("provider", "models")): lambda: svc.provider_models(
+                force=(query.get("force") or ["0"])[0] in ("1", "true", "yes")
+            ),
+            ("POST", ("provider", "probe")): lambda: svc.provider_probe(self._json_body()),
+        }
+        simple = routes.get((method, tuple(parts)))
+        if simple is not None:
+            return simple
+
+        length = len(parts)
+        if length == 2 and parts[0] == "stores" and method == "DELETE":
+            return lambda: svc.remove_store(parts[1])
+        if length == 3 and parts[0] == "stores" and parts[2] == "collections" and method == "GET":
+            # 路径里的 {id} 优先：之前只读 ?store=，导致多仓库时永远列默认仓库的合集。
+            selector = parts[1] or self._store_param(None, query)
+            return lambda: svc.list_collections(selector)
+        if length == 2 and parts[0] == "stores" and method == "POST":
+            body = self._json_body() if parts[1] in ("inspect", "create", "join", "relocate") else {}
+            if parts[1] == "inspect":
+                return lambda: svc.inspect_store(body.get("path"))
+            if parts[1] == "create":
+                return lambda: svc.create_store(
+                    body.get("path"),
+                    name=body.get("name"),
+                    collections=body.get("collections"),
+                )
+            if parts[1] == "join":
+                return lambda: svc.join_store(body.get("path"))
+            if parts[1] == "relocate":
+                return lambda: svc.relocate_store(
+                    body.get("store_id")
+                    or body.get("id")
+                    or self._store_param(body, query),
+                    body.get("path"),
+                )
+
+        if length == 1 and parts[0] == "collections" and method == "POST":
+            body = self._json_body()
+            store_sel = self._store_param(body, query)
+            return lambda: svc.create_collection(
+                store_sel, body.get("name"), body.get("description") or ""
+            )
+        if length == 2 and parts[0] == "collections" and method == "PATCH":
+            body = self._json_body()
+            store_sel = self._store_param(body, query)
+            return lambda: svc.patch_collection(parts[1], store_sel, body)
+        if length == 2 and parts[0] == "collections" and method == "DELETE":
+            # 挪进回收站而不是真删：误删的资料库还能「加入仓库」救回来。
+            return lambda: svc.remove_collection(
+                parts[1], self._store_param(None, query)
+            )
+
+        if length == 3 and parts[0] == "collections":
+            cid, tail = parts[1], parts[2]
+            if tail == "upload" and method == "POST":
+                filename = self._header_text("x-kb-filename")
+                data = self._read_body()
+                return lambda: svc.upload(
+                    cid, filename, data, store_selector=self._store_param(None, query)
+                )
+            if tail == "docs" and method == "GET":
+                return lambda: svc.list_docs(
+                    self._store_param(None, query), cid
+                )
+            if tail == "notes" and method == "GET":
+                return lambda: svc.list_notes(
+                    self._store_param(None, query),
+                    cid,
+                    line=(query.get("line") or [None])[0],
+                    note_type=(query.get("type") or [None])[0],
+                    q=(query.get("q") or [None])[0],
+                )
+            if tail == "notes" and method == "POST":
+                body = self._json_body()
+                store_sel = self._store_param(body, query)
+                return lambda: svc.create_note(
+                    store_sel,
+                    cid,
+                    body.get("title"),
+                    body=body.get("body") or "",
+                    note_type=body.get("type"),
+                    line=body.get("line"),
+                    tags=body.get("tags"),
+                    dedupe_key=body.get("dedupe_key"),
+                )
+            if tail == "lines" and method == "GET":
+                return lambda: svc.list_lines(
+                    self._store_param(None, query), cid
+                )
+            if tail == "lines" and method == "POST":
+                body = self._json_body()
+                store_sel = self._store_param(body, query)
+                return lambda: svc.create_line(
+                    store_sel,
+                    cid,
+                    body.get("title"),
+                    goal=body.get("goal") or "",
+                    status=body.get("status"),
+                    line_id=body.get("line_id"),
+                )
+            if tail == "search" and method == "GET":
+                params = self._search_params(query)
+                store_sel = params.pop("store")
+                search_q = params.pop("q")
+                return lambda: svc.search(store_sel, cid, search_q, **params)
+            if tail == "outline" and method == "GET":
+                return lambda: svc.outline(
+                    self._store_param(None, query),
+                    cid,
+                    (query.get("doc") or [None])[0],
+                )
+            if tail == "catalogue" and method == "GET":
+                return lambda: svc.catalogue_read(
+                    self._store_param(None, query),
+                    cid,
+                    (query.get("file") or [None])[0],
+                )
+            if tail == "catalogue" and method == "POST":
+                return lambda: svc.catalogue_rebuild(
+                    self._store_param(None, query), cid
+                )
+            if tail == "anchors" and method == "GET":
+                return lambda: svc.anchors(
+                    self._store_param(None, query),
+                    cid,
+                    doc_id=(query.get("doc_id") or [None])[0],
+                    q=(query.get("q") or [None])[0],
+                )
+            if tail == "attach-pdf" and method == "POST":
+                # 老语料补关联：把已有 md 指到仓库外的原始 PDF（默认不复制）。
+                body = self._json_body()
+                return lambda: svc.attach_pdf(
+                    body.get("doc_id"),
+                    self._store_param(body, query),
+                    cid,
+                    path=body.get("path"),
+                    copy=bool(body.get("copy")),
+                    page_offset=body.get("page_offset"),
+                    book_pages=body.get("book_pages"),
+                    slug=body.get("slug"),
+                    book_to_pdf=body.get("book_to_pdf"),
+                )
+
+        if length == 2 and method == "GET" and parts[0] == "docs":
+            page = self._int_param(query.get("page"))
+            pages = self._int_param(query.get("pages"))
+            return lambda: svc.get_doc(
+                parts[1],
+                self._store_param(None, query),
+                (query.get("collection") or [None])[0],
+                page=page,
+                pages=pages,
+            )
+
+        # ---- PDF / 页图 / catalogue / 存储 ---------------------------------
+        if length == 3 and parts[0] == "docs" and method == "GET":
+            doc_id, tail = parts[1], parts[2]
+            store_sel = self._store_param(None, query)
+            col_sel = (query.get("collection") or [None])[0]
+            if tail == "pdf":
+                return lambda: svc.doc_pdf(doc_id, store_sel, col_sel)
+            if tail == "pdfinfo":
+                return lambda: svc.doc_pdf_info(
+                    doc_id,
+                    store_sel,
+                    col_sel,
+                    page=self._int_param(query.get("page")),
+                )
+            if tail == "page.png":
+                return lambda: svc.doc_page_png(
+                    doc_id,
+                    store_sel,
+                    col_sel,
+                    number=self._int_param(query.get("n")) or 1,
+                    dpi=self._int_param(query.get("dpi")) or 150,
+                )
+
+        if length == 2 and parts[0] == "open-external" and method == "POST":
+            body = self._json_body()
+            return lambda: svc.open_external(
+                body.get("doc_id"),
+                self._store_param(body, query),
+                body.get("collection"),
+                page=self._int_param_text(body.get("page")),
+                app=body.get("app") or "skim",
+            )
+
+        if length == 1 and parts[0] == "storage" and method == "GET":
+            return lambda: svc.storage_usage(self._store_param(None, query))
+        if length == 2 and parts[0] == "storage" and parts[1] == "prune" and method == "POST":
+            body = self._json_body()
+            return lambda: svc.storage_prune(
+                self._store_param(body, query),
+                keep_ocr=bool(body.get("keep_ocr")),
+                max_bytes=self._int_param_text(body.get("max_bytes")),
+            )
+
+        if length == 1 and parts[0] == "anchors" and method == "GET":
+            return lambda: svc.anchors(
+                self._store_param(None, query),
+                (query.get("collection") or [None])[0],
+                doc_id=(query.get("doc_id") or [None])[0],
+                q=(query.get("q") or [None])[0],
+            )
+        if length == 2 and method == "DELETE" and parts[0] == "docs":
+            return lambda: svc.delete_doc(
+                parts[1],
+                self._store_param(None, query),
+                (query.get("collection") or [None])[0],
+            )
+        if length == 3 and parts[0] == "docs" and parts[2] == "ocr" and method == "POST":
+            body = self._json_body() if self._has_body() else {}
+            return lambda: svc.start_ocr(
+                parts[1],
+                self._store_param(body, query),
+                body.get("collection") or (query.get("collection") or [None])[0],
+                force=bool(body.get("force")),
+            )
+        if length == 2 and method == "GET" and parts[0] == "notes":
+            return lambda: svc.get_note(
+                parts[1],
+                self._store_param(None, query),
+                (query.get("collection") or [None])[0],
+            )
+        if length == 2 and method == "PATCH" and parts[0] == "notes":
+            body = self._json_body()
+            store_sel = self._store_param(body, query)
+            col_sel = body.get("collection") or (query.get("collection") or [None])[0]
+            return lambda: svc.patch_note(
+                parts[1],
+                store_sel,
+                col_sel,
+                body.get("body"),
+                body.get("base_rev"),
+            )
+        if length == 2 and method == "GET" and parts[0] == "lines":
+            return lambda: svc.get_line(
+                parts[1],
+                self._store_param(None, query),
+                (query.get("collection") or [None])[0],
+            )
+        if length == 2 and method == "PATCH" and parts[0] == "lines":
+            body = self._json_body()
+            store_sel = self._store_param(body, query)
+            col_sel = body.get("collection") or (query.get("collection") or [None])[0]
+            return lambda: svc.patch_line(
+                parts[1],
+                store_sel,
+                col_sel,
+                body.get("rev"),
+                body.get("patch"),
+            )
+        if length == 2 and method == "GET" and parts[0] == "chunks":
+            return lambda: svc.get_chunk(
+                parts[1],
+                self._store_param(None, query),
+                (query.get("collection") or [None])[0],
+            )
+        if length == 2 and method == "GET" and parts[0] == "jobs":
+            return lambda: svc.get_job(parts[1])
+
+        if length == 2 and parts[0] == "admin" and method == "POST":
+            if parts[1] == "reload":
+                return lambda: svc.reload()
+            if parts[1] == "reindex":
+                body = self._json_body()
+                return lambda: svc.reindex(
+                    body.get("store"),
+                    body.get("collection"),
+                    body.get("mode") or "full",
+                )
+            if parts[1] == "key":
+                return lambda: svc.admin_key(self.headers.get("x-kb-key"))
+        if parts == ["shutdown"] and method == "POST":
+            return self._shutdown
+        if length == 2 and parts[0] == "provider" and parts[1] == "test" and method == "POST":
+            return lambda: svc.provider_test()
+        return None
+
+    def _search_params(self, query):
+        try:
+            k = int((query.get("k") or ["6"])[0])
+        except (TypeError, ValueError):
+            raise bad_request("k 必须是整数")
+        debug = (query.get("debug") or ["0"])[0]
+        return {
+            "store": (query.get("store") or [None])[0],
+            "q": (query.get("q") or [None])[0],
+            "k": k,
+            "mode": (query.get("mode") or ["hybrid"])[0],
+            "target": (query.get("target") or ["all"])[0],
+            "line": (query.get("line") or [None])[0],
+            "debug": debug not in ("0", "false", "False", ""),
+        }
+
+    def _int_param(self, values):
+        """可选的整数查询参数；空值给 None，非整数直接 400。"""
+        if not values:
+            return None
+        raw = values[0]
+        if raw is None or str(raw).strip() == "":
+            return None
+        try:
+            return int(str(raw).strip())
+        except (TypeError, ValueError):
+            raise bad_request("page / pages 必须是整数")
+
+    def _int_param_text(self, value):
+        """同 _int_param，但接受请求体里的裸值（int 或字符串）。"""
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value
+        text = str(value).strip()
+        if text == "":
+            return None
+        try:
+            return int(text)
+        except ValueError:
+            raise bad_request("page / pages 必须是整数")
+
+    def _has_body(self):
+        length = self._content_length()
+        if length is not None and length > 0:
+            return True
+        return (self.headers.get("Transfer-Encoding") or "").lower() == "chunked"
+
+    def _shutdown(self):
+        data = self.server.service.shutdown()
+        self.server.request_shutdown()
+        return data

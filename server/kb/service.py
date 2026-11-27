@@ -1,0 +1,1584 @@
+"""业务编排：store/collection 解析、锁、各 HTTP 端点对应的操作。
+
+单写者：所有写路径都在 per-collection 锁内串行；读路径（search/docs）不加写锁。
+"""
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import threading
+import time
+
+from . import (
+    chunking,
+    ingest,
+    jobs as jobs_mod,
+    lines as lines_mod,
+    notes as notes_mod,
+    search as search_mod,
+    store as store_mod,
+    util,
+)
+from . import embed as embed_mod
+from .errors import (
+    KBError,
+    bad_request,
+    conflict,
+    invalid_collection,
+    invalid_store,
+    missing_credentials,
+    not_found,
+    path_escape,
+)
+from .registry import Registry
+
+SERVICE_NAME = "knowledge-butler"
+
+# 正文接口的截断上限（plan §7.3）
+BODY_LIMIT = 12000
+
+
+_FRONTMATTER_KEYS = (
+    "book",
+    "author",
+    "year",
+    "slug",
+    "source_pdf",
+    "pdf_pages",
+    "book_pages",
+    "page_offset",
+)
+
+
+def _fix_ocr_markdown(text, doc, pdf_block):
+    """OCR 组稿产出的 frontmatter 是「猜」出来的（书名来自运行页眉），写回前换成
+    资料自己的 slug/标题；同时清掉识别噪声里的控制字符（真实语料里出现过 NUL）。"""
+    if not text:
+        return text
+    cleaned = "".join(
+        ch for ch in text if ch in "\n\t" or (ord(ch) >= 32 and ord(ch) != 127)
+    )
+    if not cleaned.startswith("---\n"):
+        return cleaned
+    end = cleaned.find("\n---", 4)
+    if end == -1:
+        return cleaned
+    head = cleaned[4:end]
+    body = cleaned[end + 4 :]
+    values = {}
+    for line in head.splitlines():
+        if ":" not in line:
+            continue
+        key, _, value = line.partition(":")
+        key = key.strip()
+        if key in _FRONTMATTER_KEYS:
+            values[key] = value.strip()
+    values["book"] = '"%s"' % str(doc.get("title") or doc.get("slug") or "").replace('"', "'")
+    values["slug"] = '"%s"' % (doc.get("slug") or doc.get("doc_id") or "")
+    source = doc.get("source_path") or ""
+    if source:
+        values["source_pdf"] = '"%s"' % os.path.basename(source)
+    else:
+        values.setdefault("source_pdf", '""')
+    offset = pdf_block.get("page_offset")
+    if offset:
+        values["page_offset"] = '"%s"' % str(offset).replace('"', "'")
+    book_pages = pdf_block.get("book_pages")
+    if isinstance(book_pages, (list, tuple)) and len(book_pages) == 2:
+        values["book_pages"] = '"%d-%d"' % (int(book_pages[0]), int(book_pages[1]))
+    pages = pdf_block.get("pages")
+    if pages:
+        values["pdf_pages"] = str(int(pages))
+    lines = ["---"]
+    for key in _FRONTMATTER_KEYS:
+        if key in values and values[key] != "":
+            lines.append("%s: %s" % (key, values[key]))
+    lines.append("---")
+    return "\n".join(lines) + "\n" + body
+
+
+def _open_in_app(path, page, app):
+    """在系统阅读器里打开 PDF 并尽量跳到第 page 页。
+
+    Skim 有 AppleScript 的 `current page`，能精确定位；
+    Preview 没有跳页 API，只能打开到第一页（面板里的内嵌阅读器才是主力）。
+    """
+    path = os.path.abspath(path)
+    if app in ("skim", "auto") and os.path.isdir("/Applications/Skim.app"):
+        script = (
+            'set theFile to POSIX file "%s"\n'
+            'tell application "Skim"\n'
+            "  set theDoc to open theFile\n"
+            "%s"
+            "end tell\n"
+        ) % (
+            path.replace('"', '\\"'),
+            (
+                "  tell theDoc to set current page to page %d of theDoc\n" % int(page)
+                if page
+                else ""
+            ),
+        )
+        try:
+            subprocess.run(
+                ["osascript", "-e", script],
+                check=True,
+                capture_output=True,
+                timeout=20,
+            )
+            return {"opened": True, "app": "skim", "page": page}
+        except (OSError, subprocess.SubprocessError) as exc:
+            detail = str(exc)[:200]
+            try:
+                subprocess.run(
+                    ["open", "-a", "Skim", path],
+                    check=True,
+                    capture_output=True,
+                    timeout=20,
+                )
+                return {"opened": True, "app": "skim", "page": None, "warning": detail}
+            except (OSError, subprocess.SubprocessError):
+                raise KBError("internal", "用 Skim 打开失败：%s" % detail, {"path": path})
+    try:
+        subprocess.run(["open", path], check=True, capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise KBError("internal", "打开 PDF 失败：%s" % str(exc)[:200], {"path": path})
+    return {
+        "opened": True,
+        "app": "default",
+        "page": None,
+        "warning": "系统默认阅读器不支持指定页码；要按页跳转请用面板里的阅读器",
+    }
+
+
+def _load_ocr_module():
+    try:
+        from server import ocr  # noqa: F401  (与 butlerd 的 sys.path 对齐)
+
+        return ocr
+    except ImportError:
+        pass
+    try:
+        import ocr as ocr_mod  # noqa: F401
+
+        return ocr_mod
+    except ImportError as exc:
+        raise KBError(
+            "internal",
+            "OCR 模块不可用：%s" % str(exc)[:160],
+            {"hint": "确认 server/ocr/ 已就位"},
+        )
+
+
+def _ocr_run_dir(col, doc_id, pdf_sha=None):
+    """OCR 工作目录。
+
+    同一份 PDF（sha256 相同）已经有跑过的目录时就复用它：页缓存、plan、page_map
+    都在里面，重跑只需要重新组装 + 重新索引（秒级），不用再识别 160 多页。
+    """
+    base = os.path.join(col.path, ".kb-butler", "ocr", "runs")
+    if pdf_sha:
+        try:
+            names = sorted(os.listdir(base), reverse=True)
+        except OSError:
+            names = []
+        for name in names:
+            if not name.startswith(doc_id + "-"):
+                continue
+            plan_path = os.path.join(base, name, "plan.json")
+            try:
+                with open(plan_path, encoding="utf-8") as handle:
+                    plan = json.load(handle)
+            except (OSError, ValueError):
+                continue
+            if plan.get("pdf_sha256") == pdf_sha:
+                return os.path.join(base, name)
+    return os.path.join(base, "%s-%s" % (doc_id, time.strftime("%Y%m%d%H%M%S")))
+
+
+def slice_pages(text, page, pages=1):
+    """按 〔p.N〕 标记切出连续几页；返回 (正文, 是否命中, 可用页号列表)。
+
+    资料正文里的页标记是摄入时统一规范化过的，这里只读不写。
+    找不到目标页时返回空串并把可用页号带出去，让面板能提示。
+    """
+    matches = list(chunking.PAGE_RE.finditer(text or ""))
+    if not matches:
+        return "", False, []
+    starts = {}
+    for match in matches:
+        number = int(match.group(1))
+        starts.setdefault(number, match.start())
+    wanted = max(1, int(pages or 1))
+    if page not in starts:
+        return "", False, sorted(starts)
+    begin = starts[page]
+    end = None
+    for cursor in range(page + 1, page + wanted + 1):
+        if cursor in starts:
+            end = starts[cursor]
+            break
+    if end is None:
+        end = len(text)
+    return text[begin:end].strip(), True, sorted(starts)
+EMBED_KEYS = ("provider", "base_url", "model", "dim", "batch", "concurrency")
+RERANK_KEYS = ("provider", "base_url", "model", "enabled")
+
+
+def _now():
+    return util.now_iso()
+
+
+class Service:
+    def __init__(self, runtime_dir, plugin_root=None):
+        self.runtime_dir = runtime_dir
+        self.plugin_root = plugin_root or os.path.dirname(
+            os.path.dirname(os.path.abspath(__file__))
+        )
+        util.ensure_dir(runtime_dir, 0o700)
+        self.start_time = time.time()
+        self.registry = Registry(runtime_dir)
+        self._stop_event = threading.Event()
+        self.provider = embed_mod.Provider(
+            api_key=os.environ.get("SILICONFLOW_API_KEY"),
+            stop_event=self._stop_event,
+        )
+        # 任务落盘：daemon 重启后能把 running/queued 标成 interrupted 并给出续跑入口。
+        self.jobs = jobs_mod.JobManager(os.path.join(runtime_dir, "jobs"))
+        try:
+            resumed = self.jobs.load_pending()
+            if resumed:
+                print(f"[kb] 载入未完成任务 {len(resumed)} 条（已标记 interrupted，可续跑）", flush=True)
+        except Exception as exc:  # noqa: BLE001 - 坏了不能拖垮启动
+            print(f"[kb] 载入任务状态失败：{exc}", flush=True)
+        self._lock = threading.RLock()
+        self._stores = {}
+        self._collections = {}
+        self._store_errors = {}
+        self._shutting_down = False
+        self._validate_registry()
+
+    # ---- 启动校验 ---------------------------------------------------
+
+    def _validate_registry(self):
+        for entry in self.registry.stores():
+            try:
+                self._load_store(entry)
+            except Exception as exc:  # noqa: BLE001 - 单个仓库坏了不能拖垮 daemon
+                self._store_errors[entry["store_id"]] = getattr(
+                    exc, "message", str(exc)
+                )
+
+    # ---- key / provider --------------------------------------------
+
+    def apply_key(self, key):
+        """只保留在内存；绝不落盘、不进日志。"""
+        if isinstance(key, str) and key.strip():
+            self.provider.set_key(key.strip())
+
+    @property
+    def has_key(self):
+        return self.provider.has_key
+
+    def provider_models(self, force=False):
+        return self.provider.models(force=force)
+
+    def provider_test(self):
+        return self.provider.test()
+
+    def provider_probe(self, body=None):
+        body = body or {}
+        embedding = body.get("embedding")
+        rerank = body.get("rerank")
+        for label, value in (("embedding", embedding), ("rerank", rerank)):
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise bad_request("%s 必须是非空字符串" % label)
+        return self.provider.probe(
+            embedding_model=embedding if isinstance(embedding, str) else None,
+            rerank_model=rerank if isinstance(rerank, str) else None,
+        )
+
+    def admin_key(self, header_key=None):
+        self.apply_key(header_key)
+        if not self.provider.has_key:
+            raise missing_credentials(
+                "未配置 SILICONFLOW_API_KEY，无法启用向量检索",
+                {"env": "SILICONFLOW_API_KEY"},
+            )
+        return {"has_key": True}
+
+    # ---- health -----------------------------------------------------
+
+    def health(self, pid=None):
+        degraded = []
+        stores = []
+        for entry in self.registry.stores():
+            exists = os.path.isdir(entry["path"])
+            item = {
+                "store_id": entry["store_id"],
+                "name": entry.get("name") or entry["store_id"],
+                "path": entry["path"],
+                "exists": exists,
+                "is_default": entry["store_id"] == self.registry.default_store,
+            }
+            stores.append(item)
+            if not exists:
+                degraded.append("store_missing")
+        if not self.provider.has_key:
+            degraded.append("no-embedding")
+        if self.registry.data.get("invalid"):
+            degraded.append("invalid_registry")
+        default_store = self.registry.default_store
+        if default_store is None and stores:
+            degraded.append("no-default-store")
+        state = "degraded" if degraded else "ready"
+        return {
+            "version": util.APP_VERSION,
+            "pid": pid or os.getpid(),
+            "uptime_s": int(time.time() - self.start_time),
+            "runtime_dir": self.runtime_dir,
+            "default_store": default_store,
+            "has_key": self.provider.has_key,
+            "daemon_state": state,
+            "degraded": degraded,
+            "stores": stores,
+        }
+
+    # ---- store ------------------------------------------------------
+
+    def _load_store(self, entry):
+        store_id = entry["store_id"]
+        cached = self._stores.get(store_id)
+        target = os.path.realpath(entry["path"])
+        if cached is not None and os.path.realpath(cached.path) == target:
+            cached.reload_meta()
+            return cached
+        try:
+            loaded = store_mod.Store.open(entry["path"])
+        except Exception as exc:
+            self._store_errors[store_id] = getattr(exc, "message", str(exc))
+            raise
+        if loaded.store_id != store_id:
+            raise invalid_store(
+                "仓库的 store_id 与注册信息不一致，拒绝打开",
+                {"registered": store_id, "found": loaded.store_id},
+            )
+        with self._lock:
+            self._stores[store_id] = loaded
+            self._store_errors.pop(store_id, None)
+        return loaded
+
+    def resolve_store(self, selector=None):
+        if selector in (None, ""):
+            store_id = self.registry.default_store
+            if not store_id:
+                raise invalid_store(
+                    "尚未注册任何仓库，请先创建或加入仓库",
+                    {"hint": "POST /stores/create"},
+                )
+            entry = self.registry.find(store_id)
+            if entry is None:
+                raise invalid_store(
+                    "默认仓库不在注册表中", {"store_id": store_id}
+                )
+            return self._load_store(entry)
+        if not isinstance(selector, str):
+            raise bad_request("store 参数必须是字符串")
+        if ".." in selector or "/" in selector or "\\" in selector:
+            raise path_escape(
+                "store 参数不能包含路径分隔符", {"store": selector}
+            )
+        entry = self.registry.find(selector)
+        if entry is None:
+            for item in self.registry.stores():
+                if item.get("name") == selector:
+                    entry = item
+                    break
+        if entry is None:
+            raise not_found("仓库不存在", {"store": selector})
+        return self._load_store(entry)
+
+    def list_stores(self):
+        out = []
+        default = self.registry.default_store
+        for entry in self.registry.stores():
+            count = 0
+            try:
+                store = self._load_store(entry)
+                count = len(store.collections())
+            except Exception:
+                count = 0
+            out.append(
+                {
+                    "store_id": entry["store_id"],
+                    "name": entry.get("name") or entry["store_id"],
+                    "path": entry["path"],
+                    "exists": os.path.isdir(entry["path"]),
+                    "is_default": entry["store_id"] == default,
+                    "collections_count": count,
+                    "last_opened": entry.get("last_opened"),
+                }
+            )
+        return {"stores": out}
+
+    def inspect_store(self, path):
+        if not isinstance(path, str) or not path.strip():
+            raise bad_request("缺少仓库路径 path")
+        return store_mod.inspect_store_path(path)
+
+    def create_store(self, path, name=None, collections=None):
+        if not isinstance(path, str) or not path.strip():
+            raise bad_request("缺少仓库路径 path")
+        existing = self.registry.find_by_path(os.path.expanduser(path))
+        if existing is not None:
+            raise invalid_store(
+                "该目录已在注册表中", {"path": existing["path"], "store_id": existing["store_id"]}
+            )
+        store, created = store_mod.create_store(path, name=name, collections=collections)
+        self.registry.register(store.store_id, store.name, store.path, touch=True)
+        self.registry.touch(store.store_id)
+        with self._lock:
+            self._stores[store.store_id] = store
+        data = self._store_payload(store)
+        data["collections"] = [
+            {
+                "id": col.collection_id,
+                "name": col.name,
+                "description": col.description,
+            }
+            for col in store.collections()
+        ]
+        return data
+
+    def join_store(self, path):
+        if not isinstance(path, str) or not path.strip():
+            raise bad_request("缺少仓库路径 path")
+        store = store_mod.Store.open(path)
+        existing = self.registry.find_by_path(store.path)
+        if existing is not None and existing["store_id"] != store.store_id:
+            raise invalid_store(
+                "该目录注册的是另一个仓库",
+                {"path": store.path, "store_id": existing["store_id"]},
+            )
+        entry = self.registry.register(
+            store.store_id, store.name, store.path, touch=True
+        )
+        with self._lock:
+            self._stores[store.store_id] = store
+        data = self._store_payload(store)
+        data["collections"] = [
+            {
+                "id": col.collection_id,
+                "name": col.name,
+                "description": col.description,
+            }
+            for col in store.collections()
+        ]
+        return data
+
+    def relocate_store(self, store_id, path):
+        """把仓库挪到新位置（或重新指向已经手动挪好的目录）。
+
+        两种情形都支持：
+        - 目标目录还不存在 → 直接把整个仓库目录搬过去（跨磁盘也可以）；
+        - 目标目录已存在且是同一个仓库 → 只更新登记表里的路径。
+        目标目录若已是**别的**仓库，或者是一个非空非仓库目录，一律拒绝，不覆盖数据。
+        """
+        entry = None
+        if isinstance(store_id, str) and store_id:
+            entry = self.registry.find(store_id)
+            if entry is None:
+                for item in self.registry.stores():
+                    if item.get("name") == store_id:
+                        entry = item
+                        break
+        if entry is None:
+            raise not_found("仓库不存在", {"store_id": store_id})
+        store_id = entry["store_id"]
+        if not isinstance(path, str) or not path.strip():
+            raise bad_request("缺少新路径 path")
+
+        current = os.path.abspath(entry.get("path") or "")
+        target = util.checked_absolute_path(path, "新路径").rstrip(os.sep) or "/"
+        # /var 在 macOS 上是 /private/var 的软链，比较一律用 realpath
+        if os.path.realpath(target) == os.path.realpath(current):
+            raise bad_request("新路径与当前位置相同")
+        if current and (os.path.realpath(target) + os.sep).startswith(os.path.realpath(current) + os.sep):
+            raise path_escape("不能把仓库挪进它自己里面", {"path": target})
+
+        moved_files = False
+        if not os.path.exists(target):
+            parent = os.path.dirname(target)
+            try:
+                os.makedirs(parent, mode=0o700, exist_ok=True)
+                shutil.move(current, target)
+                moved_files = True
+            except OSError as exc:
+                raise invalid_store("无法移动到新位置", {"path": target, "reason": str(exc)}) from exc
+        else:
+            probe = store_mod.Store.open(target)
+            if probe.store_id != store_id:
+                raise invalid_store(
+                    "目标目录已存在，且不是这个仓库",
+                    {"path": target, "expected": store_id, "found": probe.store_id},
+                )
+
+        moved = store_mod.Store.open(target)
+        if moved.store_id != store_id:
+            raise invalid_store(
+                "目标目录的 store_id 与要迁移的仓库不一致",
+                {"expected": store_id, "found": moved.store_id},
+            )
+        other = self.registry.find_by_path(moved.path)
+        if other is not None and other["store_id"] != store_id:
+            raise invalid_store(
+                "目标目录已注册为另一个仓库", {"store_id": other["store_id"]}
+            )
+        updated = self.registry.relocate(store_id, moved.path)
+        with self._lock:
+            self._stores[store_id] = moved
+            stale = [
+                key
+                for key in self._collections
+                if key[0] == store_id
+            ]
+            for key in stale:
+                self._collections.pop(key, None)
+        return {
+            "store_id": store_id,
+            "name": updated.get("name") if updated else moved.name,
+            "path": moved.path,
+            "moved": moved_files,
+        }
+
+    def remove_store(self, store_id):
+        entry = self.registry.find(store_id)
+        if entry is None:
+            raise not_found("仓库不存在", {"store_id": store_id})
+        self.registry.remove(store_id)
+        with self._lock:
+            self._stores.pop(store_id, None)
+            self._store_errors.pop(store_id, None)
+            for key in [k for k in self._collections if k[0] == store_id]:
+                self._collections.pop(key, None)
+        return {"store_id": store_id}
+
+    def reload(self):
+        with self._lock:
+            self.registry.load()
+            self._stores.clear()
+            self._collections.clear()
+            self._store_errors.clear()
+        self._validate_registry()
+        return {
+            "default_store": self.registry.default_store,
+            "stores": self.list_stores()["stores"],
+        }
+
+    def _store_payload(self, store):
+        return {
+            "store_id": store.store_id,
+            "name": store.name,
+            "path": store.path,
+        }
+
+    # ---- collection 解析 -------------------------------------------
+
+    def _collection_obj(self, store, col):
+        key = (store.store_id, col.collection_id)
+        cached = self._collections.get(key)
+        if cached is not None and os.path.realpath(cached.path) == os.path.realpath(
+            col.path
+        ):
+            cached.reload()
+            return cached
+        with self._lock:
+            self._collections[key] = col
+        return col
+
+    def resolve_collection(self, store, selector=None):
+        if selector in ("", None):
+            col = store.default_collection()
+            if col is None:
+                raise invalid_collection(
+                    "该仓库还没有合集，请先创建",
+                    {"store_id": store.store_id},
+                )
+            return self._collection_obj(store, col)
+        col = store.get_collection(selector)
+        if col is None:
+            raise not_found(
+                "collection 不存在",
+                {"store_id": store.store_id, "collection": selector},
+            )
+        return self._collection_obj(store, col)
+
+    def all_collections(self, store):
+        return [self._collection_obj(store, col) for col in store.collections()]
+
+    def list_collections(self, store_selector=None):
+        store = self.resolve_store(store_selector)
+        return {"collections": [col.summary() for col in self.all_collections(store)]}
+
+    def create_collection(self, store_selector, name, description=""):
+        store = self.resolve_store(store_selector)
+        if not isinstance(name, str) or not name.strip():
+            raise bad_request("collection 名称不能为空")
+        with store.lock:
+            col = store.create_collection(name.strip(), description or "")
+        store.audit(
+            {
+                "tool": "collections.create",
+                "collection": col.collection_id,
+                "target": col.collection_id,
+                "result": "ok",
+            }
+        )
+        col = self._collection_obj(store, col)
+        return {
+            "collection_id": col.collection_id,
+            "name": col.name,
+            "description": col.description,
+            "store_id": store.store_id,
+        }
+
+    def patch_collection(self, collection_id, store_selector, body):
+        store = self.resolve_store(store_selector)
+        col = store.get_collection(collection_id)
+        if col is None:
+            raise not_found("collection 不存在", {"collection": collection_id})
+        col = self._collection_obj(store, col)
+        rebuild_required = False
+        with col.lock:
+            changed = False
+            name = body.get("name")
+            if name is not None:
+                if not isinstance(name, str) or not name.strip():
+                    raise bad_request("collection 名称不能为空")
+                new_name = name.strip()
+                for other in self.all_collections(store):
+                    if other.collection_id != col.collection_id and other.name == new_name:
+                        raise invalid_collection(
+                            "同名 collection 已存在", {"name": new_name}
+                        )
+                if new_name != col.name:
+                    col.meta["name"] = new_name
+                    changed = True
+                    self._rename_store_entry(store, col.collection_id, new_name)
+            if "description" in body:
+                desc = body.get("description") or ""
+                if not isinstance(desc, str):
+                    raise bad_request("description 必须是字符串")
+                if desc != col.description:
+                    col.meta["description"] = desc
+                    changed = True
+            if "embedding" in body and body["embedding"] is not None:
+                patch = body["embedding"]
+                if not isinstance(patch, dict):
+                    raise bad_request("embedding 必须是对象")
+                current = dict(col.meta.get("embedding") or {})
+                before = (current.get("model"), current.get("dim"))
+                for key in patch:
+                    if key not in EMBED_KEYS:
+                        raise bad_request(
+                            "不支持的 embedding 字段", {"field": key}
+                        )
+                current.update(patch)
+                if not isinstance(current.get("model"), str) or not current["model"]:
+                    raise bad_request("embedding.model 必须是非空字符串")
+                try:
+                    dim_value = int(current.get("dim") or 0)
+                except (TypeError, ValueError):
+                    raise bad_request("embedding.dim 必须是整数")
+                model_changed = before[0] != current.get("model")
+                if model_changed and "dim" not in patch:
+                    # 换了模型却没给维度：向 provider 探一次真实维度，
+                    # 免得把不匹配的向量写进索引。没有密钥时这一步会抛
+                    # missing_credentials，提示用户先配 key。
+                    try:
+                        dim_value = self.provider.dim_for(current["model"])
+                    except KBError as exc:
+                        raise KBError(
+                            exc.code,
+                            "切换向量模型需要确认维度，但探测失败：%s"
+                            % getattr(exc, "message", str(exc)),
+                            dict(getattr(exc, "detail", None) or {}, model=current["model"]),
+                        )
+                if dim_value <= 0:
+                    raise bad_request("embedding.dim 必须大于 0")
+                current["dim"] = dim_value
+                if current.get("base_url") and not str(
+                    current["base_url"]
+                ).startswith(("http://", "https://")):
+                    raise bad_request("embedding.base_url 必须是 http(s) URL")
+                col.meta["embedding"] = current
+                changed = True
+                if before != (current.get("model"), current.get("dim")):
+                    rebuild_required = True
+            if "rerank" in body and body["rerank"] is not None:
+                patch = body["rerank"]
+                if not isinstance(patch, dict):
+                    raise bad_request("rerank 必须是对象")
+                current = dict(col.meta.get("rerank") or {})
+                for key in patch:
+                    if key not in RERANK_KEYS:
+                        raise bad_request("不支持的 rerank 字段", {"field": key})
+                current.update(patch)
+                col.meta["rerank"] = current
+                changed = True
+            if changed:
+                col.write_meta()
+        if rebuild_required:
+            col.mark_stale("embedding_changed")
+            try:
+                with col.db.tx() as conn:
+                    conn.execute("DELETE FROM vec")
+            except Exception:
+                pass
+        if changed:
+            store.audit(
+                {
+                    "tool": "collections.update",
+                    "collection": col.collection_id,
+                    "target": col.collection_id,
+                    "result": "ok",
+                }
+            )
+        data = col.summary()
+        data["rebuild_required"] = bool(rebuild_required)
+        return data
+
+    def _rename_store_entry(self, store, collection_id, name):
+        entries = store.meta.get("collections") or []
+        for entry in entries:
+            if isinstance(entry, dict) and entry.get("id") == collection_id:
+                entry["name"] = name
+        store.write_meta()
+
+    # ---- docs -------------------------------------------------------
+
+    def list_docs(self, store_selector, collection_selector):
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        docs = []
+        for row in col.db.list_docs():
+            docs.append(
+                {
+                    "doc_id": row.get("doc_id"),
+                    "kind": row.get("kind"),
+                    "slug": row.get("slug"),
+                    "title": row.get("title"),
+                    "format": row.get("format"),
+                    "chars": row.get("chars") or 0,
+                    "pages": row.get("pages") or 0,
+                    "status": row.get("status"),
+                    "line_id": row.get("line_id"),
+                    "updated_at": row.get("updated_at"),
+                }
+            )
+        return {"docs": docs, "total": len(docs)}
+
+    def _find_doc(self, store, doc_id, collection_selector=None):
+        if collection_selector not in (None, ""):
+            col = self.resolve_collection(store, collection_selector)
+            row = col.db.doc(doc_id)
+            if row is None:
+                raise not_found("文档不存在", {"doc_id": doc_id})
+            return col, row
+        for col in self.all_collections(store):
+            row = col.db.doc(doc_id)
+            if row is not None:
+                return col, row
+        raise not_found("文档不存在", {"doc_id": doc_id})
+
+    def get_doc(self, doc_id, store_selector, collection_selector=None, page=None, pages=None):
+        store = self.resolve_store(store_selector)
+        col, doc = self._find_doc(store, doc_id, collection_selector)
+        body, error = ingest.source_body(col, doc)
+        data = {
+            "doc_id": doc.get("doc_id"),
+            "slug": doc.get("slug"),
+            "title": doc.get("title"),
+            "format": doc.get("format"),
+            "chars": doc.get("chars") or 0,
+            "pages": doc.get("pages") or 0,
+            "status": doc.get("status"),
+            "kind": doc.get("kind"),
+        }
+        if page is None:
+            text, truncated = util.truncate(body, BODY_LIMIT)
+            data["body"] = text
+            data["truncated"] = bool(truncated)
+            if error:
+                data["error"] = error
+            return data
+
+        # 单页取原文：资料视图不再整篇吐给面板，引用/搜索只按页核对。
+        wanted_pages = max(1, min(20, int(pages or 1)))
+        text, found, available = slice_pages(body, int(page), wanted_pages)
+        data["page"] = int(page)
+        data["span"] = wanted_pages
+        data["page_available"] = bool(found)
+        data["body"] = text if found else ""
+        data["truncated"] = False
+        if error:
+            data["error"] = error
+        elif not found:
+            data["error"] = "page_not_found"
+            data["available_pages"] = available[:50]
+        return data
+
+    def delete_doc(self, doc_id, store_selector, collection_selector=None):
+        store = self.resolve_store(store_selector)
+        col, doc = self._find_doc(store, doc_id, collection_selector)
+        with col.lock:
+            rel_path = doc.get("rel_path") or ""
+            if rel_path:
+                path = util.safe_join(col.path, rel_path)
+                self._trash_file(store, col, path)
+            meta = ingest._doc_meta(doc)
+            extracted = meta.get("extracted")
+            if extracted:
+                try:
+                    path = util.safe_join(col.path, extracted)
+                    self._trash_file(store, col, path)
+                except Exception:
+                    pass
+            col.db.delete_doc(doc_id)
+        store.audit(
+            {
+                "tool": "docs.delete",
+                "collection": col.collection_id,
+                "target": rel_path,
+                "doc_id": doc_id,
+                "result": "ok",
+            }
+        )
+        return {"doc_id": doc_id, "trashed": True}
+
+    def remove_collection(self, collection_selector, store_selector=None):
+        """把一个资料库整体挪进回收站并从登记表摘掉。
+
+        不直接删：资料库里有原件（originals/）与笔记，误删代价太大；
+        挪进 ``.kb-butler/trash/`` 之后仍可用「加入仓库」救回。
+        """
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        remaining = [
+            c for c in store.collections() if c.collection_id != col.collection_id
+        ]
+        if not remaining:
+            raise bad_request(
+                "这是最后一个资料库，不能删除",
+                {"collection": col.collection_id},
+            )
+        with store.lock:
+            closer = getattr(col, "close", None)
+            if callable(closer):
+                try:
+                    closer()
+                except Exception:  # noqa: BLE001 - 关连接失败不该挡住磁盘操作
+                    pass
+            trash_dir = util.ensure_dir(os.path.join(store.butler_dir, "trash"), 0o700)
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            target = util.unique_path(
+                os.path.join(trash_dir, "%s-collection-%s" % (stamp, col.collection_id))
+            )
+            os.replace(col.path, target)
+            store.remove_collection_meta_entry(col.collection_id)
+            with self._lock:
+                for key in [k for k in self._collections if k[0] == store.store_id and k[1] == col.collection_id]:
+                    self._collections.pop(key, None)
+        store.audit(
+            {
+                "tool": "collections.remove",
+                "collection": col.collection_id,
+                "target": col.collection_id,
+                "result": "trashed",
+            }
+        )
+        return {
+            "collection_id": col.collection_id,
+            "trashed_to": target,
+            "remaining": [c.collection_id for c in remaining],
+        }
+
+    def _trash_file(self, store, col, path):
+        if not os.path.isfile(path):
+            return None
+        trash_dir = os.path.join(store.butler_dir, "trash")
+        util.ensure_dir(trash_dir, 0o700)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        base = "%s-%s-%s" % (stamp, col.collection_id, os.path.basename(path))
+        target = util.unique_path(os.path.join(trash_dir, base))
+        os.replace(path, target)
+        util.chmod_file(target, 0o600)
+        return target
+
+    # ---- 上传 -------------------------------------------------------
+
+    def upload(self, collection_selector, filename, data, store_selector=None):
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        job_id = self.jobs.create("ingest", total=4, message="排队中")
+        self.jobs.start(job_id)
+        handle = jobs_mod.JobHandle(self.jobs, job_id)
+        with col.lock:
+            try:
+                result = ingest.ingest_upload(
+                    col, filename, data, handle=handle, provider=self.provider
+                )
+            except Exception as exc:
+                self.jobs.fail(
+                    job_id,
+                    getattr(exc, "code", "internal"),
+                    getattr(exc, "message", str(exc)),
+                    getattr(exc, "detail", None),
+                )
+                raise
+        self.jobs.finish(job_id, result)
+        result["job_id"] = job_id
+        return result
+
+    # ---- notes ------------------------------------------------------
+
+    def list_notes(self, store_selector, collection_selector, line=None, note_type=None, q=None):
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        notes = notes_mod.list_notes(
+            col, line=line, note_type=note_type, q=q
+        )
+        return {"notes": notes, "total": len(notes)}
+
+    def _find_note(self, store, note_id, collection_selector=None):
+        if collection_selector not in (None, ""):
+            col = self.resolve_collection(store, collection_selector)
+            row = col.db.doc(note_id)
+            if row is None or row.get("kind") != "note":
+                raise not_found("笔记不存在", {"note_id": note_id})
+            return col
+        for col in self.all_collections(store):
+            row = col.db.doc(note_id)
+            if row is not None and row.get("kind") == "note":
+                return col
+        raise not_found("笔记不存在", {"note_id": note_id})
+
+    def get_note(self, note_id, store_selector=None, collection_selector=None):
+        store = self.resolve_store(store_selector)
+        col = self._find_note(store, note_id, collection_selector)
+        return notes_mod.get_note(col, note_id)
+
+    def create_note(
+        self,
+        store_selector,
+        collection_selector,
+        title,
+        body="",
+        note_type=None,
+        line=None,
+        tags=None,
+        dedupe_key=None,
+    ):
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        with col.lock:
+            result = notes_mod.create_note(
+                col,
+                title,
+                body=body,
+                note_type=note_type,
+                line=line,
+                tags=tags,
+                dedupe_key=dedupe_key,
+                provider=self.provider,
+            )
+        if result.get("duplicate_of"):
+            # 命中已有去重键：不新建，回已有笔记（200，不是错误）。
+            return {
+                "note_id": result["note_id"],
+                "duplicate_of": True,
+                "rev": result["rev"],
+            }
+        return {
+            "note_id": result["note_id"],
+            "slug": result["slug"],
+            "title": result["title"],
+            "rev": result["rev"],
+            "duplicate_of": False,
+        }
+
+    def patch_note(
+        self, note_id, store_selector, collection_selector, body, base_rev
+    ):
+        store = self.resolve_store(store_selector)
+        col = self._find_note(store, note_id, collection_selector)
+        with col.lock:
+            return notes_mod.update_note(
+                col, note_id, body, base_rev, provider=self.provider
+            )
+
+    # ---- lines ------------------------------------------------------
+
+    def list_lines(self, store_selector, collection_selector):
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        lines = lines_mod.list_lines(col)
+        return {"lines": lines}
+
+    def create_line(
+        self,
+        store_selector,
+        collection_selector,
+        title,
+        goal="",
+        status=None,
+        line_id=None,
+    ):
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        with col.lock:
+            data = lines_mod.create_line(
+                col, title, goal=goal, status=status or "active", line_id=line_id
+            )
+        return data
+
+    def _find_line(self, store, line_id, collection_selector=None):
+        if collection_selector not in (None, ""):
+            col = self.resolve_collection(store, collection_selector)
+            return col, lines_mod.get_line(col, line_id)
+        for col in self.all_collections(store):
+            try:
+                return col, lines_mod.get_line(col, line_id)
+            except Exception as exc:
+                if getattr(exc, "code", "") == "not_found":
+                    continue
+                raise
+        raise not_found("学习线不存在", {"line_id": line_id})
+
+    def get_line(self, line_id, store_selector=None, collection_selector=None):
+        store = self.resolve_store(store_selector)
+        _col, data = self._find_line(store, line_id, collection_selector)
+        return data
+
+    def patch_line(
+        self, line_id, store_selector, collection_selector, rev, patch
+    ):
+        store = self.resolve_store(store_selector)
+        col, _data = self._find_line(store, line_id, collection_selector)
+        with col.lock:
+            return lines_mod.patch_line(col, line_id, rev, patch)
+
+    # ---- search / outline / chunks ---------------------------------
+
+    def search(
+        self,
+        store_selector,
+        collection_selector,
+        query,
+        k=6,
+        mode="hybrid",
+        target="all",
+        line=None,
+        debug=False,
+    ):
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        return search_mod.search(
+            col,
+            query,
+            k=k,
+            mode=mode,
+            target=target,
+            line=line,
+            provider=self.provider,
+            debug=bool(debug),
+        )
+
+    def outline(self, store_selector, collection_selector, doc):
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        return search_mod.outline(col, doc)
+
+    def get_chunk(self, chunk_id, store_selector=None, collection_selector=None):
+        store = self.resolve_store(store_selector)
+        if collection_selector not in (None, ""):
+            col = self.resolve_collection(store, collection_selector)
+            return search_mod.get_chunk(col, chunk_id)
+        for col in self.all_collections(store):
+            try:
+                return search_mod.get_chunk(col, chunk_id)
+            except Exception as exc:
+                if getattr(exc, "code", "") == "not_found":
+                    continue
+                raise
+        raise not_found("chunk 不存在", {"chunk_id": chunk_id})
+
+    # ---- jobs / admin ----------------------------------------------
+
+    def get_job(self, job_id):
+        job = self.jobs.get(job_id)
+        if job is None:
+            raise not_found("任务不存在", {"job_id": job_id})
+        return job
+
+    def list_jobs(self, state=None, kind=None, resumable=None):
+        """列出任务（`state=running,queued` 只看在跑的）。
+
+        面板切走/关掉再打开时靠它把还在跑的任务捡回来——任务线程在 daemon 里，
+        页面只是个订阅者，所以进度不会因为换页面而消失。
+        """
+        return {"jobs": self.jobs.list(state=state, kind=kind, resumable=resumable)}
+
+    def reindex(self, store_selector=None, collection_selector=None, mode="full"):
+        """重建索引。
+
+        mode="full"    —— 重新切块 + 重算向量（换 embedding 模型后用）。
+        mode="vectors" —— 只给缺向量的文档补算，不动 chunk，快得多；
+                          典型场景是「先用关键词模式建的库，现在配了密钥」。
+        """
+        mode = (mode or "full").strip().lower()
+        if mode not in ("full", "vectors"):
+            raise bad_request("mode 只能是 full 或 vectors", {"mode": mode})
+        store = self.resolve_store(store_selector)
+        if collection_selector not in (None, ""):
+            cols = [self.resolve_collection(store, collection_selector)]
+        else:
+            cols = self.all_collections(store)
+        if not cols:
+            raise invalid_collection("该仓库还没有合集", {"store_id": store.store_id})
+        provider = self.provider
+
+        def run(handle):
+            results = []
+            total = len(cols)
+            for index, col in enumerate(cols, start=1):
+                handle.update(
+                    progress=index - 1,
+                    total=total,
+                    message="重建 %s" % col.name,
+                )
+                with col.lock:
+                    if mode == "vectors":
+                        result = ingest.backfill_vectors(
+                            col, provider=provider, handle=handle
+                        )
+                    else:
+                        result = ingest.reindex_collection(
+                            col, provider=provider, handle=handle
+                        )
+                result["collection_id"] = col.collection_id
+                results.append(result)
+            return {"collections": results}
+
+        job_id = self.jobs.submit(
+            "reindex",
+            run,
+            total=len(cols),
+            message="补算向量" if mode == "vectors" else "重建索引",
+            meta={
+                "mode": mode,
+                "store": store.store_id,
+                "store_name": store.name,
+                "collection": cols[0].collection_id if len(cols) == 1 else None,
+                "collections": [col.collection_id for col in cols],
+            },
+        )
+        return {"job_id": job_id, "mode": mode}
+
+    # ---- PDF / 页图 / catalogue / 存储 / OCR ---------------------------
+
+    @staticmethod
+    def _pdflink():
+        from . import pdflink
+
+        return pdflink
+
+    @staticmethod
+    def _catalogue():
+        from . import catalogue
+
+        return catalogue
+
+    def _doc_pdf_path(self, store, col, doc):
+        pdflink = self._pdflink()
+        info = pdflink.doc_pdf_info(col, doc)
+        if not info or not info.get("rel_path"):
+            raise not_found(
+                "这份资料还没有关联 PDF",
+                {"doc_id": doc.get("doc_id"), "slug": doc.get("slug")},
+            )
+        # external=True 时 abspath 指向仓库外的原件（老语料补关联），不复制。
+        path = info.get("abspath") or util.safe_join(col.path, info["rel_path"])
+        if not os.path.isfile(path):
+            raise not_found(
+                "PDF 文件找不到了（可能被移动或删除），重新关联一次即可",
+                {"rel_path": info["rel_path"], "external": bool(info.get("external"))},
+            )
+        return pdflink, info, path
+
+    def doc_pdf(self, doc_id, store_selector, collection_selector=None):
+        """整本 PDF：交给浏览器内置阅读器，支持 Range 才能随机跳页。"""
+        from .httpd import RawResponse
+
+        store = self.resolve_store(store_selector)
+        col, doc = self._find_doc(store, doc_id, collection_selector)
+        _pdflink, info, path = self._doc_pdf_path(store, col, doc)
+        name = os.path.basename(path)
+        return RawResponse(
+            file_path=path,
+            content_type="application/pdf",
+            headers={
+                "Content-Disposition": 'inline; filename="%s"' % name.replace('"', ""),
+            },
+        )
+
+    def doc_page_png(self, doc_id, store_selector, collection_selector=None, number=1, dpi=150):
+        """单页渲染成 PNG：iframe 被 CSP 拦掉时的兜底。"""
+        from .httpd import RawResponse
+
+        store = self.resolve_store(store_selector)
+        col, doc = self._find_doc(store, doc_id, collection_selector)
+        _pdflink, info, path = self._doc_pdf_path(store, col, doc)
+        page = int(number or 1)
+        if page < 1:
+            raise bad_request("页码从 1 开始", {"page": page})
+        dpi = max(60, min(300, int(dpi or 150)))
+        try:
+            import fitz  # PyMuPDF
+        except ImportError:
+            raise KBError("unsupported_type", "缺少 PyMuPDF，无法把 PDF 渲染成图片", {"hint": "pip install pymupdf"})
+        try:
+            doc_handle = fitz.open(path)
+        except Exception as exc:  # noqa: BLE001
+            raise KBError("internal", "PDF 打不开：%s" % str(exc)[:200], {"rel_path": info["rel_path"]})
+        try:
+            pages = doc_handle.page_count
+            pdf_page = _pdflink.book_page_to_pdf(info, page)
+            if pdf_page is None:
+                raise not_found(
+                    "这一页的 PDF 位置不确定（这本书是分段偏移）",
+                    {"page": page, "hint": "重建一次 catalogue，或按页脚核对后用 book_to_pdf 指定"},
+                )
+            if pdf_page > pages:
+                raise not_found("页码超出范围", {"page": page, "pdf_page": pdf_page, "pages": pages})
+            pix = doc_handle.load_page(pdf_page - 1).get_pixmap(dpi=dpi)
+            png = pix.tobytes("png")
+        finally:
+            doc_handle.close()
+        return RawResponse(
+            body=png,
+            content_type="image/png",
+            headers={"X-KB-Page": str(page), "X-KB-Pdf-Page": str(pdf_page)},
+        )
+
+    def doc_pdf_info(self, doc_id, store_selector, collection_selector=None, page=None):
+        store = self.resolve_store(store_selector)
+        col, doc = self._find_doc(store, doc_id, collection_selector)
+        pdflink = self._pdflink()
+        info = pdflink.doc_pdf_info(col, doc) or {}
+        mapping = info.get("book_to_pdf")
+        payload = {
+            "doc_id": doc.get("doc_id"),
+            "slug": doc.get("slug"),
+            "title": doc.get("title"),
+            "rel_path": info.get("rel_path"),
+            "pages": info.get("pages") or doc.get("pages"),
+            "spread": bool(info.get("spread")),
+            "page_offset": info.get("page_offset"),
+            "book_pages": info.get("book_pages"),
+            "external": bool(info.get("external")),
+            # 逐页映射（书页 → PDF 页）：客户端据此把 #page 换成真正的 PDF 页；
+            # 分段偏移的书没这张表根本跳不过去。
+            "book_to_pdf": mapping if isinstance(mapping, dict) else None,
+        }
+        if page not in (None, ""):
+            payload["page"] = int(page)
+            payload["pdf_page"] = pdflink.book_page_to_pdf(info, page)
+        anchors = []
+        try:
+            anchors = self._catalogue().anchors(col, doc_id=doc.get("doc_id"))
+        except Exception:  # noqa: BLE001 - 锚点缺失不影响阅读
+            anchors = []
+        payload["anchors"] = anchors[:2000]
+        payload["anchor_count"] = len(anchors)
+        return payload
+
+    def open_external(self, doc_id, store_selector=None, collection_selector=None,
+                      page=None, app="skim"):
+        """在系统 App 里打开这份 PDF 并跳到第 N 页（Skim 支持精确定位）。"""
+        store = self.resolve_store(store_selector)
+        col, doc = self._find_doc(store, doc_id, collection_selector)
+        _pdflink, info, path = self._doc_pdf_path(store, col, doc)
+        target = int(page) if page not in (None, "") else None
+        chosen = (app or "skim").strip().lower()
+        opened = _open_in_app(path, target, chosen)
+        store.audit(
+            {
+                "tool": "docs.open-external",
+                "collection": col.collection_id,
+                "target": info.get("rel_path"),
+                "page": target,
+                "result": opened.get("app"),
+            }
+        )
+        return opened
+
+    def storage_usage(self, store_selector=None):
+        from . import quota
+
+        store = self.resolve_store(store_selector)
+        return quota.usage(store)
+
+    def attach_pdf(self, doc_id=None, store_selector=None, collection_selector=None,
+                   path=None, copy=False, page_offset=None, book_pages=None,
+                   slug=None, book_to_pdf=None):
+        """把一份已有 PDF 关联到已有资料（老语料补关联：不复制默认）。"""
+        store = self.resolve_store(store_selector)
+        if not doc_id and slug:
+            # 迁移脚本按 slug 走：先在指定/第一个资料库里找这份资料。
+            col = self.resolve_collection(store, collection_selector)
+            row = col.db.doc_by_slug(slug)
+            if row is None:
+                raise not_found("找不到 slug 对应的资料", {"slug": slug})
+            doc_id = row.get("doc_id")
+        if not doc_id:
+            raise bad_request("需要 doc_id 或 slug")
+        col, doc = self._find_doc(store, doc_id, collection_selector)
+        pdflink = self._pdflink()
+        block = pdflink.attach_pdf(
+            col,
+            doc,
+            path,
+            copy=bool(copy),
+            page_offset=page_offset,
+            book_pages=book_pages,
+            book_to_pdf=book_to_pdf,
+        )
+        store.audit(
+            {
+                "tool": "docs.attach-pdf",
+                "collection": col.collection_id,
+                "target": doc.get("slug") or doc.get("doc_id"),
+                "result": "linked",
+            }
+        )
+        fresh = col.db.doc(doc.get("doc_id")) or doc
+        info = pdflink.doc_pdf_info(col, fresh)
+        return {
+            "doc_id": doc.get("doc_id"),
+            "slug": doc.get("slug"),
+            "title": doc.get("title"),
+            "pdf": block,
+            "pages": info.get("pages"),
+            "spread": info.get("spread"),
+            "page_offset": info.get("page_offset"),
+            "external": info.get("external"),
+            "exists": info.get("exists"),
+            "book_to_pdf_pages": len(block.get("book_to_pdf") or {}),
+        }
+
+    def storage_prune(self, store_selector=None, keep_ocr=False, max_bytes=None):
+        from . import quota
+
+        store = self.resolve_store(store_selector)
+        result = quota.prune(store, keep_ocr=bool(keep_ocr), max_bytes=max_bytes)
+        store.audit(
+            {
+                "tool": "storage.prune",
+                "target": store.store_id,
+                "result": "ok",
+                "freed_bytes": result.get("freed_bytes"),
+            }
+        )
+        return result
+
+    def catalogue_read(self, store_selector, collection_selector, name=None):
+        from .httpd import RawResponse
+
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        payload, content_type = self._catalogue().read(col, name or "00_INDEX.md")
+        return RawResponse(body=payload, content_type=content_type)
+
+    def catalogue_rebuild(self, store_selector, collection_selector):
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        with col.lock:
+            result = self._catalogue().rebuild(col)
+            # 总索引本身也进检索：用户问「哪本讲七音」时，索引就是最好的入口
+            try:
+                result["indexed"] = ingest.index_catalogue(col, provider=self.provider)
+            except KBError as exc:
+                result["indexed"] = {"error": exc.code, "message": exc.message}
+            except Exception as exc:  # noqa: BLE001 - 索引失败不该让重建整个失败
+                result["indexed"] = {"error": "internal", "message": str(exc)[:200]}
+        store.audit(
+            {
+                "tool": "catalogue.rebuild",
+                "collection": col.collection_id,
+                "result": "ok",
+            }
+        )
+        return result
+
+    def anchors(self, store_selector=None, collection_selector=None, doc_id=None, q=None):
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        return {"anchors": self._catalogue().anchors(col, doc_id=doc_id, q=q)}
+
+    def start_ocr(self, doc_id, store_selector=None, collection_selector=None, force=False):
+        """给一份 PDF 起 OCR 任务；真正的循环在 jobs 线程里跑，页面切走也不会停。"""
+        store = self.resolve_store(store_selector)
+        col, doc = self._find_doc(store, doc_id, collection_selector)
+        _pdflink, info, path = self._doc_pdf_path(store, col, doc)
+        if (doc.get("status") == "done") and not force:
+            return {"job_id": None, "skipped": "already_indexed", "doc_id": doc_id}
+        # 已经有任务在跑这份资料时，直接把那个任务还回去：
+        # 否则「点了两次」或「面板重开后点了重试」会让两个线程同时写 extracted/<slug>.md。
+        existing = self.jobs.list(state="running,queued", kind="ocr")
+        for job in existing:
+            meta = (job or {}).get("meta") or {}
+            if meta.get("doc_id") == doc_id:
+                return {
+                    "job_id": job.get("job_id") or job.get("id"),
+                    "doc_id": doc_id,
+                    "deduped": True,
+                    "state": job.get("state"),
+                    "progress": job.get("progress"),
+                    "total": job.get("total"),
+                }
+        ocr = _load_ocr_module()
+
+        def run(handle):
+            try:
+                # 注意别用 handle 这个名字：它是 jobs 传进来的任务句柄
+                with open(path, "rb") as pdf_file:
+                    pdf_sha = hashlib.sha256(pdf_file.read()).hexdigest()
+            except OSError:
+                pdf_sha = None
+            run_obj = ocr.Run(col, path, run_dir=_ocr_run_dir(col, doc_id, pdf_sha))
+            prepared = run_obj.prepare()
+            # prepare() 返回的是「清单 + plan」的包装；后续三步要的是 plan 本体
+            plan = prepared.get("plan") if isinstance(prepared, dict) else prepared
+            if not isinstance(plan, dict):
+                raise KBError("internal", "OCR prepare() 没有返回 plan")
+            total_pages = int(plan.get("pdf_pages") or prepared.get("pdf_pages") or 0)
+            handle.update(progress=0, total=max(total_pages, 1), message="抽页试跑")
+            run_obj.sample(plan)
+
+            def on_page(ev):
+                # ocr.Run.batch 回调的是「一页的统计 dict」，不是 (done, total)
+                if not isinstance(ev, dict):
+                    return
+                done = int(ev.get("done") or 0) + int(ev.get("skipped") or 0) + int(ev.get("failed") or 0)
+                total_now = int(ev.get("loop_total") or total_pages or 0) or None
+                handle.update(
+                    progress=done,
+                    total=total_now,
+                    message="OCR 第 %d/%s 页 · %s" % (
+                        int(ev.get("page") or done),
+                        total_now if total_now else "?",
+                        ev.get("error") or "已识别",
+                    ),
+                )
+
+            run_obj.batch(plan, on_progress=on_page)
+            assembled = run_obj.assemble(plan)
+            qa = run_obj.qa()
+            # OCR 自己算出来的「书页 → PDF 页」表要跟着资料一起存下来：
+            # 跨页扫描/分段偏移的书没有常数偏移，只有这张表能让引用跳到对的那一页。
+            book_to_pdf = {}
+            book_pages = []
+            for row in assembled.get("page_map") or []:
+                bp = row.get("book_page")
+                pp = row.get("pdf_page")
+                if not bp or not pp:
+                    continue
+                book_pages.append(int(bp))
+                key = str(int(bp))
+                if key not in book_to_pdf:
+                    book_to_pdf[key] = int(pp)
+            current = {}
+            try:
+                current = json.loads(doc.get("meta_json") or "{}").get("pdf") or {}
+            except (TypeError, ValueError):
+                current = {}
+            pdf_block = dict(current)
+            frontmatter = assembled.get("frontmatter") or {}
+            if frontmatter.get("page_offset"):
+                pdf_block["page_offset"] = frontmatter["page_offset"]
+            if pdf_block.get("spread") is None and "跨页" in str(frontmatter.get("page_offset") or ""):
+                pdf_block["spread"] = True
+            if book_to_pdf:
+                pdf_block["book_to_pdf"] = dict(sorted(book_to_pdf.items(), key=lambda kv: int(kv[0])))
+                pdf_block["book_pages"] = [min(book_pages), max(book_pages)]
+            # 原件已经在仓库里（originals/）就记相对路径，这样它和另外 41 本书的
+            # 结构完全一致：正文是 extracted/*.md，原件在 originals/*.pdf 供核对。
+            source_path = pdf_block.get("source_path")
+            if source_path:
+                try:
+                    rel = os.path.relpath(source_path, col.path)
+                except ValueError:
+                    rel = None
+                if rel and not rel.startswith(".."):
+                    pdf_block["rel_path"] = rel
+                    pdf_block.pop("source_path", None)
+                    pdf_block["exists"] = True
+            md_text = _fix_ocr_markdown(assembled.get("md") or "", doc, pdf_block)
+            # OCR 的产物要挂回资料本身：否则「跑完了但仍然搜不到」
+            handle.update(message="写入资料并重建索引")
+            applied = ingest.apply_extracted(
+                col,
+                doc_id,
+                md_text,
+                provider=self.provider,
+                extra_meta={
+                    "ocr": {
+                        "run_dir": _ocr_run_dir(col, doc_id),
+                        "pages": (assembled.get("stats") or {}).get("pdf_pages"),
+                        "passed": bool((qa or {}).get("passed")),
+                        "score": (qa or {}).get("score"),
+                    },
+                    "frontmatter": assembled.get("frontmatter") or {},
+                    "anchors": assembled.get("anchors") or [],
+                    "pdf": pdf_block,
+                },
+            )
+            return {"assembled": {k: v for k, v in assembled.items() if k != "md"},
+                    "qa": qa, "applied": applied}
+
+        job_id = self.jobs.submit(
+            "ocr",
+            run,
+            total=0,
+            message="OCR 识别",
+            meta={
+                "store": store.store_id,
+                "collection": col.collection_id,
+                "doc_id": doc_id,
+                "slug": doc.get("slug"),
+                "resumable": True,
+            },
+        )
+        return {"job_id": job_id, "doc_id": doc_id}
+
+    def shutdown(self):
+        with self._lock:
+            self._shutting_down = True
+        self.jobs.cancel_all()
+        return {"stopping": True}
+
+    def close(self):
+        self._stop_event.set()
+        self.jobs.cancel_all()
+        with self._lock:
+            collections = list(self._collections.values())
+            self._collections.clear()
+            self._stores.clear()
+        for col in collections:
+            try:
+                col.db.close()
+            except Exception:
+                pass

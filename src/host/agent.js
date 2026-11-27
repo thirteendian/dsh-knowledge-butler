@@ -1,0 +1,551 @@
+/**
+ * agent 集成层：把知识库挂给**每一个**会话。
+ *
+ * 三件事：
+ *   1. systemPrompt 段：告诉 agent 这个工作区有本地知识库、什么时候该去查；
+ *   2. 四个宿主工具：kb_search / kb_get / kb_note_save / kb_jump；
+ *   3. 全局开关（设置页）：关掉时提示与工具一起下线，agent 完全看不到。
+ *
+ * 注意：这里的工具跑在 DSH host 进程里，数据仍由 daemon 唯一写入，
+ * 所以走的还是同一条 HTTP 契约（和服务端面板完全同一套代码路径）。
+ */
+
+const PROMPT_NAME = 'knowledge-butler:library';
+
+/**
+ * 拼系统提示段。**必须是同步纯函数**：DSH 每步装配 prompt 时对 section.text
+ * 只做 `section.text(context)` 取值，不 await（见 dsh-system-prompt 的
+ * assemble()/interpolate()）。返回 Promise 会让 harness 在
+ * `renderPrompt → interpolate → text.indexOf('{{')` 处崩成
+ * 「text.indexOf is not a function」。
+ *
+ * 所以这里只读后台刷新的健康快照；快照还没到（冷启动、daemon 未起）时也要
+ * 能给出「有库、先查库」的引导，只是不列具体仓库名。
+ */
+function promptText(settings, health) {
+  if (!settings.agentTools || !settings.agentPrompt) return '';
+  const stores = (health && Array.isArray(health.stores) && health.stores) || [];
+  const names = [];
+  for (const store of stores) {
+    const cols = (store.collections || []).map((c) => c.id || c.collection_id || c.name).filter(Boolean);
+    names.push(`${store.name || '仓库'}${cols.length ? `(${cols.join(' / ')})` : ''}`);
+  }
+  const defaultStore = (health && health.default_store) || (stores[0] && (stores[0].name || stores[0].store_id)) || '';
+  const degraded = health && Array.isArray(health.degraded) ? health.degraded : [];
+  const noVector = degraded.includes('no-embedding');
+  const scope = names.length
+    ? `用户在这台机器上有一个本地知识库：${names.join('；')}。${defaultStore ? `默认仓库是「${defaultStore}」。` : ''}`
+    : '用户在这台机器上有一个本地知识库（「知识管家」）。';
+  return [
+    '## 本地知识库（知识管家）',
+    scope,
+    '凡涉及这些主题的事实性问题（人物、作品、术语、谱例位置、页码、引文），',
+    '**先查库再回答**：调用 `kb_search` 检索，再用 `kb_get` 读到确切页面。',
+    '引用一律写成「slug + 书页」的形式（例如 `bach_precepts_1994 p.49`，slug 与页码都照抄工具结果），绝不自己编页码。',
+    '查不到时直说「库里没有」，不要用常识补一段看起来像引文的段落。',
+    noVector
+      ? '（当前没有配置向量模型，检索只走关键词/字面匹配，命中率偏低但结果仍然可核对。）'
+      : '',
+    settings.noteSuggest
+      ? '当一次讨论产生了值得长期保存的结论时，可以调用 `kb_note_save` 存成笔记；正文要自洽、带引用，不要整段抄对话。'
+      : '',
+    '需要把「书页」换算成 PDF 页、或要确认某页有没有谱例时，用 `kb_jump`。',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+function textBlocks(text) {
+  return [{ type: 'text', text: String(text || '') }];
+}
+
+function formatSearch(value) {
+  const results = (value && value.results) || [];
+  if (!results.length) {
+    return '没有命中。可以换关键词（书名、人名、术语、原文片段），或直接说明库里没有。';
+  }
+  const lines = results.map((hit, index) => {
+    const where = hit.page ? `p.${hit.page}` : hit.heading || '';
+    const head = `${index + 1}. [[${hit.slug}#${hit.page || ''}]] ${hit.title || ''} ${where}`.trim();
+    const snippet = (hit.snippet || '').replace(/\s+/g, ' ').slice(0, 400);
+    return `${head}\n   ${snippet}`;
+  });
+  const tail = [];
+  if (value && value.degraded && value.degraded.length) tail.push(`降级：${value.degraded.join(' / ')}`);
+  return `${lines.join('\n')}${tail.length ? `\n\n${tail.join('\n')}` : ''}`;
+}
+
+// ---------------------------------------------------------------------------
+// kb_activity：给对话页的数（不用 LLM、纯计数）
+// ---------------------------------------------------------------------------
+
+/** 每会话保留最近多少条工具调用记录（进程退出即丢，够 UI 用就行）。 */
+const ACTIVITY_RECENT = 20;
+/** 最多记多少个会话（长期运行的进程里别无限长）。 */
+const ACTIVITY_SESSIONS = 200;
+/** 拿不到 turn 号时的兜底：隔了这么久没调用过 kb_*，就当换了一轮。 */
+const TURN_IDLE_MS = 90_000;
+
+const WIKI_CITE = /\[\[[^\]\n]{1,200}\]\]/g;
+/** 形如 `C011 p.49` / `bach_precepts_1994 p.49` 的引用（不含被 [[...]] 包住的）。 */
+const PAGE_CITE = /(?:^|[\s(（[，,;；、])[A-Za-z0-9][A-Za-z0-9_.-]{0,63}\s+p\.\d{1,4}(?!\d)/g;
+
+/**
+ * 数一段工具返回文本里有几处可复核引用。
+ * 与系统提示里约定的两种写法对齐：`slug p.N` 与 `[[slug#pN]]`。
+ * 先数 [[...]] 再从文本里抹掉，避免同一处引用被算两遍。
+ */
+export function countCitations(text) {
+  const value = String(text || '');
+  if (!value) return 0;
+  const wiki = value.match(WIKI_CITE) || [];
+  const rest = wiki.length ? value.replace(WIKI_CITE, ' ') : value;
+  const pages = rest.match(PAGE_CITE) || [];
+  return wiki.length + pages.length;
+}
+
+/**
+ * 进程内活动计数：{sessionId → {searches, cites, turn}}，外加最近 20 条记录。
+ *
+ * searches / cites 是**本轮**的数（turn 变了就归零），因为对话页要回答的是
+ * 「这一轮查了几条、引了几页」，不是历史总量。turn 号来自 Session 的
+ * turn/start 投影；拿不到时退回「静默超过 TURN_IDLE_MS 算新一轮」的兜底，
+ * 保证客户端记住 turnId 去重建议条这个用法不会失效。
+ */
+export function createActivity({ limit = ACTIVITY_RECENT } = {}) {
+  const sessions = new Map();
+
+  function empty(turn = 0) {
+    return { searches: 0, cites: 0, turn, at: 0, recent: [] };
+  }
+
+  /**
+   * 记一次工具调用。
+   * @param {{sessionId?: string, turn?: number, tool?: string, text?: string, at?: number}} input
+   * @returns {{searches:number, cites:number, turn:number}|null} 记完后的本轮快照
+   */
+  function note({ sessionId, turn, tool, text, at = Date.now() } = {}) {
+    const sid = typeof sessionId === 'string' ? sessionId.trim() : '';
+    if (!sid) return null;
+    let bucket = sessions.get(sid);
+    if (!bucket) {
+      bucket = empty();
+      sessions.set(sid, bucket);
+      if (sessions.size > ACTIVITY_SESSIONS) sessions.delete(sessions.keys().next().value);
+    }
+    const numbered = Number.isFinite(turn) && turn > 0 ? Math.floor(turn) : 0;
+    const nextTurn = numbered || (bucket.at && at - bucket.at > TURN_IDLE_MS ? bucket.turn + 1 : bucket.turn || 1);
+    if (nextTurn !== bucket.turn) {
+      bucket.turn = nextTurn;
+      bucket.searches = 0;
+      bucket.cites = 0;
+    }
+    const cites = countCitations(text);
+    if (tool === 'kb_search') bucket.searches += 1;
+    bucket.cites += cites;
+    bucket.at = at;
+    bucket.recent.push({ tool: tool || '', cites, at });
+    if (bucket.recent.length > limit) bucket.recent.splice(0, bucket.recent.length - limit);
+    return { searches: bucket.searches, cites: bucket.cites, turn: bucket.turn };
+  }
+
+  /** 读某个会话的本轮快照；没记过就是 0。 */
+  function read(sessionId) {
+    const sid = typeof sessionId === 'string' ? sessionId.trim() : '';
+    const bucket = sid ? sessions.get(sid) : null;
+    if (!bucket) return { searches: 0, cites: 0, turn: 0 };
+    return { searches: bucket.searches, cites: bucket.cites, turn: bucket.turn };
+  }
+
+  function clear(sessionId) {
+    if (sessionId === undefined) sessions.clear();
+    else sessions.delete(String(sessionId));
+  }
+
+  return { note, read, clear, size: () => sessions.size };
+}
+
+/** 插件级单例：工具里写、/session/{sid}/state 里读，同一个模块实例。 */
+export const kbActivity = createActivity();
+
+export function installAgentLayer({ ctx, callDaemon, settings, log }) {
+  const disposes = [];
+  let cachedHealth = null;
+  let healthAt = 0;
+
+  /**
+   * 取宿主服务：用 ctx.get() 而不是 ctx.x —— 后者在未声明 inject 时直接抛错，
+   * 而知识管家在缺少某些服务的旧版本 DSH 上仍应能降级运行（只丢 agent 集成）。
+   */
+  function svc(name) {
+    try {
+      if (ctx && typeof ctx.get === 'function') {
+        const found = ctx.get(name);
+        if (found) return found;
+      }
+    } catch {
+      /* 没这个服务 */
+    }
+    try {
+      return ctx ? ctx[name] : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // ---- 健康快照：异步刷新、同步读取 ---------------------------------
+  // 工具的 execute() 是异步的，可以等；但系统提示段不能等（见 promptText 注释）。
+  // 于是把「拉 /health」收敛到 refreshHealth() 里，后台定时刷新，
+  // 装配 prompt 时只读 cachedHealth 这一份快照。
+  const HEALTH_TTL_MS = 15_000;
+  const HEALTH_POLL_MS = 60_000;
+  let refreshing = null;
+
+  async function fetchHealth() {
+    try {
+      const data = await callDaemon('GET', '/health');
+      if (data && typeof data === 'object') {
+        cachedHealth = data;
+        healthAt = Date.now();
+      }
+    } catch (err) {
+      log('agent-health-failed', { message: String(err && err.message ? err.message : err) });
+    }
+    return cachedHealth;
+  }
+
+  /** 并发安全的刷新：同一时刻只跑一个请求，工具与提示段共用。 */
+  function refreshHealth() {
+    if (!refreshing) {
+      refreshing = fetchHealth().finally(() => {
+        refreshing = null;
+      });
+    }
+    return refreshing;
+  }
+
+  /** 异步取健康信息（工具调用用）：快照过期就等一次刷新。 */
+  async function health() {
+    if (cachedHealth && Date.now() - healthAt < HEALTH_TTL_MS) return cachedHealth;
+    return refreshHealth();
+  }
+
+  /** 同步取健康快照（系统提示段用）：没有快照就顺手点一次后台刷新，绝不阻塞。 */
+  function healthSnapshot() {
+    if (!cachedHealth && !refreshing) void refreshHealth();
+    return cachedHealth;
+  }
+
+  /** 解析默认仓库/资料库；工具调用里也可以自己指定 collection。 */
+  async function target(collection) {
+    const info = await health();
+    if (!info) throw new Error('知识管家 daemon 不可用，先打开面板确认服务在运行');
+    const stores = info.stores || [];
+    if (!stores.length) throw new Error('还没有任何仓库，先在知识管家面板里创建或加入一个');
+    const storeId = info.default_store || stores[0].store_id || stores[0].id;
+    const storeName = (stores.find((s) => (s.store_id || s.id) === storeId) || {}).name;
+    if (collection) return { store: storeName || storeId, collection };
+    const store = stores.find((s) => (s.store_id || s.id) === storeId) || stores[0];
+    const cols = store.collections || [];
+    const first = cols[0] || {};
+    return {
+      store: store.name || storeId,
+      collection: first.id || first.collection_id || first.name || null,
+    };
+  }
+
+  /** 开关读取失败时按「关」处理：when() 抛错会直接打断整个 step 的工具装配。 */
+  const enabled = () => {
+    try {
+      return Boolean(settings.read().agentTools);
+    } catch (err) {
+      log('agent-settings-failed', { message: String(err && err.message ? err.message : err) });
+      return false;
+    }
+  };
+
+  const systemPrompt = svc('systemPrompt');
+  const tools = svc('tools');
+
+  // ---- 活动计数 -----------------------------------------------------
+  /**
+   * 这次工具调用属于哪个会话（ToolExecution.agent 就是 { id: SessionId }）。
+   * turn 号优先取 Session 的 turn/start 投影；任何一个服务不可用都退回 0，
+   * 由 kbActivity 的时间兜底决定「是不是新一轮」。
+   */
+  function currentTurn(exec) {
+    const sid = exec && exec.agent && exec.agent.id ? String(exec.agent.id) : '';
+    let turn = 0;
+    if (!sid) return { sessionId: '', turn };
+    try {
+      const sessions = svc('sessions');
+      const agents = svc('agents');
+      const session = sessions && typeof sessions.get === 'function' ? sessions.get(sid) : null;
+      if (session && agents && typeof agents.turnBoundaryOf === 'function') {
+        const boundary = agents.turnBoundaryOf(session);
+        if (boundary && Number.isFinite(boundary.lastTurn)) turn = boundary.lastTurn;
+      }
+    } catch {
+      /* 老版本 DSH 没有 sessions/agents：不影响工具结果，只是 turn 号缺席 */
+    }
+    return { sessionId: sid, turn };
+  }
+
+  /** 计数是旁路：任何异常都吞掉，绝不能因为统计把工具调用打挂。 */
+  function recordActivity(exec, tool, text) {
+    try {
+      const who = currentTurn(exec);
+      if (!who.sessionId) return;
+      kbActivity.note({ sessionId: who.sessionId, turn: who.turn, tool, text });
+    } catch (err) {
+      log('agent-activity-failed', { message: String(err && err.message ? err.message : err) });
+    }
+  }
+
+  // ---- 系统提示 -----------------------------------------------------
+  if (systemPrompt && typeof systemPrompt.section === 'function') {
+    disposes.push(
+      systemPrompt.section({
+        name: PROMPT_NAME,
+        order: 60,
+        // 同步！绝不能是 async：DSH 不 await section.text（会抛 text.indexOf is not a function）。
+        // 同时兜住「任何意外都返回 string」，提示段的异常不该拖垮整个会话。
+        text: () => {
+          try {
+            return String(promptText(settings.read(), healthSnapshot()) ?? '');
+          } catch (err) {
+            log('agent-prompt-failed', { message: String(err && err.message ? err.message : err) });
+            return '';
+          }
+        },
+      }),
+    );
+  }
+
+  // 后台刷新：装好就先点一次火，之后定时续；unref 掉，保证不吊住 DSH 进程退出。
+  void refreshHealth();
+  const healthTimer = setInterval(() => {
+    void refreshHealth();
+  }, HEALTH_POLL_MS);
+  if (typeof healthTimer.unref === 'function') healthTimer.unref();
+  disposes.push(() => clearInterval(healthTimer));
+
+  // ---- 工具 ---------------------------------------------------------
+  if (tools && typeof tools.register === 'function') {
+    const when = () => enabled();
+
+    disposes.push(
+      tools.register(
+        {
+          name: 'kb_search',
+          description:
+            '在本地知识库里检索（书目资料 + 笔记）。回答涉及这些主题的事实问题前先调用它；' +
+            '返回带 slug 与书页的可复核片段，引用时用 `slug p.N`。',
+          parameters: {
+            type: 'object',
+            properties: {
+              query: { type: 'string', description: '检索词：原文片段、术语、人名、作品名都可以' },
+              collection: { type: 'string', description: '限定资料库（留空用默认仓库的第一个库）' },
+              k: { type: 'integer', description: '返回条数，1–12，默认 6' },
+              target: { type: 'string', enum: ['all', 'sources', 'notes'], description: '只查资料或只查笔记' },
+            },
+            required: ['query'],
+            additionalProperties: false,
+          },
+          output: { schema: { type: 'string' }, render: (args, value) => textBlocks(value) },
+          execute: async (args, exec) => {
+            const input = args || {};
+            const pick = await target(input.collection);
+            const params = new URLSearchParams({ q: String(input.query || '') });
+            if (pick.store) params.set('store', pick.store);
+            if (input.k) params.set('k', String(input.k));
+            if (input.target) params.set('target', input.target);
+            const data = await callDaemon(
+              'GET',
+              `/collections/${encodeURIComponent(pick.collection || '')}/search?${params}`,
+            );
+            if (exec && exec.signal && exec.signal.aborted) throw new Error('aborted');
+            const text = formatSearch(data);
+            recordActivity(exec, 'kb_search', text);
+            return text;
+          },
+        },
+        { when },
+      ),
+    );
+
+    disposes.push(
+      tools.register(
+        {
+          name: 'kb_get',
+          description: '按页读知识库里的原文。参数给 slug 或 doc_id，页码来自 kb_search 的结果。',
+          parameters: {
+            type: 'object',
+            properties: {
+              slug: { type: 'string', description: '资料 slug，例如 C011' },
+              doc_id: { type: 'string', description: 'doc_id（与 slug 二选一）' },
+              page: { type: 'integer', description: '书页页码（1 起）' },
+              pages: { type: 'integer', description: '连续读几页，默认 1，最多 20' },
+              collection: { type: 'string', description: '限定资料库' },
+            },
+            additionalProperties: false,
+          },
+          output: { schema: { type: 'string' }, render: (args, value) => textBlocks(value) },
+          execute: async (args, exec) => {
+            const input = args || {};
+            const pick = await target(input.collection);
+            let docId = input.doc_id;
+            if (!docId) {
+              const slug = String(input.slug || '').trim();
+              if (!slug) return '需要给 slug 或 doc_id。';
+              const listing = await callDaemon(
+                'GET',
+                `/collections/${encodeURIComponent(pick.collection || '')}/docs?store=${encodeURIComponent(pick.store || '')}`,
+              );
+              const hit = (listing.docs || []).find((doc) => doc.slug === slug);
+              if (!hit) return `资料库里没有 slug 为 ${slug} 的资料。`;
+              docId = hit.doc_id;
+            }
+            const params = new URLSearchParams({ store: pick.store || '' });
+            params.set('page', String(input.page || 1));
+            params.set('pages', String(Math.min(20, Math.max(1, input.pages || 1))));
+            const data = await callDaemon('GET', `/docs/${encodeURIComponent(docId)}?${params}`);
+            const head = `${data.title || data.slug} · p.${data.page}${data.span > 1 ? `-${data.page + data.span - 1}` : ''}`;
+            const text =
+              data.error === 'page_not_found'
+                ? `${head}：没有这一页。可用页：${(data.available_pages || []).slice(0, 20).join(', ')}`
+                : `${head}\n\n${data.body || ''}${data.truncated ? '\n\n（已截断）' : ''}`;
+            recordActivity(exec, 'kb_get', text);
+            return text;
+          },
+        },
+        { when },
+      ),
+    );
+
+    disposes.push(
+      tools.register(
+        {
+          name: 'kb_jump',
+          description: '查一份资料的 PDF 页信息：总页数、跨页扫描、书页→PDF 页换算、以及这一页有没有谱例锚点。',
+          parameters: {
+            type: 'object',
+            properties: {
+              slug: { type: 'string', description: '资料 slug，例如 C011' },
+              page: { type: 'integer', description: '书页页码（可省略）' },
+              collection: { type: 'string', description: '限定资料库' },
+            },
+            required: ['slug'],
+            additionalProperties: false,
+          },
+          output: { schema: { type: 'string' }, render: (args, value) => textBlocks(value) },
+          execute: async (args, exec) => {
+            const input = args || {};
+            const pick = await target(input.collection);
+            const listing = await callDaemon(
+              'GET',
+              `/collections/${encodeURIComponent(pick.collection || '')}/docs?store=${encodeURIComponent(pick.store || '')}`,
+            );
+            const hit = (listing.docs || []).find((doc) => doc.slug === input.slug);
+            if (!hit) return `资料库里没有 slug 为 ${input.slug} 的资料。`;
+            if (hit.format !== 'pdf' && (hit.pages || 0) === 0) {
+              return `${hit.slug} 是文本资料，没有 PDF 页。`;
+            }
+            let info = null;
+            try {
+              info = await callDaemon('GET', `/docs/${encodeURIComponent(hit.doc_id)}/pdfinfo`);
+            } catch (err) {
+              return `${hit.slug} 还没有关联 PDF：${String(err && err.message ? err.message : err)}`;
+            }
+            const lines = [
+              `${info.title || info.slug}：共 ${info.pages || hit.pages || '?'} 页` +
+                `${info.spread ? '（跨页扫描：一个 PDF 页含原书左右两页）' : ''}`,
+            ];
+            if (info.page_offset && info.page_offset.kind && info.page_offset.kind !== 'same') {
+              lines.push(`页码偏移：${JSON.stringify(info.page_offset)}`);
+            }
+            if (input.page) {
+              const page = Number(input.page);
+              const pdfPage = info.spread ? Math.max(1, Math.ceil(page / 2)) : page;
+              lines.push(`书 p.${page} → PDF 第 ${pdfPage} 页`);
+              const anchors = (info.anchors || []).filter((a) => Number(a.book_page) === page);
+              if (anchors.length) {
+                lines.push(
+                  `这一页有 ${anchors.length} 个谱例/图版锚点：` +
+                    anchors.map((a) => `${a.label || a.title || '锚点'}（${a.kind || 'example'}）`).join('；'),
+                );
+              }
+            }
+            const text = lines.join('\n');
+            recordActivity(exec, 'kb_jump', text);
+            return text;
+          },
+        },
+        { when },
+      ),
+    );
+
+    disposes.push(
+      tools.register(
+        {
+          name: 'kb_note_save',
+          description:
+            '把一段值得长期保存的结论存成知识库笔记（markdown）。正文要自洽、带 slug 与页码引用；' +
+            '不要整段抄对话。用户没确认时也可以先存，随后在回复里说明存了什么。',
+          parameters: {
+            type: 'object',
+            properties: {
+              title: { type: 'string', description: '笔记标题' },
+              body: { type: 'string', description: 'markdown 正文' },
+              type: {
+                type: 'string',
+                enum: ['concept', 'session', 'plan', 'speculation', 'answer'],
+                description: '笔记类型，默认 concept',
+              },
+              line: { type: 'string', description: '关联的学习线 id（可选）' },
+              tags: { type: 'array', items: { type: 'string' }, description: '标签' },
+              collection: { type: 'string', description: '存到哪个资料库（默认第一个）' },
+            },
+            required: ['title', 'body'],
+            additionalProperties: false,
+          },
+          output: { schema: { type: 'string' }, render: (args, value) => textBlocks(value) },
+          execute: async (args, exec) => {
+            const input = args || {};
+            const pick = await target(input.collection);
+            const created = await callDaemon(
+              'POST',
+              `/collections/${encodeURIComponent(pick.collection || '')}/notes`,
+              {
+                store: pick.store,
+                title: input.title,
+                body: input.body,
+                type: input.type || 'concept',
+                line: input.line || null,
+                tags: Array.isArray(input.tags) ? input.tags : [],
+              },
+            );
+            const text = `已存为笔记「${created.title || input.title}」（note_id ${created.note_id}，资料库 ${pick.collection}）。`;
+            recordActivity(exec, 'kb_note_save', text);
+            return text;
+          },
+        },
+        { when },
+      ),
+    );
+  }
+
+  // 注意这里不能写 ctx.systemPrompt：未声明 inject 的宿主会直接抛，反而把整个 agent 层带下去。
+  log('agent-layer-installed', { tools: 4, prompt: Boolean(systemPrompt), toolsService: Boolean(tools) });
+
+  return () => {
+    while (disposes.length) {
+      const off = disposes.pop();
+      try {
+        if (typeof off === 'function') off();
+      } catch (err) {
+        log('agent-layer-dispose-failed', { message: String(err && err.message ? err.message : err) });
+      }
+    }
+  };
+}

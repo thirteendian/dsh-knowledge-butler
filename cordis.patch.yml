@@ -1,0 +1,29 @@
+# 知识管家 —— 插件层
+#
+# 这一层只做两件事：
+#   1. 把 Host 插件（本包 index.js）挂进 DSH；
+#   2. 把 kb MCP server（server/mcp_server.py）挂成一个 stdio MCP 工具源，
+#      agent 侧看到的工具名是 mcp__kb__kb_search 这类。
+#
+# 注意：MCP 那一条依赖本包自己的 server/.venv。venv 还没建（npm run setup 之前）
+# 也不会拖垮启动，因为 failOnStartupError 为 false —— 只是那批 kb_* 工具暂时缺席，
+# 面板里「设置 → 检查服务」会说明原因。
+- insert:
+    - id: knowledge-butler
+      name: "@local/dsh-knowledge-butler"
+    - id: knowledge-butler-mcp
+      name: "@deepseek-ai/dsh-mcp-client"
+      config:
+        serverName: kb
+        transport: stdio
+        # 路径由 scripts/sync-paths.mjs 在 npm install 后按本机实际位置改写；
+        # 首次安装请执行：npm run setup && npm run paths
+        command: "/Users/yuxuan/Project/dsh-knowledge-butler/server/.venv/bin/python"
+        args:
+          - "/Users/yuxuan/Project/dsh-knowledge-butler/server/mcp_server.py"
+        cwd: "/Users/yuxuan/Project/dsh-knowledge-butler"
+        expandTemplates: true
+        env:
+          KB_RUNTIME_DIR: "/Users/yuxuan/.dsh/knowledge-butler"
+        failOnStartupError: false
+        toolCallTimeoutMs: 120000

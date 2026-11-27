@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Knowledge Butler",
+    "description": "Local knowledge base: sources, Markdown notes and learning lines in one store, queryable by the agent too.",
+    "detail": "docs/DETAIL.md"
+  }
+}
