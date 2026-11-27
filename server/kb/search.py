@@ -268,11 +268,12 @@ def _run_match(collection, table, terms, target, line, extra_where=None):
 def _run_like(collection, terms, target, line):
     if not terms:
         return []
-    where, params = _filter_sql("d", target, line)
+    where, where_params = _filter_sql("d", target, line)
+    like_params = []
     clauses = []
     for term in terms:
         clauses.append("c.text LIKE ? ESCAPE '\\'")
-        params.append(_like_pattern(term))
+        like_params.append(_like_pattern(term))
     sql = (
         "SELECT c.id AS chunk_id, c.doc_id, c.page, c.heading, c.char_start,"
         " c.char_end, c.text, d.kind, d.slug, d.title, d.line_id, d.note_type"
@@ -282,7 +283,9 @@ def _run_like(collection, terms, target, line):
     if where:
         sql += " AND " + " AND ".join(where)
     sql += " ORDER BY LENGTH(c.text) LIMIT ?"
-    params.append(RECALL_LIMIT)
+    # SQL 占位符顺序是 LIKE 在前、where 在后；旧实现把 where 参数先装进
+    # params，导致 target/line 过滤错位，scoped search 静默返回 no_match。
+    params = like_params + where_params + [RECALL_LIMIT]
     try:
         with collection.db.connection() as conn:
             rows = conn.execute(sql, params).fetchall()

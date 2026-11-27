@@ -102,7 +102,7 @@ def usage(store):
 # ---- prune ---------------------------------------------------------
 
 
-def _delete_file(path, root, store_root, freed):
+def _delete_file(path, root, store_root, freed, dry_run=False):
     """删一个文件；只允许删 root 内、且不碰保护路径。"""
     real_root = os.path.realpath(root)
     real = os.path.realpath(path)
@@ -122,7 +122,8 @@ def _delete_file(path, root, store_root, freed):
         return 0
     try:
         size = os.path.getsize(real)
-        os.unlink(real)
+        if not dry_run:
+            os.unlink(real)
     except OSError:
         return 0
     freed[0] += size
@@ -150,7 +151,7 @@ def _wanted(total, max_bytes):
     return total > int(max_bytes)
 
 
-def prune(store, keep_ocr=False, max_bytes=None):
+def prune(store, keep_ocr=False, max_bytes=None, dry_run=False):
     """按固定顺序清理；返回 {freed_bytes, removed:[相对 store 的路径]}。
 
     顺序：trash（>14 天）→ OCR 页图 images/ → OCR 页中间产物 pages/*.json.gz。
@@ -166,7 +167,7 @@ def prune(store, keep_ocr=False, max_bytes=None):
         return {"freed_bytes": 0, "removed": []}
 
     def _remove(path, root):
-        size = _delete_file(path, root, store.path, freed)
+        size = _delete_file(path, root, store.path, freed, dry_run=dry_run)
         if size:
             removed.append(os.path.relpath(path, store.path))
             return size
@@ -188,7 +189,8 @@ def prune(store, keep_ocr=False, max_bytes=None):
             if not _wanted(total, max_bytes):
                 break
             total -= _remove(path, trash_root)
-        _trim_empty_dirs(trash_root)
+        if not dry_run:
+            _trim_empty_dirs(trash_root)
 
     # 2) OCR 页图、3) OCR 页中间产物
     if not keep_ocr:
@@ -208,6 +210,7 @@ def prune(store, keep_ocr=False, max_bytes=None):
                 if not _wanted(total, max_bytes):
                     break
                 total -= _remove(path, root)
-            _trim_empty_dirs(root)
+            if not dry_run:
+                _trim_empty_dirs(root)
 
-    return {"freed_bytes": freed[0], "removed": removed}
+    return {"freed_bytes": freed[0], "removed": removed, "dry_run": bool(dry_run)}

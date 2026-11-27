@@ -955,6 +955,10 @@ def _slice_by_page(text, page, pages):
             "not_found",
             "该文档只标注到第 %d 页，第 %d 页不存在" % (max_page, page),
         )
+    # 页标可能因跨页扫描/文章跳页而不连续；请求页没有自己的页标时不能
+    # 拿相邻页的正文冒充它（否则 citation 会指向不存在的页）。
+    if page not in {number for number, _start, _end in marks}:
+        return None, max_page
     start = 0
     for number, _, marker_end in marks:
         if number <= page:
@@ -1084,12 +1088,20 @@ def tool_kb_get(args, client):
     page_found = None
     max_page = None
     if page is not None:
-        sliced, max_page = _slice_by_page(text, page, pages)
-        if sliced is not None:
-            text = sliced
-            page_found = True
+        available = data.get("page_available")
+        if available is False:
+            # daemon 明确说这一页不存在 / 无法定位；不要退回相邻页冒充。
+            page_found = False
+            text = ""
         else:
-            page_found = bool(data.get("page") == page)
+            sliced, max_page = _slice_by_page(text, page, pages)
+            if sliced is not None:
+                text = sliced
+                page_found = True
+            elif available is True:
+                page_found = True
+            else:
+                page_found = False
     if len(text) > max_chars:
         text = text[:max_chars]
         truncated = True
@@ -1113,6 +1125,19 @@ def tool_kb_get(args, client):
         elif resolved_slug:
             # 没找到请求的页号时不要编造 page，只给到文档级引用
             data["citation"] = "[[%s]]" % resolved_slug
+    if page is not None and page_found is False:
+        # 页码不存在 / 无法定位：明确报错，不返回相邻页正文，也不生成
+        # [[slug#pN]] 假引用。
+        detail = {"page": page, "pages": pages, "page_found": False}
+        if max_page:
+            detail["max_page"] = max_page
+        if data.get("available_pages"):
+            detail["available_pages"] = data["available_pages"]
+        raise ToolError(
+            "page_not_found",
+            "第 %d 页不存在或无法定位；没有生成页码引用。" % page,
+            detail,
+        )
     return data
 
 

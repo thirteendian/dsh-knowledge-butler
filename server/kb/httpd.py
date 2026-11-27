@@ -610,6 +610,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._store_param(body, query),
                 keep_ocr=bool(body.get("keep_ocr")),
                 max_bytes=self._int_param_text(body.get("max_bytes")),
+                dry_run=bool(body.get("dry_run")),
             )
 
         if length == 1 and parts[0] == "anchors" and method == "GET":

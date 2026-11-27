@@ -268,13 +268,18 @@ class FakeDaemon:
                                 }
                             )
                     elif path == "/docs/doc1":
+                        page_raw = (query.get("page") or [None])[0]
+                        page = int(page_raw) if page_raw not in (None, "") else None
+                        available = page is None or page in (1, 2)
                         self._ok(
                             {
                                 "doc_id": "doc1",
                                 "slug": "C011",
                                 "title": "和声学导论",
                                 "format": "md",
-                                "body": daemon.doc_body,
+                                "page": page,
+                                "page_available": available,
+                                "body": daemon.doc_body if available else "",
                                 "truncated": False,
                             }
                         )
@@ -567,11 +572,12 @@ class ProtocolTests(unittest.TestCase):
                 },
             ),
             _call(21, "kb_search", {"query": "cadence", "collection": "nope"}),
+            _call(22, "kb_get", {"doc_id": "doc1", "page": 99}),
         ]
         proc, responses = _run_bridge(self.runtime_dir, messages)
 
-        # 通知不应有回复；21 个带 id 的请求 = 21 条回复。
-        self.assertEqual(len(responses), 21)
+        # 通知不应有回复；22 个带 id 的请求 = 22 条回复。
+        self.assertEqual(len(responses), 22)
         self.assertIn("MCP stdio 桥就绪", proc.stderr)
 
         init = responses[1]["result"]
@@ -609,6 +615,12 @@ class ProtocolTests(unittest.TestCase):
         self.assertNotIn("第一页", doc["text"])
         self.assertEqual(doc["citation"], "[[C011#p2]]")
         self.assertTrue(doc["page_found"])
+
+        self.assertTrue(responses[22]["result"].get("isError"))
+        missing = _text(responses[22])
+        self.assertEqual(missing["error"]["code"], "page_not_found")
+        self.assertFalse(missing["error"]["detail"]["page_found"])
+        self.assertNotIn("#p99", json.dumps(missing, ensure_ascii=False))
 
         self.assertEqual(_text(responses[9])["outline"][0]["page"], 1)
         self.assertEqual(_text(responses[10])["total"], 1)

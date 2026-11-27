@@ -590,6 +590,26 @@ await check('agent 集成注册了系统提示段与 4 个工具', async () => {
   return names.join(',');
 });
 
+await check('kb_jump 书页换算优先 book_to_pdf，不再按 spread 猜', async () => {
+  const f = agentMod.pdfPageForJump;
+  assert(typeof f === 'function', '没有导出 pdfPageForJump');
+  assert(f({ book_to_pdf: { 49: 49 }, spread: true }, 49) === 49, 'spread 恒等映射');
+  assert(
+    f({ page_offset: { kind: 'offset', delta: -21 } }, 49) === 70,
+    'offset 书页 49 应换算成 PDF 70',
+  );
+  assert(
+    f({ book_to_pdf: { 48: 28, 100: 55 }, page_offset: { kind: 'unknown' } }, 48) === 28,
+    '逐页映射 p.48 → 28',
+  );
+  assert(
+    f({ book_to_pdf: {}, page_offset: { kind: 'unknown' }, spread: true }, 49) === null,
+    'unknown 且无映射必须返回 null，不能猜 ceil(49/2)',
+  );
+  assert(f({ book_to_pdf: { 49: null }, page_offset: { kind: 'same' } }, 49) === null, '显式 null 映射');
+  return '4 组换算 + 缺页 null';
+});
+
 await check('提示段 text 同步返回 string（DSH 不会 await section.text）', async () => {
   // 回归用例：曾经写成 `text: async () => ...`，harness 装配 prompt 时拿到 Promise，
   // 在 renderPrompt → interpolate 里执行 text.indexOf('{{') 直接把整轮 step 打挂，

@@ -219,6 +219,17 @@ def test_quota_usage_and_prune():
               usage["total"] == sum(usage[name] for name in quota.CATEGORIES),
               str(usage))
 
+        dry = quota.prune(store, keep_ocr=False, dry_run=True)
+        check("dry_run 只预览不删除",
+              dry["dry_run"] is True
+              and dry["freed_bytes"] > 0
+              and os.path.exists(os.path.join(trash, "old.bin"))
+              and os.path.exists(os.path.join(ocr, "images", "p1.png"))
+              and os.path.exists(os.path.join(ocr, "pages", "p1.json.gz")),
+              str(dry))
+        check("dry_run 返回候选文件",
+              len(dry["removed"]) >= 3, str(dry["removed"]))
+
         before_ocr = usage["ocr"]
         kept = quota.prune(store, keep_ocr=True)
         check("keep_ocr=True 不动 OCR", quota.usage(store)["ocr"] == before_ocr)

@@ -13,6 +13,34 @@
 const PROMPT_NAME = 'knowledge-butler:library';
 
 /**
+ * 书页 → PDF 页的纯函数兜底：优先逐页映射，其次 page_offset，绝不按
+ * `spread` 猜。daemon 的 /pdfinfo?page=N 已经返回 pdf_page 时不会走到这里；
+ * 这个函数给旧 daemon / 单测用。
+ */
+export function pdfPageForJump(info, page) {
+  if (!info || !Number.isFinite(Number(page))) return null;
+  const number = Number(page);
+  if (number <= 0) return null;
+  const mapping = info.book_to_pdf;
+  if (mapping && typeof mapping === 'object') {
+    const key = String(number);
+    if (Object.prototype.hasOwnProperty.call(mapping, key)) {
+      const mapped = Number(mapping[key]);
+      return Number.isFinite(mapped) && mapped > 0 ? mapped : null;
+    }
+  }
+  const offset = info.page_offset || {};
+  const kind = offset.kind || 'same';
+  if (kind === 'offset') {
+    const delta = Number(offset.delta);
+    // 与 pdflink.book_page_to_pdf 一致：pdf = book - delta。
+    return Number.isFinite(delta) ? number - delta : null;
+  }
+  if (kind === 'same') return number;
+  return null;
+}
+
+/**
  * 拼系统提示段。**必须是同步纯函数**：DSH 每步装配 prompt 时对 section.text
  * 只做 `section.text(context)` 取值，不 await（见 dsh-system-prompt 的
  * assemble()/interpolate()）。返回 Promise 会让 harness 在
@@ -453,12 +481,20 @@ export function installAgentLayer({ ctx, callDaemon, settings, log }) {
             }
             let info = null;
             try {
-              info = await callDaemon('GET', `/docs/${encodeURIComponent(hit.doc_id)}/pdfinfo`);
+              // 带 page 时让 daemon 用 book_to_pdf / page_offset 算好 pdf_page，
+              // 不要在宿主侧用 spread 猜（分段偏移的书会算错）。
+              const q = input.page ? `?page=${encodeURIComponent(input.page)}` : '';
+              info = await callDaemon('GET', `/docs/${encodeURIComponent(hit.doc_id)}/pdfinfo${q}`);
             } catch (err) {
               return `${hit.slug} 还没有关联 PDF：${String(err && err.message ? err.message : err)}`;
             }
+            const bookRange =
+              Array.isArray(info.book_pages) && info.book_pages.length === 2
+                ? `书页 ${info.book_pages[0]}-${info.book_pages[1]}`
+                : `${info.pages || hit.pages || '?'} 页`;
             const lines = [
-              `${info.title || info.slug}：共 ${info.pages || hit.pages || '?'} 页` +
+              `${info.title || info.slug}：共 ${bookRange}` +
+                (Array.isArray(info.book_pages) && info.pages ? `（PDF ${info.pages} 页）` : '') +
                 `${info.spread ? '（跨页扫描：一个 PDF 页含原书左右两页）' : ''}`,
             ];
             if (info.page_offset && info.page_offset.kind && info.page_offset.kind !== 'same') {
@@ -466,8 +502,15 @@ export function installAgentLayer({ ctx, callDaemon, settings, log }) {
             }
             if (input.page) {
               const page = Number(input.page);
-              const pdfPage = info.spread ? Math.max(1, Math.ceil(page / 2)) : page;
-              lines.push(`书 p.${page} → PDF 第 ${pdfPage} 页`);
+              const pdfPage =
+                Number.isFinite(Number(info.pdf_page)) && Number(info.pdf_page) > 0
+                  ? Number(info.pdf_page)
+                  : pdfPageForJump(info, page);
+              if (Number.isFinite(pdfPage) && pdfPage > 0) {
+                lines.push(`书 p.${page} → PDF 第 ${pdfPage} 页`);
+              } else {
+                lines.push(`书 p.${page} → 这一页的 PDF 位置不确定（分段偏移或缺页标），不要猜页号`);
+              }
               const anchors = (info.anchors || []).filter((a) => Number(a.book_page) === page);
               if (anchors.length) {
                 lines.push(

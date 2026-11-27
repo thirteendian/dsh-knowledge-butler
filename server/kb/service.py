@@ -219,13 +219,14 @@ def slice_pages(text, page, pages=1):
     if page not in starts:
         return "", False, sorted(starts)
     begin = starts[page]
-    end = None
-    for cursor in range(page + 1, page + wanted + 1):
-        if cursor in starts:
-            end = starts[cursor]
+    # 页标可能不连续（跨页扫描只标左页、文章跳页）。不能只找 page+1；
+    # 否则 page+1 缺号时会把整本剩余正文都当成这一页返回。
+    last = page + wanted - 1
+    end = len(text)
+    for number in sorted(starts):
+        if number > last:
+            end = starts[number]
             break
-    if end is None:
-        end = len(text)
     return text[begin:end].strip(), True, sorted(starts)
 EMBED_KEYS = ("provider", "base_url", "model", "dim", "batch", "concurrency")
 RERANK_KEYS = ("provider", "base_url", "model", "enabled")
@@ -1383,16 +1384,19 @@ class Service:
             "book_to_pdf_pages": len(block.get("book_to_pdf") or {}),
         }
 
-    def storage_prune(self, store_selector=None, keep_ocr=False, max_bytes=None):
+    def storage_prune(self, store_selector=None, keep_ocr=False, max_bytes=None, dry_run=False):
         from . import quota
 
         store = self.resolve_store(store_selector)
-        result = quota.prune(store, keep_ocr=bool(keep_ocr), max_bytes=max_bytes)
+        result = quota.prune(
+            store, keep_ocr=bool(keep_ocr), max_bytes=max_bytes, dry_run=bool(dry_run)
+        )
         store.audit(
             {
                 "tool": "storage.prune",
                 "target": store.store_id,
                 "result": "ok",
+                "dry_run": bool(dry_run),
                 "freed_bytes": result.get("freed_bytes"),
             }
         )

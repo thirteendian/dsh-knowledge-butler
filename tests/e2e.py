@@ -176,6 +176,7 @@ def run_suite(store_path):
         print(f"       version={health.get('version')} state={health.get('daemon_state')} degraded={health.get('degraded')}")
     check("未带 token 的请求被拒绝", lambda: call_unauth())
     check("open-external 的 AppleScript 路径不拼进脚本", check_open_in_app_argv)
+    check("slice_pages 页标跳号时不返回整本剩余正文", check_slice_pages_gap)
 
     print("\n[store / collection]")
     insp = check("POST /stores/inspect 识别不存在的路径", lambda: call("POST", "/stores/inspect", {"path": store_path}))
@@ -539,6 +540,28 @@ def run_suite(store_path):
                 lambda ns: any(n["note_id"] == nid for n in ns),
             ),
         )
+        scoped = check(
+            "检索 target=notes 只返回笔记（过滤参数顺序正确）",
+            lambda: call(
+                "GET",
+                f"/collections/{collection_id}/search?"
+                + urllib.parse.urlencode({"store": store_id, "q": "叠加音", "target": "notes", "k": 6}),
+            ),
+        )
+        if scoped:
+            hits = scoped.get("results") or []
+            assert hits, "target=notes 没有命中笔记正文"
+            assert all(h.get("kind") == "note" for h in hits), [h.get("kind") for h in hits]
+        source_scope = check(
+            "检索 target=sources 不返回笔记",
+            lambda: call(
+                "GET",
+                f"/collections/{collection_id}/search?"
+                + urllib.parse.urlencode({"store": store_id, "q": "叠加音", "target": "sources", "k": 6}),
+            ),
+        )
+        if source_scope:
+            assert not any(h.get("kind") == "note" for h in (source_scope.get("results") or []))
 
     dedupe_key = "e2e-dedupe-" + os.urandom(4).hex()
     notes_route = f"/collections/{collection_id}/notes"
@@ -1067,6 +1090,21 @@ def check_open_in_app_argv():
         assert evil not in script, "恶意路径被拼进了 AppleScript 源码"
         assert args[-1] == "7", f"页码没有作为 argv 传入：{args!r}"
     return "argv 参数化"
+
+
+def check_slice_pages_gap():
+    """P0-09：页标缺号时只返回请求页，不能把后面整本书都当成这一页。"""
+    from server.kb.service import slice_pages
+
+    text = "〔p.48〕第四十八页正文\n\n〔p.50〕第五十页正文\n\n〔p.52〕第五十二页正文"
+    body, found, available = slice_pages(text, 48, 1)
+    assert found and "第四十八页" in body and "第五十页" not in body, body
+    assert 48 in available and 49 not in available, available
+    body2, found2, _ = slice_pages(text, 49, 1)
+    assert not found2 and body2 == "", (body2, found2)
+    body3, found3, _ = slice_pages(text, 50, 1)
+    assert found3 and "第五十页" in body3 and "第五十二页" not in body3, body3
+    return "48/50 跳号正确"
 
 
 if __name__ == "__main__":
