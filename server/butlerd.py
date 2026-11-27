@@ -270,6 +270,7 @@ def main(argv=None):
             runtime_path,
             {
                 "version": util.APP_VERSION,
+                "build_id": service.build_id,
                 "pid": os.getpid(),
                 "port": port,
                 "token": token,

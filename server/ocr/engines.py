@@ -24,9 +24,11 @@ import json
 import os
 import re
 import shutil
+import signal
 import statistics
 import struct
 import subprocess
+import threading
 import time
 import unicodedata
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
@@ -390,28 +392,75 @@ def ensure_engine(engine: str) -> None:
 # ---------------------------------------------------------------------------
 # 子进程辅助
 # ---------------------------------------------------------------------------
+_ACTIVE = set()
+_ACTIVE_LOCK = threading.Lock()
+
+
+def cancel_active() -> int:
+    """终止当前所有取字子进程（OCR 取消 / daemon 退出时调用）。"""
+    with _ACTIVE_LOCK:
+        procs = list(_ACTIVE)
+    for proc in procs:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except (OSError, ProcessLookupError):
+            pass
+
+    def force():
+        time.sleep(2.0)
+        for proc in procs:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (OSError, ProcessLookupError):
+                pass
+
+    if procs:
+        threading.Thread(target=force, name="kb-ocr-kill", daemon=True).start()
+    return len(procs)
+
+
 def _run(argv: Sequence[str], timeout: float, engine: str,
          env: Optional[Dict[str, str]] = None) -> subprocess.CompletedProcess:
     if timeout is None or timeout <= 0:
         timeout = DEFAULT_TIMEOUT
     try:
-        return subprocess.run(list(argv), capture_output=True, text=True,
-                              timeout=float(timeout), env=env)
+        proc = subprocess.Popen(
+            list(argv),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+            start_new_session=True,
+        )
     except FileNotFoundError as exc:
         raise EngineUnavailable(
             f"{engine} 可执行文件不存在: {argv[0]}",
             {"engine": engine, "path": argv[0]},
-        ) from exc
-    except subprocess.TimeoutExpired as exc:
-        raise PageTimeout(
-            f"{engine} 单页处理超时（>{timeout:g}s）",
-            {"engine": engine, "timeout": timeout, "cmd": list(argv)[:3]},
         ) from exc
     except OSError as exc:
         raise EngineFailed(
             f"{engine} 启动失败: {exc}",
             {"engine": engine, "errno": getattr(exc, "errno", None)},
         ) from exc
+    with _ACTIVE_LOCK:
+        _ACTIVE.add(proc)
+    try:
+        try:
+            out, err = proc.communicate(timeout=float(timeout))
+        except subprocess.TimeoutExpired as exc:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (OSError, ProcessLookupError):
+                pass
+            out, err = proc.communicate()
+            raise PageTimeout(
+                f"{engine} 单页处理超时（>{timeout:g}s）",
+                {"engine": engine, "timeout": timeout, "cmd": list(argv)[:3]},
+            ) from exc
+        return subprocess.CompletedProcess(list(argv), proc.returncode, out, err)
+    finally:
+        with _ACTIVE_LOCK:
+            _ACTIVE.discard(proc)
 
 
 def _tail(text: Optional[str], limit: int = 400) -> str:

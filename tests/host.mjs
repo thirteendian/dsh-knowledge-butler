@@ -330,6 +330,7 @@ const ping = await check('GET /ping 首次访问即拉起 daemon', async () => {
 await expectOk('GET /health 经代理返回 ready', 'GET', `${PREFIX}/health`, undefined, {
   then: (d) => {
     assert(d.version, 'health 缺 version');
+    assert(d.build_id && d.build_id.length === 16, `health 缺 build_id: ${d.build_id}`);
     assert(['ready', 'degraded'].includes(d.daemon_state), `daemon_state=${d.daemon_state}`);
     return `state=${d.daemon_state} degraded=${JSON.stringify(d.degraded)}`;
   }

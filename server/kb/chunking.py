@@ -11,6 +11,13 @@
 import re
 
 PAGE_RE = re.compile(r"[〔\[]\s*p\.?\s*(\d+)\s*[〕\]]", re.IGNORECASE)
+# OCR 对页码未知的前页会写 `〔p.??/pdf.N〕`：书页未知，但 PDF 页已知。
+# 这类页不能整页丢掉（否则封面/序言既搜不到，page=1 也 404）；这里把
+# PDF 页码当成定位用的 page。已知书页的 `〔p.N〕` 仍优先。
+PAGE_ANY_RE = re.compile(
+    r"[〔\[]\s*p\.(?:(?P<book>\d+)|\?\?/pdf\.(?P<pdf>\d+))\s*[〕\]]",
+    re.IGNORECASE,
+)
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _FENCE_RE = re.compile(r"^(```|~~~)")
 
@@ -32,7 +39,7 @@ def normalize_page_markers(text):
 def extract_pages(raw_text):
     """返回 [(page:int|None, text)]；text 不含页标记本身。"""
     raw = raw_text or ""
-    matches = list(PAGE_RE.finditer(raw))
+    matches = list(PAGE_ANY_RE.finditer(raw))
     if not matches:
         return [(None, raw)]
     out = []
@@ -41,7 +48,11 @@ def extract_pages(raw_text):
         out.append((None, pre))
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(raw)
-        out.append((int(match.group(1)), raw[match.end() : end]))
+        if match.group("book"):
+            page = int(match.group("book"))
+        else:
+            page = int(match.group("pdf"))
+        out.append((page, raw[match.end() : end]))
     return out
 
 

@@ -25,6 +25,8 @@ import re
 import shutil
 import sys
 import tempfile
+import threading
+import time
 import traceback
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -426,12 +428,82 @@ def test_offset_page_map():
         eq("偏移 meta.segs", a["meta"]["segs"], [[1, 3, 0], [4, 6, 5]])
         eq("偏移 meta.jumps", a["meta"]["jumps"], [{"pdf": 4, "offset": 5}])
         check("偏移 frontmatter 两段",
-              "pdf 1-3: book = pdf + 0" in a["frontmatter"]["page_offset"]
+              "pdf 1-3: book = pdf" in a["frontmatter"]["page_offset"]
               and "pdf 4-6: book = pdf + 5" in a["frontmatter"]["page_offset"])
         qa = run.qa()
         eq("偏移 QA 页码单调", checks_by_id(qa)["page_monotonic"]["ok"], True)
         eq("偏移 QA 全通过", qa["passed"], True)
         return prep
+    finally:
+        run.close()
+
+
+def test_cancel_active():
+    """取消/退出时要杀掉取字子进程，不能只置任务标志。"""
+    result = {}
+
+    def worker():
+        try:
+            result["cp"] = engines._run(["sleep", "30"], 60, "sleep")
+        except Exception as exc:  # noqa: BLE001
+            result["error"] = exc
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    deadline = time.time() + 5
+    while not engines._ACTIVE and time.time() < deadline:
+        time.sleep(0.02)
+    check("取字子进程已登记", bool(engines._ACTIVE))
+    cancelled = engines.cancel_active()
+    thread.join(5)
+    proc = result.get("cp")
+    check("cancel_active 杀掉了子进程",
+          cancelled > 0 and proc is not None and proc.returncode != 0,
+          {"cancelled": cancelled, "result": result})
+
+
+def test_spread_page_map():
+    """step=2 跨页扫描：每个 PDF 页要同时挂左页和右页。"""
+    pdf = build_text_pdf("spread-map.pdf")
+    run = Run("col", pdf, os.path.join(TMP, "run-spread-map"))
+
+    def rec(page, number, x):
+        return {
+            "page": page,
+            "text": "%s left %s right %s" % (number, page, page),
+            "chars": 1,
+            "lines": [
+                {"text": str(number), "x": x, "y": 0.95, "h": 0.01,
+                 "w": 0.04, "conf": 1.0, "size": 0.01},
+                {"text": "left %s" % page, "x": 0.08, "y": 0.5, "h": 0.02,
+                 "w": 0.3, "conf": 1.0, "size": 0.02},
+                {"text": "right %s" % page, "x": 0.92, "y": 0.5, "h": 0.02,
+                 "w": 0.3, "conf": 1.0, "size": 0.02},
+            ],
+        }
+
+    try:
+        # 检测到的是左页（x 靠左）：book = 2*pdf + 0。
+        left_recs = [rec(i, 2 * i, 0.08) for i in range(1, 5)]
+        out, meta = run._build_page_map(left_recs, {"pdf_pages": 4, "prior": None})
+        eq("跨页 step", meta["segments"][0]["step"], 2)
+        eq("跨页左页", [r["page_left"] for r in out], [2, 4, 6, 8])
+        eq("跨页右页", [r["page_right"] for r in out], [3, 5, 7, 9])
+        check("跨页 source", all(r["page_source_right"] == "spread-right" for r in out))
+        plan = {"pdf_pages": 4, "slug": "spread-book",
+                "source_pdf": "spread.pdf", "book": "Spread Book",
+                "author": "A", "year": 2020}
+        md, _anchors, _stats = run._render_markdown(plan, out, meta)
+        check("跨页左页标", "〔p.2〕" in md and "〔p.7〕" in md)
+        check("跨页右页标", "〔p.3〕" in md and "〔p.9〕" in md)
+        check("跨页正文先左后右",
+              md.index("left 1") < md.index("right 1"))
+
+        # 检测到的是右页（x 靠右）：值本身是右页，左页应是 value-1。
+        right_recs = [rec(i, 2 * i + 1, 0.92) for i in range(1, 5)]
+        out2, _meta2 = run._build_page_map(right_recs, {"pdf_pages": 4, "prior": None})
+        eq("右页检测左页", [r["page_left"] for r in out2], [2, 4, 6, 8])
+        eq("右页检测右页", [r["page_right"] for r in out2], [3, 5, 7, 9])
     finally:
         run.close()
 
@@ -664,6 +736,8 @@ def main():
             run.close()
 
             test_offset_page_map()
+            test_spread_page_map()
+            test_cancel_active()
             test_allow_missing()
             test_scan_and_engines()
             test_text_layer_engine_errors()

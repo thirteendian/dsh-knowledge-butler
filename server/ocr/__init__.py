@@ -18,6 +18,7 @@ from .engines import (  # noqa: F401
     engine_available,
     engine_status,
     extract_page,
+    cancel_active,
 )
 from .page_cache import PageCache, params_hash, sha256_file  # noqa: F401
 from .run import OcrError, Run  # noqa: F401
@@ -38,4 +39,5 @@ __all__ = [
     "engine_status",
     "engine_available",
     "extract_page",
+    "cancel_active",
 ]

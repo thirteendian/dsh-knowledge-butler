@@ -15,7 +15,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "server"))
 
-from kb import jobs, quota, store as store_mod  # noqa: E402
+from kb import ingest, jobs, quota, store as store_mod  # noqa: E402
 from kb import util  # noqa: E402
 from kb.db import CollectionDB  # noqa: E402
 
@@ -172,6 +172,25 @@ def test_jobs_caps_and_submit():
         check("submit(kind, fn, meta=...) 兼容", flag["done"]
               and job["state"] == "done" and job["meta"].get("store") == "s1"
               and job["result"] == {"ok": True}, str(job))
+
+        def review_work(handle):
+            handle.update(progress=1, message="跑完待复核")
+            return {"needs_review": True, "qa": {"passed": False, "score": 0.5}}
+
+        review_id = jm2.submit("ocr", review_work, total=1, meta={"store": "s1"})
+        for _ in range(100):
+            review_job = jm2.get(review_id)
+            if review_job and review_job["state"] == "needs_review":
+                break
+            time.sleep(0.02)
+        review_job = jm2.get(review_id)
+        check("QA 不通过的任务标 needs_review 而不是 done",
+              review_job["state"] == "needs_review"
+              and review_job["result"].get("qa", {}).get("passed") is False
+              and review_job.get("finished_at"),
+              str(review_job))
+        check("needs_review 不进入续跑队列",
+              jm2.load_pending() == 0, str(jm2.load_pending()))
         jm2.cancel_all()
 
 
@@ -292,6 +311,45 @@ def _seed(db, doc_id="d1"):
         conn.execute(CHUNK_SQL, (2, doc_id, 2, "", 5, 10, "world", "h2"))
 
 
+def test_ingest_atomicity():
+    """P0-13：正文文件、doc 行、chunk 必须同生共死。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        _store, col = _make_store(tmp)
+        try:
+            up = ingest.ingest_upload(col, "atomic.md", b"# Old\n\nold body")
+            doc_id = up["doc_id"]
+            doc = col.db.doc(doc_id)
+            old_rel = doc["rel_path"]
+            old_meta = doc["meta_json"]
+            target = os.path.join(col.path, "extracted", doc["slug"] + ".md")
+
+            original = ingest._replace_chunks
+
+            def boom(*_args, **_kwargs):
+                raise RuntimeError("boom")
+
+            ingest._replace_chunks = boom
+            try:
+                try:
+                    ingest.apply_extracted(col, doc_id, "# New\n\nnew body")
+                except RuntimeError:
+                    pass
+            finally:
+                ingest._replace_chunks = original
+
+            doc2 = col.db.doc(doc_id)
+            check("apply 失败不留下新正文", not os.path.exists(target))
+            check("apply 失败 doc 行不变",
+                  doc2["rel_path"] == old_rel and doc2["meta_json"] == old_meta,
+                  str(doc2))
+
+            out = ingest.apply_extracted(col, doc_id, "# New\n\nnew body")
+            check("apply 成功写正文并切块",
+                  os.path.exists(target) and out["chunks"] > 0, str(out))
+        finally:
+            col.db.close()
+
+
 def test_db_model_fingerprint():
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "index.sqlite")
@@ -368,6 +426,7 @@ def main():
     test_jobs_load_pending()
     test_jobs_caps_and_submit()
     test_quota_usage_and_prune()
+    test_ingest_atomicity()
     test_db_model_fingerprint()
     print("\n%d 项检查，%d 项失败" % (CHECKS[0], len(FAILS)))
     if FAILS:

@@ -4,6 +4,7 @@
 """
 
 import hashlib
+import glob
 import json
 import os
 import shutil
@@ -35,6 +36,30 @@ from .errors import (
 from .registry import Registry
 
 SERVICE_NAME = "knowledge-butler"
+
+
+def _compute_build_id(plugin_root):
+    """插件代码指纹：升级后宿主据此重启旧 daemon。"""
+    server_dir = os.path.join(plugin_root, "server")
+    paths = [
+        os.path.join(server_dir, "butlerd.py"),
+        os.path.join(server_dir, "mcp_server.py"),
+    ]
+    paths += glob.glob(os.path.join(server_dir, "kb", "*.py"))
+    paths += glob.glob(os.path.join(server_dir, "ocr", "*.py"))
+    digest = hashlib.sha1()
+    for path in sorted(paths):
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        rel = os.path.relpath(path, plugin_root)
+        digest.update(rel.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(str(int(st.st_mtime)).encode("ascii"))
+        digest.update(b"\0")
+        digest.update(str(st.st_size).encode("ascii"))
+    return digest.hexdigest()[:16]
 
 # 正文接口的截断上限（plan §7.3）
 BODY_LIMIT = 12000
@@ -242,6 +267,7 @@ class Service:
         self.plugin_root = plugin_root or os.path.dirname(
             os.path.dirname(os.path.abspath(__file__))
         )
+        self.build_id = _compute_build_id(self.plugin_root)
         util.ensure_dir(runtime_dir, 0o700)
         self.start_time = time.time()
         self.registry = Registry(runtime_dir)
@@ -341,6 +367,7 @@ class Service:
         state = "degraded" if degraded else "ready"
         return {
             "version": util.APP_VERSION,
+            "build_id": self.build_id,
             "pid": pid or os.getpid(),
             "uptime_s": int(time.time() - self.start_time),
             "runtime_dir": self.runtime_dir,
@@ -1466,7 +1493,8 @@ class Service:
                     pdf_sha = hashlib.sha256(pdf_file.read()).hexdigest()
             except OSError:
                 pdf_sha = None
-            run_obj = ocr.Run(col, path, run_dir=_ocr_run_dir(col, doc_id, pdf_sha))
+            run_dir = _ocr_run_dir(col, doc_id, pdf_sha)
+            run_obj = ocr.Run(col, path, run_dir=run_dir)
             prepared = run_obj.prepare()
             # prepare() 返回的是「清单 + plan」的包装；后续三步要的是 plan 本体
             plan = prepared.get("plan") if isinstance(prepared, dict) else prepared
@@ -1495,6 +1523,16 @@ class Service:
             run_obj.batch(plan, on_progress=on_page)
             assembled = run_obj.assemble(plan)
             qa = run_obj.qa()
+            if not bool((qa or {}).get("passed")) and not force:
+                # QA 不通过时默认不写回：先把 OCR 产物留在 run_dir 里供人工
+                # 复核，避免把引用解析失败/噪声严重的正文覆盖进资料库。
+                return {
+                    "needs_review": True,
+                    "doc_id": doc_id,
+                    "qa": qa,
+                    "applied": None,
+                    "run_dir": run_dir,
+                }
             # OCR 自己算出来的「书页 → PDF 页」表要跟着资料一起存下来：
             # 跨页扫描/分段偏移的书没有常数偏移，只有这张表能让引用跳到对的那一页。
             book_to_pdf = {}
@@ -1517,8 +1555,11 @@ class Service:
             frontmatter = assembled.get("frontmatter") or {}
             if frontmatter.get("page_offset"):
                 pdf_block["page_offset"] = frontmatter["page_offset"]
-            if pdf_block.get("spread") is None and "跨页" in str(frontmatter.get("page_offset") or ""):
-                pdf_block["spread"] = True
+            if pdf_block.get("spread") is None:
+                segs = (assembled.get("meta") or {}).get("segments") or []
+                if any(int(seg.get("step") or 1) == 2 for seg in segs) or \
+                        "跨页" in str(frontmatter.get("page_offset") or ""):
+                    pdf_block["spread"] = True
             if book_to_pdf:
                 pdf_block["book_to_pdf"] = dict(sorted(book_to_pdf.items(), key=lambda kv: int(kv[0])))
                 pdf_block["book_pages"] = [min(book_pages), max(book_pages)]
@@ -1544,10 +1585,11 @@ class Service:
                 provider=self.provider,
                 extra_meta={
                     "ocr": {
-                        "run_dir": _ocr_run_dir(col, doc_id),
-                        "pages": (assembled.get("stats") or {}).get("pdf_pages"),
+                        "run_dir": run_dir,
+                        "pages": (assembled.get("stats") or {}).get("pages"),
                         "passed": bool((qa or {}).get("passed")),
                         "score": (qa or {}).get("score"),
+                        "qa": qa,
                     },
                     "frontmatter": assembled.get("frontmatter") or {},
                     "anchors": assembled.get("anchors") or [],
@@ -1575,11 +1617,19 @@ class Service:
     def shutdown(self):
         with self._lock:
             self._shutting_down = True
+        try:
+            _load_ocr_module().cancel_active()
+        except Exception:
+            pass
         self.jobs.cancel_all()
         return {"stopping": True}
 
     def close(self):
         self._stop_event.set()
+        try:
+            _load_ocr_module().cancel_active()
+        except Exception:
+            pass
         self.jobs.cancel_all()
         with self._lock:
             collections = list(self._collections.values())

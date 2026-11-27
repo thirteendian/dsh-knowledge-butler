@@ -253,18 +253,18 @@ class Handler(BaseHTTPRequestHandler):
             raise bad_request("Content-Length 非法")
         return length
 
-    def _read_body(self):
+    def _read_body(self, limit=MAX_UPLOAD_BODY):
         if (self.headers.get("Transfer-Encoding") or "").lower() == "chunked":
-            body = self._read_chunked()
+            body = self._read_chunked(limit)
             self._body_read = True
             return body
         length = self._content_length()
         if length is None:
             return b""
-        if length > MAX_UPLOAD_BODY:
+        if length > limit:
             raise too_large(
-                "请求体超过 200MB 上限",
-                {"size": length, "max": MAX_UPLOAD_BODY},
+                "请求体超过上限",
+                {"size": length, "max": limit},
             )
         data = self.rfile.read(length)
         if len(data) != length:
@@ -272,7 +272,7 @@ class Handler(BaseHTTPRequestHandler):
         self._body_read = True
         return data
 
-    def _read_chunked(self):
+    def _read_chunked(self, limit=MAX_UPLOAD_BODY):
         """Host 侧代理是流式转发的，没有 Content-Length，这里按 RFC 9112 解分块。"""
         chunks = []
         total = 0
@@ -292,11 +292,11 @@ class Handler(BaseHTTPRequestHandler):
                     if trailer in (b"\r\n", b"\n", b""):
                         break
                 break
-            total += size
-            if total > MAX_UPLOAD_BODY:
+            if total + size > limit:
                 raise too_large(
-                    "请求体超过 200MB 上限", {"size": total, "max": MAX_UPLOAD_BODY}
+                    "请求体超过上限", {"size": total + size, "max": limit}
                 )
+            total += size
             data = self.rfile.read(size)
             if len(data) != size:
                 raise bad_request("chunked 请求体不完整")
@@ -305,7 +305,21 @@ class Handler(BaseHTTPRequestHandler):
         return b"".join(chunks)
 
     def _json_body(self):
-        data = self._read_body()
+        # JSON 上限 4MB：先看 Content-Length，绝不先读 200MB 再检查。
+        length = self._content_length()
+        if length is not None and length > MAX_JSON_BODY:
+            # 小超限（几 MB）先读掉，避免客户端还在发 body 时直接 close 触发
+            # TCP RST，让浏览器/代理连 413 都读不到；大超限仍立即断开。
+            if length <= MAX_JSON_BODY + 8 * 1024 * 1024:
+                try:
+                    self.rfile.read(length)
+                    self._body_read = True
+                except OSError:
+                    pass
+            raise too_large(
+                "JSON 请求体过大", {"size": length, "max": MAX_JSON_BODY}
+            )
+        data = self._read_body(MAX_JSON_BODY)
         if not data:
             return {}
         if len(data) > MAX_JSON_BODY:

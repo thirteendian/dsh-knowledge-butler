@@ -857,7 +857,9 @@ class Run:
                     members.setdefault(b, set()).add(page)
                 for b, weight in buckets.items():
                     covered = members.get(b) or set()
-                    if len(covered) < 4:
+                    # 3 面即可拟合一条直线；真实书里末尾的短段经常只有 3 面，
+                    # 用 4 会把它们静默丢掉（P1-D7）。误检由 conf/后续 QA 兜底。
+                    if len(covered) < 3:
                         continue
                     score = (len(covered), weight)
                     if best is None or score > best[2:]:
@@ -935,9 +937,11 @@ class Run:
             if seg is None:
                 rec["book_page"] = None
                 rec["page_source"] = "unknown"
+                rec["_step"] = None
                 continue
             value = seg["step"] * page + seg["intercept"]
             rec["book_page"] = value if value >= 1 else None
+            rec["_step"] = int(seg["step"])
             near = any(
                 abs(n - (seg["step"] * page + seg["intercept"])) <= 1
                 for n, _z, _c, _x in cands.get(page) or []
@@ -955,15 +959,39 @@ class Run:
             if bp is not None:
                 prev = bp
 
+        # 跨页扫描（step=2）：一个 PDF 页含原书左右两面。OCR 只会在页脚找到
+        # 其中一面，另一面没有独立记录。这里按候选页号的横坐标判断检测到的是
+        # 左页还是右页，并把两面都挂到同一个 PDF 页上；正文仍按整页渲染，
+        # 但 book_to_pdf 至少能覆盖两个书页号，引用不会掉到「无此页」。
+        for rec in recs:
+            if rec.get("_step") != 2 or not rec.get("book_page"):
+                rec.pop("_step", None)
+                continue
+            page = int(rec["page"])
+            value = int(rec["book_page"])
+            side = "left"
+            for n, _zone, _conf, x in cands.get(page) or []:
+                if int(n) == value:
+                    side = "right" if float(x) >= 0.5 else "left"
+                    break
+            left = value - 1 if side == "right" else value
+            if left < 1:
+                left, right = value, value + 1
+            else:
+                right = left + 1
+            rec["book_page"] = left
+            rec["page_left"] = left
+            rec["page_right"] = right
+            rec["page_source_right"] = "spread-right"
+            rec.pop("_step", None)
+
         segs = [[int(seg["first"]), int(seg["last"]), int(seg["intercept"])] for seg in merged]
-        jumps = [
-            {
-                "pdf": int(seg["first"]),
-                "offset": int(seg["intercept"]),
-                "step": int(seg["step"]),
-            }
-            for seg in merged[1:]
-        ]
+        jumps = []
+        for seg in merged[1:]:
+            jump = {"pdf": int(seg["first"]), "offset": int(seg["intercept"])}
+            if int(seg["step"]) != 1:
+                jump["step"] = int(seg["step"])
+            jumps.append(jump)
         meta: Dict[str, Any] = {
             "kind": "folio" if merged else ("prior" if prior is not None else "none"),
             "segments": [
@@ -1070,7 +1098,8 @@ class Run:
         return s or "（无标题）"
 
     def _page_items(self, rec: Dict[str, Any], hfkeys: set,
-                    footnote_counter: Dict[str, int]) -> List[Dict[str, Any]]:
+                    footnote_counter: Dict[str, int],
+                    spread: bool = False) -> List[Dict[str, Any]]:
         lines = [dict(l) for l in (rec.get("lines") or [])]
         if not lines and rec.get("text"):
             texts = (rec.get("text") or "").splitlines()
@@ -1080,8 +1109,17 @@ class Run:
                      for i, t in enumerate(texts) if t.strip()]
         if not lines:
             return []
-        lines.sort(key=lambda l: (round(float(l.get("y") or 0), 4),
-                                  round(float(l.get("x") or 0), 4)))
+        if spread:
+            # 一页两页扫描：先按左右栏分组，再按 y 排序；否则同一行的左右
+            # 两栏会交替出现，段落和页标都会错位。
+            for line in lines:
+                line["col"] = 1 if float(line.get("x") or 0) >= 0.5 else 0
+            lines.sort(key=lambda l: (int(l.get("col") or 0),
+                                      round(float(l.get("y") or 0), 4),
+                                      round(float(l.get("x") or 0), 4)))
+        else:
+            lines.sort(key=lambda l: (round(float(l.get("y") or 0), 4),
+                                      round(float(l.get("x") or 0), 4)))
         med_h = statistics.median([float(l.get("h") or 0.02) for l in lines]) or 0.02
         kept: List[Dict[str, Any]] = []
         for line in lines:
@@ -1116,6 +1154,7 @@ class Run:
                     footnote_counter["*"] = footnote_counter.get("*", 0) + 1
                     num = str(footnote_counter["*"])
                 items.append({"kind": "footnote", "y": y, "num": num,
+                              "col": int(line.get("col") or 0),
                               "text": engines.norm_text(fn_text)})
                 consumed.add(idx)
                 continue
@@ -1136,6 +1175,7 @@ class Run:
                 items.append({
                     "kind": "anchor",
                     "y": y,
+                    "col": int(line.get("col") or 0),
                     "id": ident,
                     "display": display,
                     "title": self._clean_title(title),
@@ -1156,7 +1196,8 @@ class Run:
                 and not re.match(r"^[\[(（]", text)
             )
             if looks_heading:
-                items.append({"kind": "heading", "y": y, "text": text})
+                items.append({"kind": "heading", "y": y,
+                              "col": int(line.get("col") or 0), "text": text})
                 consumed.add(idx)
                 continue
             body.append(line)
@@ -1174,14 +1215,17 @@ class Run:
             cur: List[str] = []
             cur_start: Dict[str, Any] = {}
             prev = None
+            cur_col = 0
             for line in body:
+                col = int(line.get("col") or 0)
                 if prev is None:
                     cur = [line["text"]]
                     cur_start = line
+                    cur_col = col
                 else:
                     gap = float(line.get("y") or 0) - (
                         float(prev.get("y") or 0) + float(prev.get("h") or 0))
-                    new_para = gap > max(1.55 * med_gap, 0.45 * med_h)
+                    new_para = col != cur_col or gap > max(1.55 * med_gap, 0.45 * med_h)
                     if not new_para and SENT_END_RE.search(prev["text"]):
                         if float(line.get("x") or 0) > float(prev.get("x") or 0) + 0.012:
                             new_para = True
@@ -1189,10 +1233,12 @@ class Run:
                         paragraph_items.append({
                             "kind": "para",
                             "y": float(cur_start.get("y") or 0.0),
+                            "col": cur_col,
                             "text": _join_line(cur),
                         })
                         cur = [line["text"]]
                         cur_start = line
+                        cur_col = col
                     else:
                         cur.append(line["text"])
                 prev = line
@@ -1200,14 +1246,20 @@ class Run:
                 paragraph_items.append({
                     "kind": "para",
                     "y": float(cur_start.get("y") or 0.0),
+                    "col": cur_col,
                     "text": _join_line(cur),
                 })
         for para in paragraph_items:
             clean = _clean_para(para["text"])
             if not clean:
                 continue
-            items.append({"kind": "para", "y": para["y"], "text": clean})
-        items.sort(key=lambda it: float(it.get("y") or 0.0))
+            items.append({"kind": "para", "y": para["y"],
+                          "col": para.get("col", 0), "text": clean})
+        if spread:
+            items.sort(key=lambda it: (int(it.get("col") or 0),
+                                       float(it.get("y") or 0.0)))
+        else:
+            items.sort(key=lambda it: float(it.get("y") or 0.0))
         return items
 
     def _offset_text(self, plan: Dict[str, Any], meta: Dict[str, Any]) -> str:
@@ -1257,10 +1309,13 @@ class Run:
         all_anchors: List[Dict[str, Any]] = []
         paragraphs = headings = footnotes = 0
         for rec in recs:
-            items = self._page_items(rec, hfkeys, footnote_counter)
+            items = self._page_items(rec, hfkeys, footnote_counter,
+                                     spread=bool(rec.get("page_right")))
             for it in items:
                 if it["kind"] == "anchor":
-                    it["page"] = rec.get("book_page")
+                    col = int(it.get("col") or 0)
+                    it["page"] = (rec.get("page_right") if col == 1
+                                  else rec.get("book_page"))
                     it["pdf"] = int(rec["page"])
                     all_anchors.append(it)
             pages.append({"rec": rec, "items": items})
@@ -1277,7 +1332,14 @@ class Run:
                 a["id"] = f"{a['id']}-{k}"
             seen_ids.add(a["id"])
 
-        bps = [r["book_page"] for r in recs if r.get("book_page")]
+        bps = []
+        for rec in recs:
+            if rec.get("page_left"):
+                bps.append(int(rec["page_left"]))
+            if rec.get("page_right"):
+                bps.append(int(rec["page_right"]))
+            if not rec.get("page_left") and rec.get("book_page"):
+                bps.append(int(rec["book_page"]))
         book_pages = f"{min(bps)}-{max(bps)}" if bps else f"1-{plan['pdf_pages']}"
         title = str(plan.get("book") or plan["slug"])
         year = plan.get("year")
@@ -1300,8 +1362,8 @@ class Run:
         out.append("> 阅读约定：`〔p.N〕` = 原书第 N 页；`🎼` 行为谱例位置说明，"
                    "谱面内容未转写，需回原 PDF 查看。")
         if plan.get("spread"):
-            out.append("> 本卷为跨页扫描：一个 PDF 页含原书左右两页，页标与「书 p.N」"
-                       "均指 PDF 页码（正文先左页后右页）；回查原件时按 PDF 页码定位。")
+            out.append("> 本卷为跨页扫描：一个 PDF 页含原书左右两页，正文先左页后右页；"
+                       "页标 `〔p.N〕` 是原书页码，回查 PDF 时按 `page_offset`/页映射定位。")
         out.append("> PDF 页码 = 书页码 − 常数，见 frontmatter `page_offset`；"
                    "页码未知时标为 `p.??/pdf.N`。")
         out.append("")
@@ -1309,28 +1371,32 @@ class Run:
         for pg in pages:
             rec = pg["rec"]
             bp = rec.get("book_page")
-            marker = PAGE_MARKER_FORMAT.format(bp=bp) if bp else \
+            marker_left = PAGE_MARKER_FORMAT.format(bp=bp) if bp else \
                 PAGE_MARKER_UNKNOWN.format(pdf=rec["page"])
+            markers = {0: marker_left}
+            if rec.get("page_right"):
+                markers[1] = PAGE_MARKER_FORMAT.format(bp=rec["page_right"])
             items = pg["items"]
             if not items:
-                out.append(marker)
+                out.append(marker_left)
                 out.append("")
                 continue
-            first = True
+            emitted = set()
             for it in items:
+                col = int(it.get("col") or 0)
+                if col not in markers:
+                    col = 0
+                if col not in emitted:
+                    out.append(markers[col])
+                    out.append("")
+                    emitted.add(col)
                 if it["kind"] == "para":
                     parts = _split_para(it["text"])
-                    if first:
-                        out.append(marker + parts[0])
-                    else:
-                        out.append(parts[0])
+                    out.append(parts[0])
                     for extra in parts[1:]:
                         out.append("")
                         out.append(extra)
                 else:
-                    if first:
-                        out.append(marker)
-                        out.append("")
                     if it["kind"] == "heading":
                         out.append("## " + it["text"])
                     elif it["kind"] == "footnote":
@@ -1341,10 +1407,9 @@ class Run:
                             else f'谱例 {it["display"]}'
                         out.append(f'> 🎼 **{lab}**｜{it["title"]}｜'
                                    f'**书 {bp_txt} / PDF p.{it["pdf"]}**｜{it["desc"]}')
-                first = False
                 out.append("")
-            if first:
-                out.append(marker)
+            if not emitted:
+                out.append(marker_left)
                 out.append("")
 
         out.append("## 附录：谱例页码索引")
@@ -1421,14 +1486,27 @@ class Run:
         md_path = os.path.join(self.run_dir, "book.md")
         atomic_write_text(md_path, md)
 
-        page_map = [{
-            "pdf_page": int(r["page"]),
-            "book_page": r.get("book_page"),
-            "source": r.get("page_source") or "unknown",
-            "chars": int(r.get("chars") or 0),
-            "engine": r.get("engine"),
-            "missing": bool(r.get("missing")),
-        } for r in recs]
+        page_map = []
+        for rec in recs:
+            page_map.append({
+                "pdf_page": int(rec["page"]),
+                "book_page": rec.get("book_page"),
+                "source": rec.get("page_source") or "unknown",
+                "chars": int(rec.get("chars") or 0),
+                "engine": rec.get("engine"),
+                "missing": bool(rec.get("missing")),
+            })
+            # 跨页扫描：同一个 PDF 页再挂一条右页映射。正文仍只有一份，
+            # chars 记 0 避免把同一页字符数重复计入统计。
+            if rec.get("page_right") and rec.get("page_source_right"):
+                page_map.append({
+                    "pdf_page": int(rec["page"]),
+                    "book_page": rec.get("page_right"),
+                    "source": "spread-right",
+                    "chars": 0,
+                    "engine": rec.get("engine"),
+                    "missing": bool(rec.get("missing")),
+                })
         csv_lines = ["pdf_page,book_page,source,chars,engine"]
         for row in page_map:
             csv_lines.append(",".join([

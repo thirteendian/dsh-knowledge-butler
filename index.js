@@ -14,6 +14,7 @@
  * 没有密钥也完全可用：daemon 会降级成关键词检索，只是向量检索缺席。
  */
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -49,6 +50,41 @@ const RUNTIME_FILE = path.join(RUNTIME_DIR, 'runtime.json');
 const LOG_FILE = path.join(RUNTIME_DIR, 'logs', 'butlerd.log');
 const DAEMON_SCRIPT = path.join(PLUGIN_ROOT, 'server', 'butlerd.py');
 const VENV_PYTHON = path.join(PLUGIN_ROOT, 'server', '.venv', 'bin', 'python');
+
+/** 与 server/kb/service.py 的 _compute_build_id 保持同一算法。 */
+function computeBuildId() {
+  const server = path.join(PLUGIN_ROOT, 'server');
+  const files = [
+    path.join(server, 'butlerd.py'),
+    path.join(server, 'mcp_server.py')
+  ];
+  for (const dir of ['kb', 'ocr']) {
+    try {
+      for (const name of fs.readdirSync(path.join(server, dir))) {
+        if (name.endsWith('.py')) files.push(path.join(server, dir, name));
+      }
+    } catch {
+      /* 打包/裁剪时目录可能不在 */
+    }
+  }
+  const digest = crypto.createHash('sha1');
+  for (const file of files.sort()) {
+    try {
+      const st = fs.statSync(file);
+      const rel = path.relative(PLUGIN_ROOT, file);
+      digest.update(rel);
+      digest.update('\0');
+      digest.update(String(Math.floor(st.mtimeMs / 1000)));
+      digest.update('\0');
+      digest.update(String(st.size));
+    } catch {
+      /* 缺文件不参与指纹 */
+    }
+  }
+  return digest.digest('hex').slice(0, 16);
+}
+
+const BUILD_ID = computeBuildId();
 // DSH 会话日志的落盘根目录：只在「Host 服务都读不到」时兜底用（测试里指到临时目录）。
 const SESSIONS_DIR = process.env.KB_SESSIONS_DIR
   ? path.resolve(process.env.KB_SESSIONS_DIR)
@@ -155,17 +191,46 @@ function createService({ ctx, log, settings }) {
     }
   }
 
-  async function healthy(rt) {
+  async function healthBody(rt) {
     const target = rt || (await readRuntime());
-    if (!target) return false;
-    if (!pidAlive(target.pid)) return false;
+    if (!target) return null;
+    if (!pidAlive(target.pid)) return null;
     try {
       const res = await rawRequest(target, { method: 'GET', path: '/health', timeoutMs: 1500 });
-      if (res.status !== 200) return false;
+      if (res.status !== 200) return null;
       const body = parseJson(res.body);
-      return !!(body && body.ok);
+      if (!body || body.ok !== true) return null;
+      return body.data || null;
     } catch {
-      return false;
+      return null;
+    }
+  }
+
+  async function healthy(rt) {
+    const body = await healthBody(rt);
+    return !!(body && body.build_id === BUILD_ID);
+  }
+
+  async function stopDaemon(pid) {
+    if (isButlerPid(pid)) {
+      try {
+        process.kill(pid, 'SIGTERM');
+      } catch {
+        /* 已经不在了 */
+      }
+      await sleep(500);
+      if (isButlerPid(pid)) {
+        try {
+          process.kill(pid, 'SIGKILL');
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    try {
+      fs.unlinkSync(RUNTIME_FILE);
+    } catch {
+      /* 没有就算了 */
     }
   }
 
@@ -178,8 +243,16 @@ function createService({ ctx, log, settings }) {
       const existing = await readRuntime();
       // runtime.json 里的 pid 还活着但探活失败：可能是正在启动，再等一会儿。
       if (existing && pidAlive(existing.pid)) {
-        const ok = await waitHealthy(START_TIMEOUT_MS);
-        if (ok) return true;
+        const body = await healthBody(existing);
+        if (body && body.build_id === BUILD_ID) return true;
+        if (body) {
+          // 旧版本 daemon：代码升级后必须换掉，绝不能继续用旧进程。
+          await stopDaemon(existing.pid);
+        } else {
+          const ok = await waitHealthy(START_TIMEOUT_MS);
+          if (ok) return true;
+          await stopDaemon(existing.pid);
+        }
       }
       if (!fs.existsSync(DAEMON_SCRIPT)) {
         throw new Error(`找不到 butlerd：${DAEMON_SCRIPT}`);
@@ -243,31 +316,12 @@ function createService({ ctx, log, settings }) {
    * 清掉陈旧记录并重新拉起一个。只在真的探活失败时才动手。
    */
   async function recoverDaemon(staleRuntime) {
-    if (staleRuntime && (await healthy(staleRuntime))) return true;
+    if (staleRuntime && (await healthy(staleRuntime))) return staleRuntime;
     const pid = staleRuntime && staleRuntime.pid;
-    if (isButlerPid(pid)) {
-      try {
-        process.kill(pid, 'SIGTERM');
-      } catch {
-        /* 已经不在了 */
-      }
-      await sleep(500);
-      if (isButlerPid(pid)) {
-        try {
-          process.kill(pid, 'SIGKILL');
-        } catch {
-          /* ignore */
-        }
-      }
-    }
-    try {
-      fs.unlinkSync(RUNTIME_FILE);
-    } catch {
-      /* 没有就算了 */
-    }
+    await stopDaemon(pid);
     log('daemon-recover', { pid: pid || null });
     await ensureDaemon({});
-    return true;
+    return readRuntime();
   }
 
   async function waitHealthy(timeoutMs) {

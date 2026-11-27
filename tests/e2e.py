@@ -177,6 +177,7 @@ def run_suite(store_path):
     check("未带 token 的请求被拒绝", lambda: call_unauth())
     check("open-external 的 AppleScript 路径不拼进脚本", check_open_in_app_argv)
     check("slice_pages 页标跳号时不返回整本剩余正文", check_slice_pages_gap)
+    check("chunking 识别 p.??/pdf.N 页标", check_chunking_pdf_marker)
 
     print("\n[store / collection]")
     insp = check("POST /stores/inspect 识别不存在的路径", lambda: call("POST", "/stores/inspect", {"path": store_path}))
@@ -798,6 +799,18 @@ def suite_http_extras(store_id, collection_id):
 
     check("chunked 请求体不会污染 keep-alive 连接", chunked_post_clean)
 
+    def json_body_too_large():
+        """4MB JSON 上限必须在读 body 之前拒绝，不能先读 200MB。"""
+        payload = b'{"x":"' + b"a" * (4 * 1024 * 1024 + 64) + b'"}'
+        # 必须选一个真正解析 JSON 的写路由；catalogue 重建不读 body。
+        raw = raw_http("POST", "/storage/prune", body=payload)
+        text = raw.decode("utf-8", "replace")
+        assert text.startswith("HTTP/1.1 413"), f"不是 413：{text[:200]}"
+        assert "too_large" in text, f"错误码不对：{text[:400]}"
+        return "5MB JSON 在读取前被 413"
+
+    check("超大 JSON 请求体预先拒绝", json_body_too_large)
+
     def catalogue_files():
         # 这个端点是「给面板直接显示的文件」，返回 markdown 原文而不是 JSON 信封。
         raw = call("GET", f"/collections/{collection_id}/catalogue", raw=True)
@@ -1105,6 +1118,18 @@ def check_slice_pages_gap():
     body3, found3, _ = slice_pages(text, 50, 1)
     assert found3 and "第五十页" in body3 and "第五十二页" not in body3, body3
     return "48/50 跳号正确"
+
+
+def check_chunking_pdf_marker():
+    """P0-11：`〔p.??/pdf.N〕` 不能整段丢弃，用 PDF 页作为定位页。"""
+    from server.kb import chunking
+
+    text = "〔p.??/pdf.1〕封面页\n\n〔p.2〕第二页正文\n\n〔p.??/pdf.3〕前言"
+    pages = chunking.extract_pages(text)
+    assert [p for p, _t in pages] == [1, 2, 3], pages
+    assert chunking.page_span_totals(pages) == 3, pages
+    assert chunking.PAGE_RE.findall("〔p.??/pdf.1〕") == [], "PAGE_RE 不应吞掉未知书页标"
+    return "1/2/3 三页均在"
 
 
 if __name__ == "__main__":

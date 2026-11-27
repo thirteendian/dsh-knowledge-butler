@@ -191,37 +191,52 @@ def _insert_doc_row(
     pages,
     status,
     meta,
+    conn=None,
 ):
     now = util.now_iso()
-    with collection.db.tx() as conn:
-        conn.execute(
-            "INSERT INTO doc(doc_id, kind, slug, title, rel_path, source_path,"
-            " format, sha256, chars, pages, status, line_id, note_type,"
-            " tags_json, meta_json, created_at, updated_at)"
-            " VALUES(?, 'source', ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, '[]', ?, ?, ?)",
-            (
-                doc_id,
-                slug,
-                title,
-                rel_path,
-                source_path,
-                fmt,
-                sha,
-                chars,
-                pages,
-                status,
-                util.json_dumps(meta or {}),
-                now,
-                now,
-            ),
-        )
+    if conn is not None:
+        _insert_doc_row_conn(collection, conn, doc_id, slug, title, rel_path,
+                             source_path, fmt, sha, chars, pages, status, meta, now)
+        return now
+    with collection.db.tx() as own:
+        _insert_doc_row_conn(collection, own, doc_id, slug, title, rel_path,
+                             source_path, fmt, sha, chars, pages, status, meta, now)
     return now
 
 
-def _replace_chunks(collection, doc_id, chunks):
-    with collection.db.tx() as conn:
+def _insert_doc_row_conn(collection, conn, doc_id, slug, title, rel_path,
+                         source_path, fmt, sha, chars, pages, status, meta, now):
+    conn.execute(
+        "INSERT INTO doc(doc_id, kind, slug, title, rel_path, source_path,"
+        " format, sha256, chars, pages, status, line_id, note_type,"
+        " tags_json, meta_json, created_at, updated_at)"
+        " VALUES(?, 'source', ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, '[]', ?, ?, ?)",
+        (
+            doc_id,
+            slug,
+            title,
+            rel_path,
+            source_path,
+            fmt,
+            sha,
+            chars,
+            pages,
+            status,
+            util.json_dumps(meta or {}),
+            now,
+            now,
+        ),
+    )
+
+
+def _replace_chunks(collection, doc_id, chunks, conn=None):
+    if conn is not None:
         conn.execute("DELETE FROM chunk WHERE doc_id=?", (doc_id,))
         collection.db.insert_chunks(doc_id, chunks, conn)
+        return
+    with collection.db.tx() as own:
+        own.execute("DELETE FROM chunk WHERE doc_id=?", (doc_id,))
+        collection.db.insert_chunks(doc_id, chunks, own)
 
 
 def _set_index_meta(collection):
@@ -445,21 +460,25 @@ def ingest_upload(collection, filename, data, handle=None, provider=None):
             {"filename": name, "chars": parsed["chars"]},
         )
     status = "done"
-    now = _insert_doc_row(
-        collection,
-        doc_id,
-        slug,
-        title,
-        original_rel,
-        original_path,
-        fmt,
-        sha,
-        parsed["chars"] if status == "done" else 0,
-        page_count or parsed["pages"],
-        status,
-        meta,
-    )
-    _replace_chunks(collection, doc_id, parsed["chunks"])
+    # doc 行与 chunk 必须一起提交：否则中途失败会留下「有资料、没索引」的
+    # 半成品，重传同一文件又会被 sha 去重挡住。
+    with collection.db.tx() as conn:
+        now = _insert_doc_row(
+            collection,
+            doc_id,
+            slug,
+            title,
+            original_rel,
+            original_path,
+            fmt,
+            sha,
+            parsed["chars"] if status == "done" else 0,
+            page_count or parsed["pages"],
+            status,
+            meta,
+            conn=conn,
+        )
+        _replace_chunks(collection, doc_id, parsed["chunks"], conn=conn)
     _set_index_meta(collection)
     progress.update(progress=4, total=4, message="计算向量")
     embedded = embed_chunks(collection, doc_id, provider, handle)
@@ -566,7 +585,6 @@ def apply_extracted(collection, doc_id, text, provider=None, extra_meta=None):
     path = util.safe_join(collection.path, rel)
     util.ensure_dir(collection.extracted_dir, 0o700)
     body = chunking.normalize_page_markers(text)
-    util.atomic_write_text(path, body, mode=0o600, backup=True)
     parsed = chunking.build_source_chunks(body)
     meta = {}
     try:
@@ -579,25 +597,43 @@ def apply_extracted(collection, doc_id, text, provider=None, extra_meta=None):
     if extra_meta:
         meta.update(extra_meta)
     now = util.now_iso()
-    with collection.db.tx() as conn:
-        conn.execute(
-            "UPDATE doc SET format=?, rel_path=?, source_path=?, chars=?, pages=?, status=?,"
-            " meta_json=?, updated_at=? WHERE doc_id=?",
-            (
-                # OCR 之后正文就是这份 md：格式改成 md，和另外 41 本书一样，
-                # 原件仍在 originals/ 里供核对（点引用直接跳到 PDF 那一页）。
-                "md",
-                rel,
-                path,
-                parsed["chars"],
-                chunking.page_span_totals(chunking.extract_pages(body)),
-                "done" if parsed["chunks"] else "error",
-                util.json_dumps(meta),
-                now,
-                doc_id,
-            ),
-        )
-    _replace_chunks(collection, doc_id, parsed["chunks"])
+    old_bytes = None
+    had_old = os.path.exists(path)
+    if had_old:
+        with open(path, "rb") as fh:
+            old_bytes = fh.read()
+    try:
+        util.atomic_write_text(path, body, mode=0o600, backup=True)
+        # 正文文件、doc 行、chunk 必须同一事务/同一失败边界：DB 失败时把
+        # 旧正文恢复，避免「文件已换、索引没换」的半成品。
+        with collection.db.tx() as conn:
+            conn.execute(
+                "UPDATE doc SET format=?, rel_path=?, source_path=?, chars=?, pages=?, status=?,"
+                " meta_json=?, updated_at=? WHERE doc_id=?",
+                (
+                    # OCR 之后正文就是这份 md：格式改成 md，和另外 41 本书一样，
+                    # 原件仍在 originals/ 里供核对（点引用直接跳到 PDF 那一页）。
+                    "md",
+                    rel,
+                    path,
+                    parsed["chars"],
+                    chunking.page_span_totals(chunking.extract_pages(body)),
+                    "done" if parsed["chunks"] else "error",
+                    util.json_dumps(meta),
+                    now,
+                    doc_id,
+                ),
+            )
+            _replace_chunks(collection, doc_id, parsed["chunks"], conn=conn)
+    except BaseException:
+        try:
+            if old_bytes is not None:
+                util.atomic_write_bytes(path, old_bytes, mode=0o600)
+            elif not had_old:
+                os.unlink(path)
+        except OSError:
+            pass
+        raise
     _set_index_meta(collection)
     embedded = embed_chunks(collection, doc_id, provider) if provider is not None else False
     return {

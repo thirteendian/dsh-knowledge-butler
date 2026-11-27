@@ -334,7 +334,11 @@ class JobManager:
                 {"traceback": traceback.format_exc(limit=6)},
             )
         else:
-            self.finish(job_id, result if isinstance(result, dict) else None)
+            payload = result if isinstance(result, dict) else None
+            if payload and payload.get("needs_review"):
+                self.needs_review(job_id, payload)
+            else:
+                self.finish(job_id, payload)
         finally:
             with self._lock:
                 self._threads.discard(threading.current_thread())
@@ -390,6 +394,20 @@ class JobManager:
             job["state"] = "done"
             job["progress"] = job.get("total") or job.get("progress") or 0
             job["message"] = "完成"
+            job["finished_at"] = util.now_iso()
+            if result is not None:
+                job["result"] = result
+        self._schedule_write(job_id)
+
+    def needs_review(self, job_id, result=None):
+        """任务跑完但结果未通过质量闸门：保留产物供复核，不标 done。"""
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None:
+                return
+            job["state"] = "needs_review"
+            job["progress"] = job.get("total") or job.get("progress") or 0
+            job["message"] = "待人工复核（OCR 质量未达标）"
             job["finished_at"] = util.now_iso()
             if result is not None:
                 job["result"] = result
