@@ -50,6 +50,15 @@ var KBShell = (function () { 'use strict';
   }
 
   function t(key, fallback) {
+    // P1-H6：以前这里固定读 KB_LOCALE.zh，切到 en 也还是中文；
+    // 统一走 KB_I18N（05-locale.js），按 <html lang>/navigator 选词典。
+    try {
+      if (typeof KB_I18N !== 'undefined' && KB_I18N && typeof KB_I18N.t === 'function') {
+        return KB_I18N.t(key, fallback);
+      }
+    } catch (e) {
+      /* 忽略：locale 只是可选增强 */
+    }
     try {
       if (typeof KB_LOCALE !== 'undefined' && KB_LOCALE && KB_LOCALE.zh && KB_LOCALE.zh[key]) {
         return KB_LOCALE.zh[key];
@@ -58,6 +67,22 @@ var KBShell = (function () { 'use strict';
       /* 忽略：locale 只是可选增强 */
     }
     return fallback;
+  }
+
+  function tmpl(text, vars) {
+    try {
+      if (typeof KB_I18N !== 'undefined' && KB_I18N && typeof KB_I18N.fmt === 'function') {
+        return KB_I18N.fmt(text, vars);
+      }
+    } catch (e) {
+      /* 忽略 */
+    }
+    var out = String(text === undefined || text === null ? '' : text);
+    if (!vars) return out;
+    Object.keys(vars).forEach(function (name) {
+      out = out.split('{' + name + '}').join(String(vars[name]));
+    });
+    return out;
   }
 
   function errText(err) {
@@ -2567,6 +2592,15 @@ var KBShell = (function () { 'use strict';
       setErr(null);
       try {
         await KBApi.req('POST', '/admin/reload', {});
+        // P2-02：目录重建后 pdfinfo 缓存（页数 / 书页→PDF 映射 / page_offset）
+        // 全部作废，否则阅读器还按旧映射跳页。
+        try {
+          if (typeof KBReader !== 'undefined' && KBReader && typeof KBReader.invalidate === 'function') {
+            KBReader.invalidate();
+          }
+        } catch (e) {
+          /* 阅读器未安装时忽略 */
+        }
         UI.notify('ok', '仓库登记已重新加载');
         if (props.onRefresh) props.onRefresh();
       } catch (e) {
@@ -2812,16 +2846,103 @@ var KBShell = (function () { 'use strict';
         h(
           'div',
           null,
-          h('h2', { className: 'kb-screen-title' }, '设置'),
-          h('p', { className: 'kb-screen-sub' }, '仓库、资料库、密钥、模型与索引维护')
+          h('h2', { className: 'kb-screen-title' }, t('settings.title', '设置')),
+          h('p', { className: 'kb-screen-sub' }, t('settings.subtitle', '仓库、资料库、密钥、模型与索引维护'))
         )
       ),
       h(StoresSection, props),
       h(CollectionsSection, props),
       h(CredentialSection, props),
+      h(McpSection, props),
       h(ModelsSection, props),
       h(AgentSection, props),
       h(MaintenanceSection, props)
+    );
+  }
+
+  // ---------- MCP 工具源状态（P1-R2） ----------
+  //
+  // MCP server 由 DSH 按 cordis.patch.yml 启动，插件自己起不了也杀不掉，
+  // 所以这里只展示 Host 能诚实报告的就绪信息（脚本/Python 是否在位、
+  // /ping 的 python_error），并给出修复顺序。不要写成「MCP 已连接」。
+  function McpSection(props) {
+    var UI = KBUI;
+    var ping = useFetch(function () {
+      return KBApi.req('GET', '/ping');
+    }, [props.refreshTick]);
+    var data = ping.data || {};
+    var mcp = data.mcp || null;
+    var pythonError = data.python_error || null;
+    var ready = !!(mcp && mcp.ready) && !pythonError;
+
+    var facts = [];
+    if (mcp && mcp.script) {
+      facts.push(tmpl(t('settings.mcp.script', '服务脚本：{path}'), { path: mcp.script }));
+    }
+    if (mcp && mcp.python) {
+      facts.push(tmpl(t('settings.mcp.python', 'Python：{path}'), { path: mcp.python }));
+    }
+
+    var problems = [];
+    if (pythonError) problems.push(String(pythonError));
+    if (mcp && mcp.error) problems.push(String(mcp.error));
+
+    return h(
+      UI.Section,
+      {
+        title: t('settings.mcp.title', 'MCP 工具源'),
+        desc: t('settings.mcp.tools', 'agent 侧工具名形如 mcp__kb__kb_search。')
+      },
+      h(
+        'div',
+        { className: 'kb-row kb-row-between' },
+        h(
+          'span',
+          { className: 'kb-row' },
+          h(UI.StatusDot, { state: ready ? 'ready' : 'down' }),
+          h(
+            'span',
+            { style: { marginLeft: 8 } },
+            ready ? t('settings.mcp.ok', '配置就绪') : t('settings.mcp.warn', '未就绪')
+          )
+        ),
+        h(
+          UI.Btn,
+          { size: 'sm', icon: 'refresh', onClick: function () { ping.reload(); } },
+          t('settings.mcp.recheck', '重新检查')
+        )
+      ),
+      facts.length
+        ? h(
+            'div',
+            { className: 'kb-muted', style: { marginTop: 8 } },
+            facts.map(function (line, i) {
+              return h('div', { key: 'mcp-fact-' + i }, line);
+            })
+          )
+        : null,
+      problems.length
+        ? h(
+            'div',
+            { className: 'kb-error', role: 'alert', style: { marginTop: 8 } },
+            h(UI.Icon, { name: 'warn', size: 15 }),
+            h(
+              'div',
+              { className: 'kb-error-body' },
+              problems.map(function (line, i) {
+                return h('div', { key: 'mcp-problem-' + i, className: 'kb-error-msg' }, line);
+              })
+            )
+          )
+        : null,
+      h(
+        'p',
+        { className: 'kb-muted', style: { marginTop: 8 } },
+        t(
+          'settings.mcp.hint',
+          'MCP 由 DSH 按 cordis.patch.yml 启动。缺 kb_* 工具时：npm run setup 建 venv → npm run paths 写本机路径 → npm run paths:check 确认无旧路径 → 重启 DSH。'
+        )
+      )
     );
   }
 
@@ -2847,55 +2968,83 @@ var KBShell = (function () { 'use strict';
       setBusy(Object.keys(patch)[0]);
       KBApi.req('POST', '/settings', patch)
         .then(function () {
-          UI.notify('ok', '已保存');
+          UI.notify('ok', t('agent.settings.saved', '已保存'));
           fetched.reload();
         })
         .catch(function (err) {
-          UI.notify('err', err && err.message ? err.message : '保存失败');
+          UI.notify(
+            'err',
+            err && err.message ? err.message : t('agent.settings.saveFailed', '保存失败')
+          );
         })
         .then(function () {
           setBusy(null);
         });
     }
 
+    // P1-H6：这些行以前写死中文，切到 en 还是中文；现在统一走 t()。
+    // agentAutoAttach 是三个对话入口的总开关（46-agent.js 的 sync() 会读它）。
     var rows = [
       {
+        key: 'agentAutoAttach',
+        label: t('agent.settings.autoAttach', '自动挂载对话入口'),
+        hint: t(
+          'agent.settings.autoAttachHint',
+          '总开关：关掉后输入框状态条、回答后的「存笔记」按钮、轮末提示都不再挂载。'
+        )
+      },
+      {
         key: 'agentTools',
-        label: '把知识库挂给每个 agent',
-        hint: '开启后，所有会话都能调用 kb_search / kb_get / kb_note_save / kb_jump 四个工具。'
+        label: t('agent.tools.label', '把知识库挂给每个 agent'),
+        hint: t(
+          'agent.tools.hint',
+          '开启后，所有会话都能调用 kb_search / kb_get / kb_note_save / kb_jump 四个工具。'
+        )
       },
       {
         key: 'agentPrompt',
-        label: '在系统提示里提醒「先查库再回答」',
-        hint: '让 agent 在涉及书目、术语、谱例、页码的问题上先检索，而不是凭记忆作答。'
+        label: t('agent.prompt.label', '在系统提示里提醒「先查库再回答」'),
+        hint: t(
+          'agent.prompt.hint',
+          '让 agent 在涉及书目、术语、谱例、页码的问题上先检索，而不是凭记忆作答。'
+        )
       },
       {
         key: 'noteSuggest',
-        label: '允许 agent 主动存笔记',
-        hint: '讨论出结论时，agent 可以把要点整理进知识库（正文带引用，不抄对话）。'
+        label: t('agent.noteSuggest.label', '允许 agent 主动存笔记'),
+        hint: t(
+          'agent.noteSuggest.hint',
+          '讨论出结论时，agent 可以把要点整理进知识库（正文带引用，不抄对话）。'
+        )
       },
       {
         key: 'dockBar',
-        label: '在对话页显示状态条',
-        hint: '输入框上方一行：当前资料库、索引状态、学习线进度、最近笔记，以及「搜索 / 存笔记 / 面板」。'
+        label: t('agent.dockBar.label', '在对话页显示状态条'),
+        hint: t(
+          'agent.dockBar.hint',
+          '输入框上方一行：当前资料库、索引状态、学习线进度、最近笔记，以及「搜索 / 存笔记 / 面板」。'
+        )
       },
       {
         key: 'saveAction',
-        label: '每条回答后给「存笔记」按钮',
-        hint: '点一下就能把这段回答整理成笔记，同一段重复点不会存第二份。'
+        label: t('agent.saveAction.label', '每条回答后给「存笔记」按钮'),
+        hint: t('agent.saveAction.hint', '点一下就能把这段回答整理成笔记，同一段重复点不会存第二份。')
       },
       {
         key: 'turnSuggest',
-        label: '一轮结束时提示存笔记',
-        hint: '本轮查过资料或引用了原文时，在回答下方提示「值得留成笔记吗」。'
+        label: t('agent.turnSuggest.label', '一轮结束时提示存笔记'),
+        hint: t('agent.turnSuggest.hint', '本轮查过资料或引用了原文时，在回答下方提示「值得留成笔记吗」。')
       }
     ];
 
     return h(
       UI.Section,
       {
-        title: 'Agent 集成',
-        desc: '知识管家与每个新建 agent / 对话的关系（全局设置，关掉即彻底下线）'
+        title: t('agent.settings.title', 'Agent 集成'),
+        desc: t(
+          'agent.settings.desc',
+          '知识管家与每个新建 agent / 对话的关系（全局设置，关掉即彻底下线）'
+        )
       },
       h(
         'div',
@@ -2921,9 +3070,18 @@ var KBShell = (function () { 'use strict';
       h(
         'p',
         { className: 'kb-muted kb-agent-foot' },
-        '当前状态：' +
-          (data.agentTools === false ? '已关闭，agent 完全看不到知识库' : '已开启，新会话自动带上知识库能力') +
-          '。改完立刻对新会话生效；已经在跑的会话在下一轮提示组装时生效。'
+        tmpl(
+          t(
+            'agent.settings.foot',
+            '当前状态：{state}。改完立刻对新会话生效；已经在跑的会话在下一轮提示组装时生效。'
+          ),
+          {
+            state:
+              data.agentTools === false
+                ? t('agent.settings.off', '已关闭，agent 完全看不到知识库')
+                : t('agent.settings.on', '已开启，新会话自动带上知识库能力')
+          }
+        )
       )
     );
   }

@@ -117,7 +117,7 @@ function createHooks() {
 
 /* ---------- 沙箱环境 ---------- */
 
-function stubUI() {
+function stubUI(opts) {
   const Stub = (props) => 'stub';
   return {
     Icon: Stub,
@@ -125,11 +125,26 @@ function stubUI() {
     Input: Stub,
     Loading: Stub,
     ensureStyles() {},
-    notify() {}
+    notify() {},
+    t(key, fallback) {
+      return fallback === undefined ? key : fallback;
+    },
+    tmpl(text, vars) {
+      let out = String(text === undefined || text === null ? '' : text);
+      if (!vars) return out;
+      Object.keys(vars).forEach((name) => {
+        out = out.split(`{${name}}`).join(String(vars[name]));
+      });
+      return out;
+    },
+    activeModals() {
+      return opts && typeof opts.activeModals === 'function' ? opts.activeModals() : 0;
+    }
   };
 }
 
-function createRuntime() {
+function createRuntime(opts) {
+  const options = opts || {};
   const source = fs.readFileSync(SOURCE, 'utf8');
   const hooks = createHooks();
   const calls = [];
@@ -150,15 +165,23 @@ function createRuntime() {
 
   const win = {
     added: 0,
-    addEventListener() {
+    listeners: [],
+    addEventListener(type, fn, capture) {
       win.added += 1;
+      win.listeners.push({ type, fn, capture: !!capture });
     },
-    removeEventListener() {}
+    removeEventListener(type, fn) {
+      const at = win.listeners.findIndex((l) => l.type === type && l.fn === fn);
+      if (at >= 0) win.listeners.splice(at, 1);
+    }
   };
+  if (typeof options.fetch === 'function') win.fetch = options.fetch;
+  if (options.abortController) win.AbortController = options.abortController;
 
   // eslint-disable-next-line no-new-func
   const factory = new Function('React', 'KBUI', 'KBApi', 'window', 'document', `${source}\nreturn KBReader;`);
-  const KBReader = factory(hooks.React, stubUI(), KBApi, win, {});
+  const ui = stubUI(options);
+  const KBReader = factory(hooks.React, ui, KBApi, win, {});
 
   let renders = 0;
   let tree = null;
@@ -202,11 +225,50 @@ function createRuntime() {
     return hit;
   }
 
+  /** 渲染树里的所有文本（按钮文案、错误提示都靠它断言）。 */
+  function text(node, out) {
+    const acc = out || [];
+    if (node === null || node === undefined) return acc;
+    if (typeof node === 'string' || typeof node === 'number') {
+      acc.push(String(node));
+      return acc;
+    }
+    if (Array.isArray(node)) {
+      node.forEach((item) => text(item, acc));
+      return acc;
+    }
+    if (typeof node === 'object') text(node.props && node.props.children, acc);
+    return acc;
+  }
+
+  /** 按可见文案找一个按钮节点（UI.Btn 在沙箱里是同一个 Stub 组件）。 */
+  function findButton(label) {
+    let hit = null;
+    (function walk(node) {
+      if (!node || typeof node !== 'object' || hit) return;
+      if (Array.isArray(node)) {
+        node.forEach(walk);
+        return;
+      }
+      if (node.type === ui.Btn) {
+        if (text(node).join(' ').includes(label)) {
+          hit = node;
+          return;
+        }
+      }
+      walk(node.props && node.props.children);
+    })(tree);
+    return hit;
+  }
+
   return {
     KBReader,
     calls,
     flush,
     find,
+    findButton,
+    text: () => text(tree).join(' '),
+    win,
     iframe: () => find('iframe'),
     image: () => find('img'),
     renderCount: () => renders,
@@ -330,13 +392,177 @@ async function caseClose() {
   eq(rt.iframe(), null, '关掉最后一个标签后不该再有 iframe');
 }
 
+/* ---------- P1-H3：PDF 必须真的探测，失败要有失败态 ---------- */
+
+function escEvent() {
+  return {
+    key: 'Escape',
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    prevented: false,
+    stopped: false,
+    immediate: false,
+    preventDefault() {
+      this.prevented = true;
+    },
+    stopPropagation() {
+      this.stopped = true;
+    },
+    stopImmediatePropagation() {
+      this.immediate = true;
+    }
+  };
+}
+
+function keydownHandler(rt) {
+  const list = rt.win.listeners.filter((l) => l.type === 'keydown');
+  assert(list.length >= 1, '阅读器没有在 window 上挂键盘监听');
+  return list[list.length - 1].fn;
+}
+
+async function casePdf404() {
+  const rt = createRuntime({ fetch: () => Promise.resolve({ status: 404 }) });
+  rt.KBReader.open({ docId: 'd_missing', page: 5, pages: 10, title: 'Missing' });
+  rt.flush();
+  await settle();
+  rt.flush();
+
+  eq(rt.iframe(), null, '404 之后不该再挂一个空白 iframe');
+  const body = rt.text();
+  assert(body.includes('HTTP 404'), `失败态要带上探测到的状态，实际：${body.slice(0, 240)}`);
+  assert(body.includes('切到逐页'), '失败态必须给出「切到逐页」这条退路');
+
+  const btn = rt.findButton('切到逐页');
+  assert(btn, '找不到「切到逐页」按钮');
+  btn.props.onClick();
+  rt.flush();
+  const img = rt.image();
+  assert(img, '切到逐页后应该渲染 page.png');
+  assert(String(img.props.src).includes('/page.png?n=5'), `逐页请求的应是书页号，实际 ${img.props.src}`);
+  return '404 → 失败态 + 切到逐页';
+}
+
+async function casePdfNetworkError() {
+  const rt = createRuntime({ fetch: () => Promise.reject(new Error('net down')) });
+  rt.KBReader.open({ docId: 'd_offline', page: 2, title: 'Offline' });
+  rt.flush();
+  await settle();
+  rt.flush();
+
+  eq(rt.iframe(), null, '探测抛错时不该继续挂 iframe');
+  const body = rt.text();
+  assert(body.includes('net down'), `失败态要保留原始错误，实际：${body.slice(0, 240)}`);
+  return '探测抛错 → 失败态';
+}
+
+async function caseProbe206() {
+  const rt = createRuntime({ fetch: () => Promise.resolve({ status: 206 }) });
+  rt.KBReader.open({ docId: 'd_partial', page: 8, title: 'Partial' });
+  rt.flush();
+  await settle();
+  rt.flush();
+  assert(rt.iframe(), '206（Range 探测的合法响应）不该被当成失败');
+}
+
+/* ---------- P1-H5：Esc 先关 Modal，再关阅读器；且不吞同一节点的其他监听器 ---------- */
+
+async function caseEscWithModal() {
+  let modals = 1;
+  const rt = createRuntime({ activeModals: () => modals });
+  rt.KBReader.open({ docId: 'd_modal', page: 4, title: 'Modal' });
+  rt.flush();
+  const onKey = keydownHandler(rt);
+
+  const first = escEvent();
+  onKey(first);
+  assert(rt.iframe(), 'Modal 打开时 Esc 不该把阅读器关了');
+  eq(first.prevented, false, 'Modal 打开时阅读器不该 preventDefault');
+  eq(first.stopped, false, 'Modal 打开时阅读器不该 stopPropagation');
+
+  modals = 0;
+  const second = escEvent();
+  onKey(second);
+  eq(second.prevented, true, '只有阅读器时 Esc 应该 preventDefault');
+  eq(second.stopped, true, '只有阅读器时 Esc 应该 stopPropagation');
+  eq(second.immediate, false, '不能用 stopImmediatePropagation 吞掉同一节点的其他监听器');
+  rt.flush();
+  eq(rt.iframe(), null, '只有阅读器时 Esc 应该关掉书壳');
+  return 'Modal 优先，阅读器其次';
+}
+
+/* ---------- P2-02：page_offset 回退 + 目录重建后强制刷新 ---------- */
+
+async function casePageOffset() {
+  const rt = createRuntime();
+  rt.KBReader.open({ docId: 'd_shifted', page: 40, pages: 300, title: 'Shifted' });
+  rt.flush();
+  rt.lastPdfinfo().resolve({
+    pages: 300,
+    book_to_pdf: { 1: 5 },
+    page_offset: { kind: 'offset', delta: 8 }
+  });
+  await settle();
+  rt.flush();
+  const src = String(rt.iframe().props.src);
+  assert(src.includes('#page=32'), `offset 书：书页 40 - delta 8 应该是 PDF 32，实际 ${src}`);
+
+  // 负页码不塞给 iframe：丢掉 #page= 让阅读器从第一页开始。
+  rt.KBReader.open({ docId: 'd_shifted', page: 3, title: 'Shifted' });
+  rt.flush();
+  const low = String(rt.iframe().props.src);
+  assert(low.indexOf('#page=') < 0, `映射不出的页不该硬塞 #page=，实际 ${low}`);
+  return 'delta 方向：pdf = book - delta';
+}
+
+async function caseUnknownOffset() {
+  const rt = createRuntime();
+  rt.KBReader.open({ docId: 'd_unknown', page: 12, title: 'Unknown' });
+  rt.flush();
+  rt.lastPdfinfo().resolve({ pages: 120, book_to_pdf: {}, page_offset: { kind: 'unknown' } });
+  await settle();
+  rt.flush();
+  const src = String(rt.iframe().props.src);
+  assert(src.indexOf('#page=') < 0, `unknown 映射不能猜页码，实际 ${src}`);
+}
+
+async function caseInvalidateRefresh() {
+  const rt = createRuntime();
+  rt.KBReader.open({ docId: 'd_rebuilt', page: 10, title: 'Rebuilt' });
+  rt.flush();
+  rt.lastPdfinfo().resolve({ pages: 100, book_to_pdf: { 10: 20 } });
+  await settle();
+  rt.flush();
+  eq(rt.pdfinfoCalls().length, 1, '第一次打开只该请求一次 pdfinfo');
+  assert(String(rt.iframe().props.src).includes('#page=20'), '映射到手后应换成 PDF 20');
+
+  // 目录重建（新 daemon / 换了 PDF）后 pdfinfo 已经变了，必须重新问一次。
+  rt.KBReader.invalidate();
+  rt.markDirty();
+  rt.flush();
+  await settle();
+  rt.flush();
+  eq(rt.pdfinfoCalls().length, 2, 'invalidate() 之后必须重新请求 pdfinfo');
+  rt.lastPdfinfo().resolve({ pages: 100, book_to_pdf: { 10: 22 } });
+  await settle();
+  rt.flush();
+  assert(String(rt.iframe().props.src).includes('#page=22'), '刷新后的映射应该立刻生效');
+}
+
 const CASES = [
   ['跨页/偏移书：引用 p.49 先落到书页号，映射到手后自动改到 PDF 32 并重建 iframe', caseOffsetBook],
   ['同一资料第二次跳页不再请求 pdfinfo，且书页=PDF 页', caseSecondJump],
   ['映射表里没有的页退回书页号', caseUnmappedPage],
   ['逐页模式用书页号请求 page.png', casePageMode],
   ['没有标签时 Overlay 返回 null', caseNoTabs],
-  ['关闭最后一个标签后不再渲染 iframe', caseClose]
+  ['关闭最后一个标签后不再渲染 iframe', caseClose],
+  ['PDF 探测 404 → 失败态 + 「切到逐页」', casePdf404],
+  ['PDF 探测抛错（断网）→ 失败态保留原始错误', casePdfNetworkError],
+  ['PDF 探测接受 206（Range 部分内容）', caseProbe206],
+  ['Esc：Modal 打开时先让 Modal 处理，只剩阅读器时才关书壳', caseEscWithModal],
+  ['P2-02：page_offset 回退（pdf = book - delta），映射不出的页不硬塞 #page=', casePageOffset],
+  ['P2-02：page_offset=unknown 时不猜页码', caseUnknownOffset],
+  ['P2-02：invalidate() 后重新请求 pdfinfo 并用新映射', caseInvalidateRefresh]
 ];
 
 console.log('→ 阅读器跳页测试（沙箱内渲染 client/src/45-reader.js）');

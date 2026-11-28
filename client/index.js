@@ -1,19 +1,23 @@
 /* 由 scripts/build-client.mjs 生成，请勿直接编辑。
  * 源文件：client/src/*.js + client/src/*.css + locale/*.json
- * 生成时间：2026-11-28 00:46:43
+ * 生成时间：2026-11-28 08:44:32
  */
 window.__ModuleLoader__.load({
   id: '@local/dsh-knowledge-butler',
   factory: function (require) {
     var React = require('react');
-    var __KB_CSS__ = "/* ---- 20-common.css ---- */\n/* 知识管家 · 共享样式\n * 颜色一律走 DSH 设计变量（--dsw-alias-*），第二个参数是浅色兜底；\n * 深色模式由宿主替换变量值，插件内不写 prefers-color-scheme。\n */\n\n.kb-root {\n  --kb-fg: var(--dsw-alias-label-primary, #1a1a1a);\n  --kb-fg-2: var(--dsw-alias-label-secondary, #4d4d4d);\n  --kb-fg-3: var(--dsw-alias-label-tertiary, #808080);\n  --kb-bg: var(--dsw-alias-bg-base, #ffffff);\n  --kb-bg-1: var(--dsw-alias-bg-layer-1, #ffffff);\n  --kb-bg-2: var(--dsw-alias-bg-layer-2, #f5f5f5);\n  --kb-bg-3: var(--dsw-alias-bg-layer-3, #f0f0f0);\n  --kb-border: var(--dsw-alias-border-l1, #e6e6e6);\n  --kb-border-2: var(--dsw-alias-border-l2, #d9d9d9);\n  --kb-brand: var(--dsw-alias-brand-primary, #1476ff);\n  --kb-hover: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04));\n  --kb-danger: var(--dsw-alias-state-error-primary, #e02128);\n  --kb-success: var(--dsw-alias-state-success-primary, #0d9458);\n  --kb-warn: var(--dsw-alias-state-warn-primary, #ff7500);\n  --kb-code-bg: var(--dsw-alias-markdown-code-block, var(--kb-bg-2));\n  --kb-inline-code: var(--dsw-alias-markdown-inline-code, var(--kb-bg-2));\n  --kb-radius: 12px;\n  --kb-radius-sm: 8px;\n  --kb-gap: 16px;\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  color: var(--kb-fg);\n  background: var(--kb-bg);\n  font-size: 13px;\n  line-height: 1.6;\n  box-sizing: border-box;\n}\n.kb-root *,\n.kb-root *::before,\n.kb-root *::after {\n  box-sizing: border-box;\n}\n\n/* ---------- 按钮 ---------- */\n.kb-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 30px;\n  padding: 0 12px;\n  border-radius: var(--kb-radius-sm);\n  border: 1px solid var(--kb-border-2);\n  background: transparent;\n  color: var(--kb-fg);\n  font-size: 13px;\n  font-family: inherit;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;\n}\n.kb-btn:hover:not(:disabled) {\n  background: var(--kb-hover);\n}\n.kb-btn:disabled {\n  opacity: 0.5;\n  cursor: not-allowed;\n}\n.kb-btn-primary {\n  background: var(--kb-brand);\n  border-color: var(--kb-brand);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n}\n.kb-btn-primary:hover:not(:disabled) {\n  filter: brightness(1.06);\n  background: var(--kb-brand);\n}\n.kb-btn-danger {\n  border-color: var(--kb-danger);\n  color: var(--kb-danger);\n}\n.kb-btn-ghost {\n  border-color: transparent;\n  padding: 0 8px;\n}\n.kb-btn-sm {\n  height: 24px;\n  padding: 0 8px;\n  font-size: 12px;\n}\n.kb-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 26px;\n  height: 26px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--kb-fg-2);\n  cursor: pointer;\n  padding: 0;\n}\n.kb-icon-btn:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kb-icon {\n  flex: none;\n  display: block;\n}\n\n/* ---------- 表单 ---------- */\n.kb-input,\n.kb-textarea,\n.kb-select {\n  width: 100%;\n  border: 1px solid var(--kb-border-2);\n  border-radius: var(--kb-radius-sm);\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  font-family: inherit;\n  font-size: 13px;\n  padding: 0 10px;\n  height: 30px;\n  outline: none;\n  transition: border-color 0.12s ease;\n}\n.kb-textarea {\n  height: auto;\n  padding: 8px 10px;\n  line-height: 1.65;\n  resize: vertical;\n  font-family: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);\n  font-size: 12.5px;\n}\n.kb-input:focus,\n.kb-textarea:focus,\n.kb-select:focus {\n  border-color: var(--kb-brand);\n}\n.kb-input::placeholder,\n.kb-textarea::placeholder {\n  color: var(--kb-fg-3);\n}\n.kb-select {\n  cursor: pointer;\n}\n.kb-field {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  margin-bottom: 14px;\n}\n.kb-field-label {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  font-size: 12.5px;\n  color: var(--kb-fg-2);\n  font-weight: 500;\n}\n.kb-field-hint {\n  color: var(--kb-fg-3);\n  font-weight: 400;\n  font-size: 12px;\n}\n.kb-req {\n  color: var(--kb-danger);\n}\n.kb-field-error {\n  color: var(--kb-danger);\n  font-size: 12px;\n}\n.kb-switch {\n  width: 34px;\n  height: 20px;\n  border-radius: 10px;\n  border: 1px solid var(--kb-border-2);\n  background: var(--kb-bg-3);\n  padding: 0;\n  position: relative;\n  cursor: pointer;\n}\n.kb-switch-on {\n  background: var(--kb-brand);\n  border-color: var(--kb-brand);\n}\n.kb-switch-dot {\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 14px;\n  height: 14px;\n  border-radius: 50%;\n  background: var(--kb-bg-1);\n  transition: transform 0.15s ease;\n}\n.kb-switch-on .kb-switch-dot {\n  transform: translateX(14px);\n}\n\n/* ---------- 容器 ---------- */\n.kb-card {\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  background: var(--kb-bg-1);\n  margin-bottom: var(--kb-gap);\n  overflow: hidden;\n}\n.kb-card-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kb-border);\n  flex-wrap: wrap;\n}\n.kb-card-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  color: var(--kb-fg);\n}\n.kb-card-desc {\n  color: var(--kb-fg-3);\n  font-size: 12px;\n}\n.kb-card-extra {\n  margin-left: auto;\n  display: flex;\n  gap: 8px;\n  align-items: center;\n}\n.kb-card-body {\n  padding: 16px;\n}\n.kb-card-dense .kb-card-body {\n  padding: 0;\n}\n.kb-section {\n  margin-bottom: 22px;\n}\n.kb-section-head {\n  display: flex;\n  align-items: flex-end;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 12px;\n}\n.kb-section-title {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 600;\n}\n.kb-section-desc {\n  margin: 2px 0 0;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n}\n.kb-section-actions {\n  display: flex;\n  gap: 8px;\n}\n\n/* ---------- 状态 ---------- */\n.kb-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  padding: 44px 24px;\n  color: var(--kb-fg-3);\n  text-align: center;\n}\n.kb-empty-title {\n  font-size: 13px;\n  color: var(--kb-fg-2);\n}\n.kb-empty-desc {\n  font-size: 12px;\n  max-width: 420px;\n}\n.kb-loading {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  color: var(--kb-fg-3);\n  padding: 18px 4px;\n  font-size: 12.5px;\n}\n.kb-spin {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  border: 1.6px solid var(--kb-border-2);\n  border-top-color: var(--kb-brand);\n  display: inline-block;\n  animation: kb-spin 0.7s linear infinite;\n  flex: none;\n}\n@keyframes kb-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n.kb-error {\n  display: flex;\n  align-items: flex-start;\n  gap: 10px;\n  border: 1px solid var(--kb-danger);\n  border-radius: var(--kb-radius-sm);\n  padding: 10px 12px;\n  color: var(--kb-fg);\n  background: var(--kb-bg-1);\n  margin-bottom: 12px;\n}\n.kb-error .kb-icon {\n  color: var(--kb-danger);\n  margin-top: 2px;\n}\n.kb-error-body {\n  flex: 1;\n  min-width: 0;\n}\n.kb-error-msg {\n  font-size: 12.5px;\n}\n.kb-error-code {\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n  margin-top: 2px;\n}\n.kb-dot-wrap {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kb-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: var(--kb-fg-3);\n}\n.kb-dot-ready {\n  background: var(--kb-success);\n}\n.kb-dot-degraded,\n.kb-dot-stale {\n  background: var(--kb-warn);\n}\n.kb-dot-down,\n.kb-dot-error {\n  background: var(--kb-danger);\n}\n\n/* ---------- 标签 / 键值 / 页签 ---------- */\n.kb-tag {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border-radius: 4px;\n  background: var(--kb-bg-3);\n  color: var(--kb-fg-2);\n  font-size: 11.5px;\n  white-space: nowrap;\n}\n.kb-tag-brand {\n  background: transparent;\n  color: var(--kb-brand);\n  border: 1px solid var(--kb-brand);\n}\n.kb-tag-warn {\n  color: var(--kb-warn);\n  border: 1px solid var(--kb-warn);\n  background: transparent;\n}\n.kb-tag-err {\n  color: var(--kb-danger);\n  border: 1px solid var(--kb-danger);\n  background: transparent;\n}\n.kb-kv {\n  margin: 0;\n  display: grid;\n  grid-template-columns: minmax(88px, max-content) 1fr;\n  gap: 6px 14px;\n  font-size: 12.5px;\n}\n.kb-kv-row {\n  display: contents;\n}\n.kb-kv dt {\n  color: var(--kb-fg-3);\n  white-space: nowrap;\n}\n.kb-kv dd {\n  margin: 0;\n  color: var(--kb-fg);\n  min-width: 0;\n  word-break: break-word;\n}\n.kb-tabs {\n  display: flex;\n  gap: 2px;\n  border-bottom: 1px solid var(--kb-border);\n  margin-bottom: 14px;\n  overflow-x: auto;\n}\n.kb-tab {\n  border: none;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-family: inherit;\n  font-size: 13px;\n  padding: 8px 12px;\n  cursor: pointer;\n  border-bottom: 2px solid transparent;\n  white-space: nowrap;\n}\n.kb-tab:hover {\n  color: var(--kb-fg);\n}\n.kb-tab-active {\n  color: var(--kb-brand);\n  border-bottom-color: var(--kb-brand);\n}\n.kb-tab-count {\n  margin-left: 5px;\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 弹层 ---------- */\n.kb-modal-mask {\n  position: fixed;\n  inset: 0;\n  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.4));\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 9000;\n  padding: 24px;\n}\n.kb-modal {\n  max-width: 92vw;\n  max-height: 86vh;\n  display: flex;\n  flex-direction: column;\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);\n}\n.kb-modal-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-modal-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  flex: 1;\n}\n.kb-modal-body {\n  padding: 16px;\n  overflow: auto;\n}\n.kb-modal-foot {\n  padding: 12px 16px;\n  border-top: 1px solid var(--kb-border);\n}\n.kb-modal-actions {\n  display: flex;\n  justify-content: flex-end;\n  gap: 8px;\n}\n.kb-confirm-desc {\n  color: var(--kb-fg-2);\n  font-size: 13px;\n  line-height: 1.7;\n}\n\n/* ---------- toast ---------- */\n.kb-toast-host {\n  position: fixed;\n  right: 20px;\n  bottom: 20px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  z-index: 9500;\n  pointer-events: none;\n}\n.kb-toast {\n  max-width: 380px;\n  padding: 9px 14px;\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--dsw-alias-bg-elevated, #2b2b2b);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n  font-size: 12.5px;\n  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);\n  opacity: 1;\n  transform: translateY(0);\n  transition: opacity 0.22s ease, transform 0.22s ease;\n}\n.kb-toast-err {\n  background: var(--dsw-alias-state-error-primary, #e02128);\n}\n.kb-toast-out {\n  opacity: 0;\n  transform: translateY(6px);\n}\n\n/* ---------- Markdown 阅读区（对齐 GitHub 排版） ---------- */\n.kb-md {\n  color: var(--kb-fg);\n  font-size: 14px;\n  line-height: 1.75;\n  word-wrap: break-word;\n  max-width: 100%;\n  overflow-wrap: break-word;\n}\n.kb-md > *:first-child {\n  margin-top: 0;\n}\n.kb-md > *:last-child {\n  margin-bottom: 0;\n}\n.kb-md h1,\n.kb-md h2,\n.kb-md h3,\n.kb-md h4,\n.kb-md h5,\n.kb-md h6 {\n  margin: 1.4em 0 0.6em;\n  font-weight: 600;\n  line-height: 1.35;\n  scroll-margin-top: 60px;\n}\n.kb-md h1 {\n  font-size: 1.7em;\n  padding-bottom: 0.25em;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-md h2 {\n  font-size: 1.4em;\n  padding-bottom: 0.22em;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-md h3 {\n  font-size: 1.18em;\n}\n.kb-md h4 {\n  font-size: 1.02em;\n}\n.kb-md h5,\n.kb-md h6 {\n  font-size: 0.95em;\n  color: var(--kb-fg-2);\n}\n.kb-md p {\n  margin: 0.75em 0;\n}\n.kb-md a {\n  color: var(--dsw-alias-link, var(--kb-brand));\n  text-decoration: none;\n}\n.kb-md a:hover {\n  text-decoration: underline;\n}\n.kb-md strong {\n  font-weight: 600;\n}\n.kb-md ul,\n.kb-md ol {\n  margin: 0.7em 0;\n  padding-left: 1.6em;\n}\n.kb-md li {\n  margin: 0.24em 0;\n}\n.kb-md li > ul,\n.kb-md li > ol {\n  margin: 0.2em 0;\n}\n.kb-md li.task-list-item {\n  list-style: none;\n  margin-left: -1.35em;\n}\n.kb-md li.task-list-item input {\n  margin-right: 6px;\n  vertical-align: middle;\n  accent-color: var(--kb-brand);\n  width: 13px;\n  height: 13px;\n}\n.kb-md ul.contains-task-list,\n.kb-md ol.contains-task-list {\n  list-style: none;\n  padding-left: 1.1em;\n}\n.kb-md blockquote {\n  margin: 0.8em 0;\n  padding: 0.1em 1em;\n  color: var(--kb-fg-2);\n  border-left: 3px solid var(--kb-border-2);\n  background: transparent;\n}\n.kb-md code {\n  font-family: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);\n  font-size: 0.86em;\n  background: var(--kb-inline-code);\n  padding: 0.15em 0.36em;\n  border-radius: 4px;\n}\n.kb-md pre {\n  margin: 0.9em 0;\n  padding: 12px 14px;\n  background: var(--kb-code-bg);\n  border-radius: var(--kb-radius-sm);\n  overflow-x: auto;\n  line-height: 1.55;\n}\n.kb-md pre code {\n  background: transparent;\n  padding: 0;\n  font-size: 12.5px;\n  border-radius: 0;\n}\n.kb-md table {\n  display: block;\n  width: max-content;\n  max-width: 100%;\n  overflow: auto;\n  border-collapse: collapse;\n  margin: 0.9em 0;\n  font-size: 13px;\n}\n.kb-md th,\n.kb-md td {\n  border: 1px solid var(--kb-border-2);\n  padding: 6px 11px;\n}\n.kb-md th {\n  background: var(--kb-bg-2);\n  font-weight: 600;\n}\n.kb-md tr:nth-child(2n) td {\n  background: var(--kb-bg-2);\n}\n.kb-md hr {\n  height: 1px;\n  border: 0;\n  background: var(--kb-border);\n  margin: 1.6em 0;\n}\n.kb-md img {\n  max-width: 100%;\n  border-radius: 6px;\n}\n.kb-md .kb-cite {\n  display: inline-flex;\n  align-items: center;\n  height: 18px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--kb-border-2);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 11.5px;\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  vertical-align: 1px;\n  text-decoration: none;\n  cursor: pointer;\n}\n.kb-md .kb-cite:hover {\n  color: var(--kb-brand);\n  border-color: var(--kb-brand);\n  text-decoration: none;\n}\n.kb-md .kb-pagemark {\n  display: inline-block;\n  font-size: 10.5px;\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  color: var(--kb-fg-3);\n  border: 1px dashed var(--kb-border-2);\n  border-radius: 4px;\n  padding: 0 4px;\n  margin: 0 2px;\n  vertical-align: 1px;\n  user-select: none;\n}\n.kb-md .kb-footnote {\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n\n/* ---- 30-data.css ---- */\n/* 30-data.css —— 资料 / 笔记 / 学习线 / 搜索 视图布局\n * 只负责布局与卡片样式；Markdown 排版由 20-common.css 的 .kb-md 提供。\n * 所有颜色都走 CSS 变量并带 fallback，深色模式随 DSH 变量自动切换。\n */\n\n.kbx {\n  --kbx-fg: var(--kb-fg, var(--dsw-alias-label-primary, #1a1a1a));\n  --kbx-fg-2: var(--kb-fg-2, var(--dsw-alias-label-secondary, #4d4d4d));\n  --kbx-fg-3: var(--kb-fg-3, var(--dsw-alias-label-tertiary, #808080));\n  --kbx-bg-1: var(--kb-bg-1, var(--dsw-alias-bg-layer-1, #ffffff));\n  --kbx-bg-2: var(--kb-bg-2, var(--dsw-alias-bg-layer-2, #f5f5f5));\n  --kbx-bg-3: var(--kb-bg-3, var(--dsw-alias-bg-layer-3, #ededed));\n  --kbx-border: var(--kb-border, var(--dsw-alias-border-l1, #e6e6e6));\n  --kbx-border-2: var(--kb-border-2, var(--dsw-alias-border-l2, #d9d9d9));\n  --kbx-brand: var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n  --kbx-danger: var(--kb-danger, var(--dsw-alias-state-error-primary, #e02128));\n  --kbx-success: var(--kb-success, var(--dsw-alias-state-success-primary, #0d9458));\n  --kbx-warn: var(--kb-warn, var(--dsw-alias-state-warn-primary, #ff7500));\n  --kbx-hover: var(--kb-hover, rgba(0, 0, 0, 0.045));\n  --kbx-mono: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace);\n\n  min-width: 0;\n  font-size: 13px;\n  line-height: 1.6;\n  color: var(--kbx-fg);\n  overflow-x: hidden;\n}\n\n.kbx *,\n.kbx *::before,\n.kbx *::after {\n  box-sizing: border-box;\n}\n\n/* 四个视图的根容器，统一允许收缩，避免窄屏把父级撑宽 */\n.kbx-sources,\n.kbx-notes,\n.kbx-lines,\n.kbx-search {\n  min-width: 0;\n}\n\n/* ---------- 工具条 ---------- */\n\n.kbx-toolbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 12px;\n}\n\n.kbx-tool {\n  flex: 1 1 170px;\n  min-width: 140px;\n}\n\n.kbx-tool-narrow {\n  flex: 0 0 136px;\n}\n\n.kbx-toolbar-plain {\n  align-items: flex-start;\n}\n\n.kbx-toolbar-title {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n.kbx-title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n  line-height: 1.4;\n}\n\n.kbx-toolbar-title .kbx-muted {\n  font-size: 12px;\n}\n\n.kbx-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-toolbar .kb-input,\n.kbx-toolbar .kb-select {\n  height: 30px;\n}\n\n.kbx-spacer {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n.kbx-muted {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-mono {\n  font-family: var(--kbx-mono);\n  font-size: 11.5px;\n}\n\n.kbx-pad {\n  padding: 12px 4px;\n}\n\n.kbx-hint {\n  margin: 8px 0 0;\n  padding: 8px 10px;\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n  line-height: 1.6;\n}\n\n.kbx-hint-list {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  margin: 0 0 10px;\n  padding: 0;\n  font-size: 12px;\n}\n\n/* ---------- 上传 ---------- */\n\n.kbx-drop {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  margin-bottom: 12px;\n  padding: 12px 14px;\n  border: 1px dashed var(--kbx-border-2);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-drop-active {\n  border-color: var(--kbx-brand);\n  background: var(--kbx-hover);\n}\n\n.kbx-drop-icon {\n  display: flex;\n  flex: none;\n  color: var(--kbx-brand);\n}\n\n.kbx-drop-text {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-size: 12.5px;\n  line-height: 1.5;\n}\n\n.kbx-drop-text .kbx-muted {\n  font-size: 11.5px;\n}\n\n.kbx-uploads {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-bottom: 12px;\n}\n\n.kbx-upload {\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-upload-main {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  font-size: 12.5px;\n}\n\n.kbx-upload-name {\n  min-width: 0;\n  max-width: 100%;\n  overflow: hidden;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-upload-state {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-upload-state.is-err {\n  color: var(--kbx-danger);\n}\n\n.kbx-upload-error {\n  margin-top: 4px;\n  color: var(--kbx-danger);\n  font-size: 12px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-upload-actions {\n  display: flex;\n  gap: 8px;\n  margin-top: 6px;\n}\n\n.kbx-progress {\n  height: 5px;\n  margin-top: 8px;\n  overflow: hidden;\n  border-radius: 3px;\n  background: var(--kbx-bg-3);\n}\n\n.kbx-progress-bar {\n  height: 100%;\n  border-radius: 3px;\n  background: var(--kbx-brand);\n  transition: width 0.2s ease;\n}\n\n.kbx-progress-bar-indet {\n  width: 35%;\n  animation: kbx-indet 1.1s ease-in-out infinite;\n}\n\n@keyframes kbx-indet {\n  0% {\n    transform: translateX(-100%);\n  }\n  100% {\n    transform: translateX(300%);\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .kbx-progress-bar-indet {\n    width: 100%;\n    opacity: 0.5;\n    animation: none;\n  }\n}\n\n/* ---------- 左右分栏 ---------- */\n\n.kbx-split {\n  display: grid;\n  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);\n  gap: 16px;\n  align-items: start;\n}\n\n.kbx-notes .kbx-split {\n  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);\n}\n\n.kbx-pane {\n  min-width: 0;\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-listpane {\n  display: flex;\n  flex-direction: column;\n}\n\n.kbx-list {\n  max-height: 62vh;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.kbx-reader {\n  min-height: 240px;\n}\n\n.kbx-reader-inner,\n.kbx-note,\n.kbx-note-edit,\n.kbx-line-detail {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kbx-line-detail {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n/* ---------- 列表行 ---------- */\n\n.kbx-row {\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-row:last-child {\n  border-bottom: none;\n}\n\n.kbx-row:hover {\n  background: var(--kbx-hover);\n}\n\n.kbx-row:focus-visible {\n  box-shadow: inset 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-row-active {\n  background: var(--kbx-hover);\n  box-shadow: inset 3px 0 0 var(--kbx-brand);\n}\n\n.kbx-row-top {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n}\n\n.kbx-row-title {\n  display: -webkit-box;\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  font-weight: 600;\n  font-size: 13px;\n  line-height: 1.45;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n}\n\n.kbx-row-actions {\n  flex: none;\n  opacity: 0;\n  transition: opacity 0.12s ease;\n}\n\n.kbx-row:hover .kbx-row-actions,\n.kbx-row:focus-within .kbx-row-actions,\n.kbx-row-active .kbx-row-actions {\n  opacity: 1;\n}\n\n.kbx-row-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 8px;\n  margin-top: 4px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-row-time {\n  margin-left: auto;\n}\n\n.kbx-row-tags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  margin-top: 6px;\n}\n\n/* ---------- 阅读器 ---------- */\n\n.kbx-reader-head {\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kbx-border);\n  background: var(--kbx-bg-1);\n}\n\n.kbx-reader-top {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n.kbx-reader-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 15px;\n  line-height: 1.45;\n  overflow-wrap: anywhere;\n}\n\n.kbx-meta-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 10px;\n  margin-top: 8px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-meta-chip {\n  display: inline-flex;\n  align-items: center;\n  height: 20px;\n  padding: 0 6px;\n  overflow: hidden;\n  border-radius: 4px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-page-jump {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  margin-left: auto;\n}\n\n.kbx-page-jump .kb-input {\n  width: 72px;\n  height: 24px;\n  padding: 0 6px;\n  font-size: 12px;\n}\n\n.kbx-page-jump .kbx-page-input {\n  width: 72px;\n  height: 24px;\n}\n\n.kbx-page-jump .kb-btn {\n  height: 24px;\n}\n\n.kbx-page-jump .kbx-muted {\n  font-size: 11.5px;\n  white-space: nowrap;\n}\n\n.kbx-reader-body {\n  min-width: 0;\n  max-height: 62vh;\n  padding: 16px 20px 24px;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n/* 阅读行宽：GitHub 风格正文最大宽度，但不改 .kb-md 自身排版 */\n.kbx-reader-body .kb-md {\n  max-width: 860px;\n}\n\n.kbx-reader-body .kb-md > :first-child {\n  margin-top: 0;\n}\n\n.kbx-reader-body .kb-md > :last-child {\n  margin-bottom: 0;\n}\n\n/* ---------- 引用 chip ---------- */\n\n.kbx-chip-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n  font-size: 12px;\n}\n\n.kbx-cite-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  max-width: 100%;\n  height: 22px;\n  padding: 0 7px;\n  overflow: hidden;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 4px;\n  background: transparent;\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.kbx-cite-chip:hover {\n  border-color: var(--kbx-brand);\n  color: var(--kbx-brand);\n}\n\n/* ---------- 笔记编辑 ---------- */\n\n.kbx-note-edit .kb-tabs {\n  padding: 0 16px;\n  border-bottom: 1px solid var(--kbx-border);\n}\n\n.kbx-editor {\n  min-height: 46vh;\n}\n\n.kbx-preview {\n  padding: 4px 0 12px;\n}\n\n.kbx-form-row {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 0 12px;\n}\n\n.kbx-form-actions {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  margin-top: 8px;\n}\n\n.kbx-new-note {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kbx-alert {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  margin: 10px 0;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 8px;\n  background: var(--kbx-bg-1);\n  font-size: 12.5px;\n  line-height: 1.6;\n}\n\n.kbx-alert-danger {\n  border-color: var(--kbx-danger);\n}\n\n.kbx-alert-body {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.kbx-line-detail > .kbx-alert,\n.kbx-reader-inner > .kbx-alert {\n  margin: 12px 16px 0;\n}\n\n/* ---------- 学习线 ---------- */\n\n.kbx-line-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}\n\n.kbx-line-card {\n  min-width: 0;\n  padding: 14px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-line-card:hover {\n  border-color: var(--kbx-border-2);\n}\n\n.kbx-line-card:focus-visible {\n  box-shadow: 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-line-card-active {\n  border-color: var(--kbx-brand);\n}\n\n.kbx-line-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.kbx-line-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 14px;\n  line-height: 1.4;\n  overflow-wrap: anywhere;\n}\n\n.kbx-line-current {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n  font-size: 12px;\n}\n\n.kbx-line-counts {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  margin-top: 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-line-foot {\n  margin-top: 8px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-block {\n  padding: 12px 0 4px;\n  border-top: 1px solid var(--kbx-border);\n}\n\n.kbx-block:first-child {\n  padding-top: 0;\n  border-top: none;\n}\n\n.kbx-block-title {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 8px;\n  margin: 0 0 8px;\n  font-weight: 600;\n  font-size: 13px;\n}\n\n.kbx-block-note {\n  color: var(--kbx-fg-3);\n  font-weight: 400;\n  font-size: 11.5px;\n}\n\n.kbx-text {\n  margin: 0;\n  font-size: 13px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n  white-space: pre-wrap;\n}\n\n.kbx-items {\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.kbx-item {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 0;\n  border-bottom: 1px dashed var(--kbx-border);\n}\n\n.kbx-item:last-child {\n  border-bottom: none;\n}\n\n.kbx-item-main {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-size: 12.5px;\n  line-height: 1.6;\n  overflow-wrap: anywhere;\n}\n\n.kbx-item-sub {\n  flex: none;\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n.kbx-current {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n}\n\n.kbx-current-main {\n  min-width: 0;\n}\n\n.kbx-milestones {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kbx-milestone {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n}\n\n.kbx-milestone .kb-icon {\n  flex: none;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-milestone-done {\n  color: var(--kbx-fg);\n}\n\n.kbx-milestone-done .kb-icon {\n  color: var(--kbx-success);\n}\n\n.kbx-session {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n/* ---------- 学习线追加 ---------- */\n\n.kbx-append {\n  margin-top: 4px;\n}\n\n.kbx-append .kb-tabs {\n  margin-bottom: 10px;\n}\n\n.kbx-append-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-append-text {\n  flex: 1 1 240px;\n  min-width: 160px;\n}\n\n.kbx-append-date {\n  flex: 0 0 154px;\n}\n\n.kbx-append-date .kb-input {\n  height: 30px;\n}\n\n.kbx-append-hint {\n  margin-top: 6px;\n  font-size: 11.5px;\n}\n\n/* ---------- 搜索 ---------- */\n\n.kbx-search-head {\n  margin-bottom: 14px;\n}\n\n.kbx-search-form {\n  display: flex;\n  gap: 8px;\n  margin-bottom: 10px;\n}\n\n.kbx-search-form .kb-input {\n  flex: 1 1 auto;\n  height: 34px;\n}\n\n.kbx-search-form .kb-btn {\n  height: 34px;\n}\n\n.kbx-search-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-results {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.kbx-result {\n  min-width: 0;\n  padding: 12px 14px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-result:hover {\n  border-color: var(--kbx-border-2);\n}\n\n.kbx-result:focus-visible {\n  box-shadow: 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-result-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-result-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 13.5px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-result-sub {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  margin-top: 4px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-snippet {\n  margin: 8px 0 0;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n  white-space: pre-wrap;\n}\n\n.kbx-result-foot {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px 12px;\n  margin-top: 10px;\n}\n\n.kbx-cite-badge {\n  display: inline-flex;\n  align-items: center;\n  height: 22px;\n  padding: 0 8px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 4px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.kbx-cite-badge:hover {\n  border-color: var(--kbx-brand);\n  color: var(--kbx-brand);\n}\n\n.kbx-pagemark {\n  display: inline-block;\n  padding: 0 4px;\n  margin: 0 2px;\n  border: 1px dashed var(--kbx-border-2);\n  border-radius: 4px;\n  color: var(--kbx-fg-3);\n  font-family: var(--kbx-mono);\n  font-size: 10.5px;\n  vertical-align: 1px;\n}\n\n.kb-md .kb-pagemark.kbx-pagemark-hit {\n  border-style: solid;\n  border-color: var(--kbx-brand);\n  background: var(--kbx-hover);\n  color: var(--kbx-brand);\n}\n\n.kb-md h1.kbx-heading-hit,\n.kb-md h2.kbx-heading-hit,\n.kb-md h3.kbx-heading-hit,\n.kb-md h4.kbx-heading-hit,\n.kb-md h5.kbx-heading-hit,\n.kb-md h6.kbx-heading-hit {\n  background: var(--kbx-hover);\n  border-radius: var(--kbx-radius-sm, 4px);\n  box-shadow: 0 0 0 4px var(--kbx-hover);\n}\n\n.kbx-score {\n  display: flex;\n  flex: 1 1 200px;\n  align-items: center;\n  gap: 8px;\n  min-width: 180px;\n  max-width: 320px;\n}\n\n.kbx-score-track {\n  flex: 1 1 auto;\n  height: 4px;\n  overflow: hidden;\n  border-radius: 2px;\n  background: var(--kbx-bg-3);\n}\n\n.kbx-score-bar {\n  height: 100%;\n  border-radius: 2px;\n  background: var(--kbx-brand);\n}\n\n.kbx-score-num {\n  flex: none;\n  color: var(--kbx-fg-3);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n}\n\n.kbx-preview {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-preview .kbx-reader-body {\n  max-height: 58vh;\n}\n\n/* ---------- 资料管理列表 ---------- */\n\n.kbx-doc-stats {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin: -2px 0 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-doc-stat-dot {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-doc-stat-failed {\n  color: var(--kbx-danger);\n}\n\n.kbx-doc-table {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-doc-thead,\n.kbx-doc-row {\n  display: grid;\n  grid-template-columns:\n    minmax(0, 2.4fr)\n    minmax(0, 1.3fr)\n    64px\n    70px\n    86px\n    92px\n    132px\n    44px;\n  align-items: center;\n  gap: 10px;\n}\n\n.kbx-doc-thead {\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n  font-weight: 600;\n  white-space: nowrap;\n}\n\n.kbx-doc-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  outline: none;\n  cursor: pointer;\n}\n\n.kbx-doc-row:last-child {\n  border-bottom: none;\n}\n\n.kbx-doc-row:hover {\n  background: var(--kbx-hover);\n}\n\n.kbx-doc-row:focus-visible {\n  box-shadow: inset 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-doc-row-active {\n  background: var(--kbx-bg-2);\n  box-shadow: inset 3px 0 0 var(--kbx-brand);\n}\n\n.kbx-doc-cell {\n  min-width: 0;\n  overflow: hidden;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-doc-titlecell {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n.kbx-doc-title {\n  overflow: hidden;\n  color: var(--kbx-fg);\n  font-size: 13px;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-doc-subtags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n.kbx-doc-time {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-doc-actions {\n  display: flex;\n  justify-content: flex-end;\n  align-items: center;\n  gap: 6px;\n}\n\n/* OCR 进行中：只占一行文字 + 转圈，避免按钮区跳动 */\n.kbx-doc-ocr-run {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 0 6px;\n  height: 22px;\n  border-radius: 6px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.kbx-doc-ocr-run svg {\n  animation: kbx-spin 1.1s linear infinite;\n}\n\n@keyframes kbx-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n.kbx-selected {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  margin: 0 0 10px;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-2);\n}\n\n.kbx-selected-icon {\n  display: inline-flex;\n  flex: none;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-selected-main {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.kbx-selected-title {\n  overflow: hidden;\n  color: var(--kbx-fg);\n  font-size: 13px;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-selected-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 10px;\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n/* ---------- 原文预览弹层 ---------- */\n\n.kbx-doc-preview {\n  min-width: 0;\n}\n\n.kbx-preview-body {\n  max-height: 60vh;\n  margin-top: 8px;\n  padding: 2px 2px 12px;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.kbx-preview-body .kb-md {\n  max-width: 860px;\n  margin: 0 auto;\n}\n\n.kbx-preview-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n}\n\n/* ---------- 窄屏 ---------- */\n\n@media (max-width: 900px) {\n  .kbx-split,\n  .kbx-notes .kbx-split {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-list {\n    max-height: none;\n  }\n\n  .kbx-reader-body {\n    max-height: none;\n  }\n\n  .kbx-line-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-row-actions {\n    opacity: 1;\n  }\n\n  .kbx-form-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-page-jump {\n    margin-left: 0;\n  }\n\n  .kbx-doc-thead {\n    display: none;\n  }\n\n  .kbx-doc-row {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n    gap: 6px 12px;\n    padding: 12px;\n  }\n\n  .kbx-doc-titlecell {\n    grid-column: 1 / -1;\n  }\n\n  .kbx-doc-cell {\n    overflow: visible;\n    white-space: normal;\n  }\n\n  .kbx-doc-cell::before {\n    content: attr(data-label) \"：\";\n    margin-right: 4px;\n    color: var(--kbx-fg-3);\n    font-size: 11.5px;\n  }\n\n  .kbx-doc-titlecell::before,\n  .kbx-doc-actions::before {\n    display: none;\n  }\n\n  .kbx-doc-actions {\n    justify-content: flex-start;\n  }\n}\n\n@media (max-width: 640px) {\n  .kbx-tool {\n    flex: 1 1 100%;\n  }\n\n  .kbx-tool-narrow {\n    flex: 1 1 calc(50% - 4px);\n  }\n\n  .kbx-toolbar .kbx-actions {\n    width: 100%;\n    justify-content: flex-end;\n  }\n\n  .kbx-search-form {\n    flex-wrap: wrap;\n  }\n\n  .kbx-search-form .kb-btn {\n    flex: 1 1 100%;\n  }\n\n  .kbx-upload-name {\n    width: 100%;\n  }\n\n  .kbx-append-date {\n    flex: 1 1 100%;\n  }\n\n  .kbx-reader-body {\n    padding: 12px 14px 20px;\n  }\n\n  .kbx-reader-head {\n    padding: 10px 12px;\n  }\n\n  .kbx-doc-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-doc-titlecell {\n    grid-column: auto;\n  }\n\n  .kbx-selected {\n    align-items: flex-start;\n  }\n\n  .kbx-preview-body {\n    max-height: none;\n  }\n\n  .kbx-preview-foot {\n    flex-wrap: wrap;\n  }\n}\n\n/* ---- 40-shell.css ---- */\n/* 知识管家 · 面板外壳布局\n * 依赖 20-common.css 在 .kb-root 上定义的 --kb-* 变量；这里只做结构、间距与响应式。\n * 颜色一律经 var()（fallback 也走设计 token），深色模式由 DSH 变量自动切换。\n */\n\n.kb-shell {\n  --sh-fg: var(--kb-fg, var(--dsw-alias-label-primary, #1a1a1a));\n  --sh-fg2: var(--kb-fg-2, var(--dsw-alias-label-secondary, #4d4d4d));\n  --sh-fg3: var(--kb-fg-3, var(--dsw-alias-label-tertiary, #808080));\n  --sh-bg: var(--kb-bg, var(--dsw-alias-bg-base, #ffffff));\n  --sh-bg1: var(--kb-bg-1, var(--dsw-alias-bg-layer-1, #ffffff));\n  --sh-bg2: var(--kb-bg-2, var(--dsw-alias-bg-layer-2, #f5f5f5));\n  --sh-bg3: var(--kb-bg-3, var(--dsw-alias-bg-layer-3, #f0f0f0));\n  --sh-border: var(--kb-border, var(--dsw-alias-border-l1, #e6e6e6));\n  --sh-border2: var(--kb-border-2, var(--dsw-alias-border-l2, #d9d9d9));\n  --sh-brand: var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n  --sh-danger: var(--kb-danger, var(--dsw-alias-state-error-primary, #e02128));\n  --sh-success: var(--kb-success, var(--dsw-alias-state-success-primary, #0d9458));\n  --sh-warn: var(--kb-warn, var(--dsw-alias-state-warn-primary, #d97706));\n  --sh-hover: var(--kb-hover, var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04)));\n  --sh-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n  overflow: hidden;\n}\n\n/* ---------- 顶部条 ---------- */\n\n.kb-topbar {\n  position: sticky;\n  top: 0;\n  z-index: 20;\n  flex: 0 0 52px;\n  height: 52px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 0 12px;\n  border-bottom: 1px solid var(--sh-border);\n  background: var(--sh-bg);\n}\n\n.kb-topbar-title {\n  font-size: 14px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  max-width: 180px;\n}\n\n.kb-topbar-spacer {\n  flex: 1 1 auto;\n  min-width: 8px;\n}\n\n.kb-topbar-field {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n  flex: 0 1 auto;\n}\n\n.kb-topbar-field .kb-select {\n  width: auto;\n  min-width: 118px;\n  max-width: 176px;\n}\n\n.kb-topbar-field-coll .kb-select {\n  min-width: 136px;\n  max-width: 220px;\n}\n\n.kb-nav-toggle {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex: 0 0 auto;\n  width: 28px;\n  height: 28px;\n  padding: 0;\n  border: 0;\n  border-radius: 7px;\n  background: transparent;\n  color: var(--sh-fg2);\n  cursor: pointer;\n}\n\n.kb-nav-toggle:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg);\n}\n\n.kb-nav-toggle:focus-visible,\n.kb-search-trigger:focus-visible,\n.kb-nav-item:focus-visible,\n.kb-quick:focus-visible {\n  outline: 2px solid var(--sh-brand);\n  outline-offset: 1px;\n}\n\n.kb-search-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex: 0 0 auto;\n  height: 28px;\n  padding: 0 9px;\n  border: 1px solid var(--sh-border2);\n  border-radius: 7px;\n  background: var(--sh-bg1);\n  color: var(--sh-fg3);\n  font: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kb-search-trigger:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg2);\n}\n\n.kb-kbd {\n  font-family: var(--sh-mono);\n  font-size: 10.5px;\n  line-height: 1.5;\n  padding: 0 4px;\n  border: 1px solid var(--sh-border2);\n  border-radius: 4px;\n  color: var(--sh-fg3);\n  background: var(--sh-bg2);\n}\n\n.kb-vh {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n/* ---------- 主体 / 导航 ---------- */\n\n.kb-shell-body {\n  position: relative;\n  display: flex;\n  flex: 1 1 auto;\n  min-height: 0;\n}\n\n.kb-nav {\n  flex: 0 0 188px;\n  width: 188px;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  padding: 8px 8px 10px;\n  border-right: 1px solid var(--sh-border);\n  background: var(--sh-bg);\n  overflow-y: auto;\n}\n\n.kb-nav-item {\n  display: flex;\n  align-items: center;\n  gap: 9px;\n  width: 100%;\n  height: 32px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: var(--kb-radius-sm, 8px);\n  background: transparent;\n  color: var(--sh-fg2);\n  font: inherit;\n  font-size: 13px;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-nav-item:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg);\n}\n\n.kb-nav-active {\n  background: var(--sh-hover);\n  color: var(--sh-brand);\n  font-weight: 600;\n}\n\n.kb-nav-label {\n  flex: 1 1 auto;\n  min-width: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kb-nav-foot {\n  margin-top: auto;\n  padding: 10px 10px 0;\n  border-top: 1px solid var(--sh-border);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-nav-foot-text {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kb-nav-ver {\n  font-family: var(--sh-mono);\n  font-size: 10.5px;\n  opacity: 0.85;\n}\n\n.kb-content {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  background: var(--sh-bg);\n}\n\n.kb-content-inner {\n  max-width: 1040px;\n  margin: 0 auto;\n  padding: 20px 24px 40px;\n}\n\n/* ---------- 屏头 / 通用行 ---------- */\n\n.kb-screen {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kb-screen-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 14px;\n}\n\n.kb-screen-title {\n  margin: 0;\n  font-size: 17px;\n  font-weight: 600;\n  line-height: 1.4;\n  color: var(--sh-fg);\n}\n\n.kb-screen-sub {\n  margin: 3px 0 0;\n  font-size: 12.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-row {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n}\n\n.kb-row-gap {\n  gap: 8px;\n}\n\n.kb-row-wrap {\n  flex-wrap: wrap;\n}\n\n.kb-row-between {\n  justify-content: space-between;\n}\n\n.kb-row-end {\n  justify-content: flex-end;\n}\n\n.kb-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n}\n\n.kb-muted {\n  margin: 6px 0;\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg3);\n}\n\n.kb-inline-block {\n  display: inline-block;\n  margin-left: 6px;\n}\n\n.kb-mono {\n  font-family: var(--sh-mono);\n  font-size: 11.5px;\n  line-height: 1.6;\n  color: var(--sh-fg2);\n  word-break: break-all;\n}\n\n.kb-code {\n  font-family: var(--sh-mono);\n  font-size: 12px;\n  padding: 2px 6px;\n  border-radius: 6px;\n  background: var(--kb-inline-code, var(--sh-bg2));\n  color: var(--sh-fg2);\n  word-break: break-all;\n}\n\n/* ---------- 概览：统计 ---------- */\n\n.kb-stats {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 12px;\n  margin-bottom: 16px;\n}\n\n.kb-stat {\n  min-width: 0;\n  padding: 12px 14px;\n  border: 1px solid var(--sh-border);\n  border-radius: var(--kb-radius, 12px);\n  background: var(--sh-bg1);\n}\n\n.kb-stat-label {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n  color: var(--sh-fg3);\n}\n\n.kb-stat-num {\n  margin-top: 4px;\n  font-size: 22px;\n  font-weight: 600;\n  line-height: 1.3;\n  color: var(--sh-fg);\n  font-variant-numeric: tabular-nums;\n}\n\n.kb-stat-note {\n  margin-top: 2px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* ---------- 概览：collection 行 / 快捷卡片 ---------- */\n\n.kb-coll-row,\n.kb-store-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 12px 0;\n  border-top: 1px solid var(--sh-border);\n}\n\n.kb-coll-row:first-child,\n.kb-store-row:first-child {\n  padding-top: 0;\n  border-top: 0;\n}\n\n.kb-store-list {\n  display: flex;\n  flex-direction: column;\n}\n\n.kb-coll-main,\n.kb-store-main,\n.kb-index-main {\n  flex: 1 1 auto;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.kb-coll-name,\n.kb-store-name {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  word-break: break-all;\n}\n\n.kb-coll-desc {\n  font-size: 12.5px;\n  line-height: 1.6;\n  color: var(--sh-fg2);\n}\n\n.kb-coll-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-quick-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 10px;\n}\n\n.kb-quick {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  padding: 12px 14px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n  color: var(--sh-fg);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-quick:hover {\n  background: var(--sh-hover);\n  border-color: var(--sh-border2);\n}\n\n.kb-quick-title {\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kb-quick-desc {\n  font-size: 11.5px;\n  line-height: 1.55;\n  color: var(--sh-fg3);\n}\n\n/* ---------- 设置：表单 / 校验结果 ---------- */\n\n.kb-subform {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 14px;\n  padding: 14px;\n  border: 1px dashed var(--sh-border2);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-subform-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n}\n\n.kb-form-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}\n\n.kb-form-actions {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n/* 路径输入 + 「选择目录…」按钮；选择框不可用时的提示挂在该行下方 */\n.kb-path-row {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n}\n\n.kb-path-row .kb-path-input {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n.kb-path-row > .kb-btn {\n  flex: 0 0 auto;\n  white-space: nowrap;\n}\n\n.kb-pick-err {\n  margin-top: 6px;\n  font-size: 12px;\n  line-height: 1.6;\n  color: var(--sh-danger);\n}\n\n.kb-coll-list {\n  display: flex;\n  flex-direction: column;\n}\n\n.kb-inspect {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n}\n\n.kb-note {\n  padding: 10px 12px;\n  border: 1px solid var(--sh-border2);\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--sh-bg2);\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg2);\n}\n\n.kb-secret-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.kb-secret-row .kb-input {\n  flex: 1 1 auto;\n  width: auto;\n  min-width: 0;\n}\n\n.kb-test-result {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-model-block {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kb-model-label {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--sh-fg3);\n}\n\n.kb-model-select {\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n/* 换模型后的「索引已过期」提示：左侧色条强调，不新造颜色 */\n.kb-note-warn {\n  border-color: var(--kb-warn, var(--dsw-alias-state-warn-primary, #d97706));\n  border-left-width: 3px;\n}\n\n/* 概览里的「任务进行中」提示条：跟警告条区分开，用品牌色左边线。 */\n.kb-run-note {\n  border-left: 3px solid var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n}\n\n.kb-run-note .kb-form-actions {\n  margin-top: 2px;\n}\n.kb-switch-row {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  cursor: pointer;\n  user-select: none;\n}\n\n/* 概览的「还有资料库没有向量」提示：整块可点，键盘可达 */\n.kb-note-link {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  width: 100%;\n  font-family: inherit;\n  font-size: 12.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-note-link:hover {\n  border-color: var(--sh-warn);\n}\n\n.kb-note-link-strong {\n  font-weight: 600;\n  color: var(--sh-warn);\n}\n\n/* ---------- 设置：索引维护 ---------- */\n\n.kb-index-list {\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  overflow: hidden;\n}\n\n.kb-index-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 12px;\n  border-top: 1px solid var(--sh-border);\n}\n\n.kb-index-row:first-child {\n  border-top: 0;\n}\n\n.kb-index-actions {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n/* 向量覆盖率：缺向量时用 warn 色提示（颜色只走变量） */\n.kb-vector-meta {\n  color: var(--sh-fg3);\n}\n\n.kb-vector-meta-warn {\n  color: var(--sh-warn);\n}\n\n.kb-job {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-job-state {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--sh-fg);\n}\n\n.kb-progress {\n  height: 6px;\n  border-radius: 999px;\n  background: var(--sh-bg3);\n  overflow: hidden;\n}\n\n.kb-progress-bar {\n  height: 100%;\n  min-width: 2px;\n  border-radius: 999px;\n  background: var(--sh-brand);\n  transition: width 0.25s ease;\n}\n\n.kb-progress-bar-err {\n  background: var(--sh-danger);\n}\n\n/* ---------- 搜索 ---------- */\n\n.kb-search-box {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.kb-search-icon {\n  display: inline-flex;\n  flex: 0 0 auto;\n  color: var(--sh-fg3);\n}\n\n.kb-search-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 34px;\n}\n\n.kb-search-result {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n}\n\n.kb-result-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  word-break: break-word;\n}\n\n.kb-snippet {\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg2);\n  word-break: break-word;\n}\n\n/* ---------- 响应式 ---------- */\n\n/* 桌面：手动折叠为图标条 */\n@media (min-width: 900px) {\n  .kb-shell--collapsed .kb-nav {\n    flex-basis: 56px;\n    width: 56px;\n    padding: 8px 6px;\n  }\n\n  .kb-shell--collapsed .kb-nav-item {\n    justify-content: center;\n    padding: 0;\n  }\n\n  .kb-shell--collapsed .kb-nav-label,\n  .kb-shell--collapsed .kb-nav-foot-text {\n    display: none;\n  }\n}\n\n/* 窄屏：导航固定为图标条；kb-shell--drawer 时以抽屉形式覆盖展开 */\n@media (max-width: 899px) {\n  .kb-nav {\n    flex: 0 0 56px;\n    width: 56px;\n    padding: 8px 6px;\n  }\n\n  .kb-nav-item {\n    justify-content: center;\n    padding: 0;\n  }\n\n  .kb-nav-label {\n    display: none;\n  }\n\n  .kb-nav-foot {\n    display: none;\n  }\n\n  .kb-shell--drawer .kb-nav {\n    position: absolute;\n    top: 0;\n    bottom: 0;\n    left: 0;\n    z-index: 30;\n    width: 188px;\n    flex-basis: 188px;\n    padding: 8px;\n    border-right: 1px solid var(--sh-border);\n    background: var(--sh-bg1);\n    box-shadow: 6px 0 20px var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.18));\n    overflow-y: auto;\n  }\n\n  .kb-shell--drawer .kb-nav-item {\n    justify-content: flex-start;\n    padding: 0 10px;\n  }\n\n  .kb-shell--drawer .kb-nav-label {\n    display: inline;\n  }\n\n  .kb-shell--drawer .kb-nav-foot {\n    display: flex;\n  }\n\n  .kb-content-inner {\n    padding: 16px 14px 32px;\n  }\n\n  .kb-topbar-title {\n    max-width: 120px;\n  }\n}\n\n@media (max-width: 720px) {\n  .kb-stats {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n\n  .kb-quick-grid,\n  .kb-form-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n/* 更窄：顶栏换行成两行 */\n@media (max-width: 640px) {\n  .kb-topbar {\n    flex-wrap: wrap;\n    flex-basis: auto;\n    height: auto;\n    min-height: 52px;\n    padding: 6px 10px;\n    row-gap: 6px;\n  }\n\n  .kb-topbar-title {\n    max-width: 100px;\n  }\n\n  .kb-topbar-field:not(.kb-topbar-field-coll) {\n    display: none;\n  }\n\n  .kb-topbar-field-coll .kb-select {\n    min-width: 108px;\n    max-width: 150px;\n  }\n\n  .kb-search-trigger-label,\n  .kb-kbd {\n    display: none;\n  }\n\n  .kb-search-trigger {\n    padding: 0 7px;\n  }\n\n  .kb-screen-title {\n    font-size: 16px;\n  }\n}\n\n/* ---------- Agent 集成 ---------- */\n.kb-agent-rows {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n.kb-agent-rows .kb-switch-row {\n  align-items: flex-start;\n  gap: 10px;\n}\n.kb-agent-label {\n  font-weight: 500;\n  color: var(--kb-fg);\n}\n.kb-agent-foot {\n  margin: 12px 0 0;\n  line-height: 1.6;\n}\n\n/* 资料库删除的就地确认条：不用系统对话框，也不整屏遮罩 */\n.kb-coll-confirm {\n  margin-top: 8px;\n  padding: 10px 12px;\n  border: 1px solid var(--kb-danger-border, var(--dsw-alias-state-error-primary, #d93026));\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--kb-danger-bg, rgba(217, 48, 38, 0.06));\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  font-size: 12.5px;\n  line-height: 1.5;\n  color: var(--kb-fg, var(--dsw-alias-label-primary, #1f2328));\n}\n\n/* ---- 45-reader.css ---- */\n/* 知识管家 · 内嵌阅读器（P12）\n * 颜色一律走 .kb-root 提供的 --kb-* / 宿主 --dsw-alias-*，只有 PDF 纸面用 #fff；\n * 类名前缀 kbr-，避免和外壳、30-data 的样式互串。\n */\n\n/* ---------- 遮罩与面板 ---------- */\n.kbr-overlay {\n  position: fixed;\n  inset: 0;\n  z-index: 2147483000;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  justify-content: center;\n  padding: 24px;\n  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.45));\n}\n\n.kbr-panel {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  max-width: 1180px;\n  height: 100%;\n  max-height: 92vh;\n  min-height: 0;\n  overflow: hidden;\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.24);\n}\n\n/* ---------- 顶部工具条 ---------- */\n.kbr-bar {\n  flex: none;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--kb-border);\n  background: var(--kb-bg-1);\n}\n\n.kbr-bar-title {\n  flex: 1 1 320px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  color: var(--kb-fg-2);\n}\n\n.kbr-bar-name {\n  max-width: 46vw;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--kb-fg);\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kbr-bar-page {\n  flex: none;\n  padding: 1px 8px;\n  border: 1px solid var(--kb-border);\n  border-radius: 999px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbr-bar-tools {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n/* ---------- 页码输入 ---------- */\n.kbr-page-jump {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n  white-space: nowrap;\n}\n\n.kbr-page-jump > .kbr-page-input.kb-input {\n  width: 56px;\n  height: 24px;\n  padding: 0 4px;\n  text-align: center;\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbr-total {\n  font-variant-numeric: tabular-nums;\n}\n\n/* ---------- 阅读模式切换 ---------- */\n.kbr-seg {\n  flex: none;\n  display: inline-flex;\n  overflow: hidden;\n  border: 1px solid var(--kb-border-2);\n  border-radius: var(--kb-radius-sm);\n  background: var(--kb-bg-2);\n}\n\n.kbr-seg-btn {\n  height: 24px;\n  padding: 0 9px;\n  border: 0;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-family: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kbr-seg-btn:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n.kbr-seg-on,\n.kbr-seg-on:hover {\n  background: var(--kb-brand);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n}\n\n.kbr-close {\n  flex: none;\n}\n\n/* ---------- 标签栏 ---------- */\n.kbr-tabs {\n  flex: none;\n  display: flex;\n  align-items: flex-end;\n  gap: 2px;\n  padding: 6px 8px 0;\n  overflow-x: auto;\n  overflow-y: hidden;\n  background: var(--kb-bg-2);\n  border-bottom: 1px solid var(--kb-border);\n  scrollbar-width: thin;\n}\n\n.kbr-tab {\n  position: relative;\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  max-width: 230px;\n  padding: 5px 6px 5px 10px;\n  border: 1px solid transparent;\n  border-bottom: 0;\n  border-radius: 8px 8px 0 0;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  cursor: pointer;\n  user-select: none;\n}\n\n.kbr-tab:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n.kbr-tab-active {\n  background: var(--kb-bg-1);\n  border-color: var(--kb-border);\n  color: var(--kb-fg);\n}\n\n.kbr-tab-active::after {\n  content: '';\n  position: absolute;\n  top: -1px;\n  left: 8px;\n  right: 8px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--kb-brand);\n}\n\n.kbr-tab-title {\n  max-width: 160px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbr-tab-chip {\n  flex: none;\n  padding: 0 4px;\n  border-radius: 4px;\n  background: var(--kb-bg-3);\n  color: var(--kb-fg-3);\n  font-size: 10px;\n  line-height: 16px;\n}\n\n.kbr-tab-close {\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  padding: 0;\n  border: 0;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--kb-fg-3);\n  cursor: pointer;\n}\n\n.kbr-tab-close:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n/* ---------- 阅读区 ---------- */\n.kbr-view {\n  position: relative;\n  flex: 1 1 auto;\n  min-height: 0;\n  background: var(--kb-bg-3);\n}\n\n.kbr-view-pdf {\n  display: flex;\n}\n\n.kbr-frame {\n  display: block;\n  width: 100%;\n  height: 100%;\n  border: 0;\n  background: #fff;\n}\n\n.kbr-view-page {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  overflow: auto;\n  padding: 16px;\n}\n\n.kbr-page-img {\n  display: block;\n  max-width: 100%;\n  height: auto;\n  border: 1px solid var(--kb-border);\n  border-radius: 2px;\n  background: #fff;\n  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);\n}\n\n/* ---------- 加载与失败 ---------- */\n.kbr-loading {\n  position: absolute;\n  inset: 0;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  padding: 24px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  text-align: center;\n}\n\n.kbr-loading-hint {\n  font-size: 12px;\n  color: var(--kb-fg-3);\n}\n\n.kbr-fail {\n  max-width: 440px;\n  margin: auto;\n  padding: 20px;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 10px;\n  color: var(--kb-fg-2);\n  text-align: center;\n}\n\n.kbr-fail-text {\n  line-height: 1.7;\n}\n\n/* ---------- 焦点与窄屏 ---------- */\n.kbr-tab:focus-visible,\n.kbr-tab-close:focus-visible,\n.kbr-seg-btn:focus-visible {\n  outline: 2px solid var(--kb-brand);\n  outline-offset: -2px;\n}\n\n@media (max-width: 900px) {\n  .kbr-bar-name {\n    max-width: 30vw;\n  }\n}\n\n@media (max-width: 720px) {\n  .kbr-overlay {\n    padding: 0;\n  }\n\n  .kbr-panel {\n    height: 100%;\n    max-height: none;\n    border: 0;\n    border-radius: 0;\n    box-shadow: none;\n  }\n\n  .kbr-bar {\n    gap: 6px;\n    padding: 6px 8px;\n  }\n\n  .kbr-bar-title {\n    flex-basis: 100%;\n  }\n\n  .kbr-bar-name {\n    max-width: 62vw;\n  }\n\n  .kbr-bar-tools {\n    width: 100%;\n    justify-content: flex-start;\n  }\n}\n\n@media (max-width: 640px) {\n  .kbr-bar-page {\n    display: none;\n  }\n\n  .kbr-nav-btn,\n  .kbr-skim-btn {\n    padding: 0 6px;\n  }\n\n  /* 只留图标，给页码输入和省空间让位 */\n  .kbr-nav-btn > span:last-child,\n  .kbr-skim-btn > span:last-child {\n    display: none;\n  }\n\n  .kbr-tab-title {\n    max-width: 110px;\n  }\n\n  .kbr-view-page {\n    padding: 8px;\n  }\n}\n\n/* ---- 46-agent.css ---- */\n/* 知识管家 · 对话页集成（P16-UI）\n * 三个面的样式都在 .kb-root 之内，因此 --kb-* 变量可用；\n * 尺寸都按「一行 / 一条」控制，避免挤压输入框与消息流。 */\n\n/* ---------- 面 A：输入框上方的一行状态条 ----------\n * 版式参照 dsh-bottom-info-bar：占对话内容宽度、居中、小字号、次要色、\n * `·` 分隔、数字加粗；常态一行，窄屏逐级收起次要字段（lg → md → sm），\n * 只在按钮区保留图标。刻意不加边框/底色，避免与底部插件叠成两层卡片。 */\n.kba-bar {\n  /* .kb-root 默认是「整屏面板」：这里必须抹平，否则会在输入框上方刷一块底色 */\n  display: block;\n  height: auto;\n  min-height: 0;\n  background: transparent;\n  width: var(--dsh-chat-content-width, 100%);\n  max-width: 100%;\n  margin: 0 auto;\n  padding: 0;\n  font-size: var(--dsh-content-font-size-secondary, 12px);\n  line-height: 18px;\n  color: var(--kb-fg-3);\n  font-variant-numeric: tabular-nums;\n  user-select: none;\n  -webkit-user-select: none;\n}\n.kba-bar-inner {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-wrap: wrap;\n  column-gap: 8px;\n  row-gap: 2px;\n  min-width: 0;\n  padding: 4px 2px 2px;\n}\n.kba-bar-lead {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex: 0 0 auto;\n  height: 20px;\n  margin-left: 0;\n  padding: 0 4px 0 2px;\n  border: 0;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-2);\n  font: inherit;\n  cursor: pointer;\n}\n.kba-bar-lead:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kba-bar-name {\n  font-weight: 600;\n}\n.kba-bar-dot {\n  display: inline-flex;\n  align-items: center;\n}\n.kba-bar-body {\n  display: inline-flex;\n  align-items: center;\n  /* 整行居中：body 不抢占剩余宽度，三组按内容宽度并排后整体居中 */\n  flex: 0 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  white-space: nowrap;\n}\n.kba-bar-chip {\n  padding: 0 6px;\n  border-radius: 999px;\n  border: 1px solid var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  max-width: 150px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  flex: 0 0 auto;\n}\n.kba-bar-chip[data-empty='true'] {\n  color: var(--kb-fg-3);\n}\n.kba-bar-meta {\n  white-space: nowrap;\n  flex: 0 0 auto;\n}\n.kba-bar-meta::before {\n  /* 分隔符跟着字段一起隐藏：窄屏收起某段时不会留下悬空的 `·` */\n  content: '·';\n  margin: 0 6px;\n  opacity: 0.7;\n}\n.kba-bar-meta b {\n  color: var(--kb-fg-2);\n  font-weight: 600;\n}\n.kba-bar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex: 0 0 auto;\n  /* 居中版式下不再把按钮推到最右侧，只留一点比 column-gap 更大的间隔 */\n  margin-left: 6px;\n}\n.kba-bar-act {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 6px;\n  border: 1px solid transparent;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-3);\n  font: inherit;\n  cursor: pointer;\n}\n.kba-bar-act:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n}\n.kba-bar-act-label {\n  display: inline;\n}\n@media (max-width: 1080px) {\n  .kba-bar-hide-lg {\n    display: none;\n  }\n}\n@media (max-width: 860px) {\n  .kba-bar-hide-md {\n    display: none;\n  }\n}\n@media (max-width: 680px) {\n  .kba-bar-act-label {\n    display: none;\n  }\n  .kba-bar-act {\n    padding: 0 4px;\n  }\n}\n@media (max-width: 560px) {\n  .kba-bar-hide-sm {\n    display: none;\n  }\n}\n\n/* ---------- 面 B：每条回答后的按钮 ---------- */\n.kba-msg-action {\n  display: inline-flex;\n  align-items: center;\n}\n.kba-msg-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 24px;\n  padding: 0 8px;\n  border-radius: 8px;\n  border: 1px solid transparent;\n  background: none;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n  line-height: 1;\n  cursor: pointer;\n}\n.kba-msg-btn:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n.kba-msg-btn.is-saved {\n  color: var(--kb-success);\n}\n\n/* ---------- 面 C：turn 尾提示条 ---------- */\n.kba-turn {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  margin: 6px 0 2px;\n  padding: 6px 10px;\n  border: 1px solid var(--kb-border);\n  border-left: 3px solid var(--kb-brand);\n  border-radius: 10px;\n  background: var(--kb-bg-1);\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kba-turn-text {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n/* ---------- 存笔记弹窗 ---------- */\n.kba-form {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n.kba-form-row {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 12px;\n}\n@media (max-width: 560px) {\n  .kba-form-row {\n    grid-template-columns: 1fr;\n  }\n}\n";
+    var __KB_CSS__ = "/* ---- 20-common.css ---- */\n/* 知识管家 · 共享样式\n * 颜色一律走 DSH 设计变量（--dsw-alias-*），第二个参数是浅色兜底；\n * 深色模式由宿主替换变量值，插件内不写 prefers-color-scheme。\n */\n\n.kb-root {\n  --kb-fg: var(--dsw-alias-label-primary, #1a1a1a);\n  --kb-fg-2: var(--dsw-alias-label-secondary, #4d4d4d);\n  --kb-fg-3: var(--dsw-alias-label-tertiary, #808080);\n  --kb-bg: var(--dsw-alias-bg-base, #ffffff);\n  --kb-bg-1: var(--dsw-alias-bg-layer-1, #ffffff);\n  --kb-bg-2: var(--dsw-alias-bg-layer-2, #f5f5f5);\n  --kb-bg-3: var(--dsw-alias-bg-layer-3, #f0f0f0);\n  --kb-border: var(--dsw-alias-border-l1, #e6e6e6);\n  --kb-border-2: var(--dsw-alias-border-l2, #d9d9d9);\n  --kb-brand: var(--dsw-alias-brand-primary, #1476ff);\n  --kb-hover: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04));\n  --kb-danger: var(--dsw-alias-state-error-primary, #e02128);\n  --kb-success: var(--dsw-alias-state-success-primary, #0d9458);\n  --kb-warn: var(--dsw-alias-state-warn-primary, #ff7500);\n  --kb-code-bg: var(--dsw-alias-markdown-code-block, var(--kb-bg-2));\n  --kb-inline-code: var(--dsw-alias-markdown-inline-code, var(--kb-bg-2));\n  --kb-radius: 12px;\n  --kb-radius-sm: 8px;\n  --kb-gap: 16px;\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  color: var(--kb-fg);\n  background: var(--kb-bg);\n  font-size: 13px;\n  line-height: 1.6;\n  box-sizing: border-box;\n}\n.kb-root *,\n.kb-root *::before,\n.kb-root *::after {\n  box-sizing: border-box;\n}\n\n/* ---------- 按钮 ---------- */\n.kb-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 30px;\n  padding: 0 12px;\n  border-radius: var(--kb-radius-sm);\n  border: 1px solid var(--kb-border-2);\n  background: transparent;\n  color: var(--kb-fg);\n  font-size: 13px;\n  font-family: inherit;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;\n}\n.kb-btn:hover:not(:disabled) {\n  background: var(--kb-hover);\n}\n.kb-btn:disabled {\n  opacity: 0.5;\n  cursor: not-allowed;\n}\n.kb-btn-primary {\n  background: var(--kb-brand);\n  border-color: var(--kb-brand);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n}\n.kb-btn-primary:hover:not(:disabled) {\n  filter: brightness(1.06);\n  background: var(--kb-brand);\n}\n.kb-btn-danger {\n  border-color: var(--kb-danger);\n  color: var(--kb-danger);\n}\n.kb-btn-ghost {\n  border-color: transparent;\n  padding: 0 8px;\n}\n.kb-btn-sm {\n  height: 24px;\n  padding: 0 8px;\n  font-size: 12px;\n}\n.kb-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 26px;\n  height: 26px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--kb-fg-2);\n  cursor: pointer;\n  padding: 0;\n}\n.kb-icon-btn:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kb-icon {\n  flex: none;\n  display: block;\n}\n\n/* ---------- 表单 ---------- */\n.kb-input,\n.kb-textarea,\n.kb-select {\n  width: 100%;\n  border: 1px solid var(--kb-border-2);\n  border-radius: var(--kb-radius-sm);\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  font-family: inherit;\n  font-size: 13px;\n  padding: 0 10px;\n  height: 30px;\n  outline: none;\n  transition: border-color 0.12s ease;\n}\n.kb-textarea {\n  height: auto;\n  padding: 8px 10px;\n  line-height: 1.65;\n  resize: vertical;\n  font-family: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);\n  font-size: 12.5px;\n}\n.kb-input:focus,\n.kb-textarea:focus,\n.kb-select:focus {\n  border-color: var(--kb-brand);\n}\n.kb-input::placeholder,\n.kb-textarea::placeholder {\n  color: var(--kb-fg-3);\n}\n.kb-select {\n  cursor: pointer;\n}\n.kb-field {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  margin-bottom: 14px;\n}\n.kb-field-label {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  font-size: 12.5px;\n  color: var(--kb-fg-2);\n  font-weight: 500;\n}\n.kb-field-hint {\n  color: var(--kb-fg-3);\n  font-weight: 400;\n  font-size: 12px;\n}\n.kb-req {\n  color: var(--kb-danger);\n}\n.kb-field-error {\n  color: var(--kb-danger);\n  font-size: 12px;\n}\n.kb-switch {\n  width: 34px;\n  height: 20px;\n  border-radius: 10px;\n  border: 1px solid var(--kb-border-2);\n  background: var(--kb-bg-3);\n  padding: 0;\n  position: relative;\n  cursor: pointer;\n}\n.kb-switch-on {\n  background: var(--kb-brand);\n  border-color: var(--kb-brand);\n}\n.kb-switch-dot {\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 14px;\n  height: 14px;\n  border-radius: 50%;\n  background: var(--kb-bg-1);\n  transition: transform 0.15s ease;\n}\n.kb-switch-on .kb-switch-dot {\n  transform: translateX(14px);\n}\n\n/* ---------- 容器 ---------- */\n.kb-card {\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  background: var(--kb-bg-1);\n  margin-bottom: var(--kb-gap);\n  overflow: hidden;\n}\n.kb-card-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kb-border);\n  flex-wrap: wrap;\n}\n.kb-card-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  color: var(--kb-fg);\n}\n.kb-card-desc {\n  color: var(--kb-fg-3);\n  font-size: 12px;\n}\n.kb-card-extra {\n  margin-left: auto;\n  display: flex;\n  gap: 8px;\n  align-items: center;\n}\n.kb-card-body {\n  padding: 16px;\n}\n.kb-card-dense .kb-card-body {\n  padding: 0;\n}\n.kb-section {\n  margin-bottom: 22px;\n}\n.kb-section-head {\n  display: flex;\n  align-items: flex-end;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 12px;\n}\n.kb-section-title {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 600;\n}\n.kb-section-desc {\n  margin: 2px 0 0;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n}\n.kb-section-actions {\n  display: flex;\n  gap: 8px;\n}\n\n/* ---------- 状态 ---------- */\n.kb-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  padding: 44px 24px;\n  color: var(--kb-fg-3);\n  text-align: center;\n}\n.kb-empty-title {\n  font-size: 13px;\n  color: var(--kb-fg-2);\n}\n.kb-empty-desc {\n  font-size: 12px;\n  max-width: 420px;\n}\n.kb-loading {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  color: var(--kb-fg-3);\n  padding: 18px 4px;\n  font-size: 12.5px;\n}\n.kb-spin {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  border: 1.6px solid var(--kb-border-2);\n  border-top-color: var(--kb-brand);\n  display: inline-block;\n  animation: kb-spin 0.7s linear infinite;\n  flex: none;\n}\n@keyframes kb-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n.kb-error {\n  display: flex;\n  align-items: flex-start;\n  gap: 10px;\n  border: 1px solid var(--kb-danger);\n  border-radius: var(--kb-radius-sm);\n  padding: 10px 12px;\n  color: var(--kb-fg);\n  background: var(--kb-bg-1);\n  margin-bottom: 12px;\n}\n.kb-error .kb-icon {\n  color: var(--kb-danger);\n  margin-top: 2px;\n}\n.kb-error-body {\n  flex: 1;\n  min-width: 0;\n}\n.kb-error-msg {\n  font-size: 12.5px;\n}\n.kb-error-code {\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n  margin-top: 2px;\n}\n.kb-dot-wrap {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kb-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: var(--kb-fg-3);\n}\n.kb-dot-ready {\n  background: var(--kb-success);\n}\n.kb-dot-degraded,\n.kb-dot-stale {\n  background: var(--kb-warn);\n}\n.kb-dot-down,\n.kb-dot-error {\n  background: var(--kb-danger);\n}\n\n/* ---------- 标签 / 键值 / 页签 ---------- */\n.kb-tag {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border-radius: 4px;\n  background: var(--kb-bg-3);\n  color: var(--kb-fg-2);\n  font-size: 11.5px;\n  white-space: nowrap;\n}\n.kb-tag-brand {\n  background: transparent;\n  color: var(--kb-brand);\n  border: 1px solid var(--kb-brand);\n}\n.kb-tag-warn {\n  color: var(--kb-warn);\n  border: 1px solid var(--kb-warn);\n  background: transparent;\n}\n.kb-tag-err {\n  color: var(--kb-danger);\n  border: 1px solid var(--kb-danger);\n  background: transparent;\n}\n.kb-kv {\n  margin: 0;\n  display: grid;\n  grid-template-columns: minmax(88px, max-content) 1fr;\n  gap: 6px 14px;\n  font-size: 12.5px;\n}\n.kb-kv-row {\n  display: contents;\n}\n.kb-kv dt {\n  color: var(--kb-fg-3);\n  white-space: nowrap;\n}\n.kb-kv dd {\n  margin: 0;\n  color: var(--kb-fg);\n  min-width: 0;\n  word-break: break-word;\n}\n.kb-tabs {\n  display: flex;\n  gap: 2px;\n  border-bottom: 1px solid var(--kb-border);\n  margin-bottom: 14px;\n  overflow-x: auto;\n}\n.kb-tab {\n  border: none;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-family: inherit;\n  font-size: 13px;\n  padding: 8px 12px;\n  cursor: pointer;\n  border-bottom: 2px solid transparent;\n  white-space: nowrap;\n}\n.kb-tab:hover {\n  color: var(--kb-fg);\n}\n.kb-tab-active {\n  color: var(--kb-brand);\n  border-bottom-color: var(--kb-brand);\n}\n.kb-tab-count {\n  margin-left: 5px;\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 弹层 ---------- */\n.kb-modal-mask {\n  position: fixed;\n  inset: 0;\n  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.4));\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 9000;\n  padding: 24px;\n}\n.kb-modal {\n  max-width: 92vw;\n  max-height: 86vh;\n  display: flex;\n  flex-direction: column;\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);\n}\n.kb-modal-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-modal-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  flex: 1;\n}\n.kb-modal-body {\n  padding: 16px;\n  overflow: auto;\n}\n.kb-modal-foot {\n  padding: 12px 16px;\n  border-top: 1px solid var(--kb-border);\n}\n.kb-modal-actions {\n  display: flex;\n  justify-content: flex-end;\n  gap: 8px;\n}\n.kb-confirm-desc {\n  color: var(--kb-fg-2);\n  font-size: 13px;\n  line-height: 1.7;\n}\n\n/* ---------- toast ---------- */\n.kb-toast-host {\n  position: fixed;\n  right: 20px;\n  bottom: 20px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  z-index: 9500;\n  pointer-events: none;\n}\n.kb-toast {\n  max-width: 380px;\n  padding: 9px 14px;\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--dsw-alias-bg-elevated, #2b2b2b);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n  font-size: 12.5px;\n  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);\n  opacity: 1;\n  transform: translateY(0);\n  transition: opacity 0.22s ease, transform 0.22s ease;\n}\n.kb-toast-err {\n  background: var(--dsw-alias-state-error-primary, #e02128);\n}\n.kb-toast-out {\n  opacity: 0;\n  transform: translateY(6px);\n}\n\n/* ---------- Markdown 阅读区（对齐 GitHub 排版） ---------- */\n.kb-md {\n  color: var(--kb-fg);\n  font-size: 14px;\n  line-height: 1.75;\n  word-wrap: break-word;\n  max-width: 100%;\n  overflow-wrap: break-word;\n}\n.kb-md > *:first-child {\n  margin-top: 0;\n}\n.kb-md > *:last-child {\n  margin-bottom: 0;\n}\n.kb-md h1,\n.kb-md h2,\n.kb-md h3,\n.kb-md h4,\n.kb-md h5,\n.kb-md h6 {\n  margin: 1.4em 0 0.6em;\n  font-weight: 600;\n  line-height: 1.35;\n  scroll-margin-top: 60px;\n}\n.kb-md h1 {\n  font-size: 1.7em;\n  padding-bottom: 0.25em;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-md h2 {\n  font-size: 1.4em;\n  padding-bottom: 0.22em;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-md h3 {\n  font-size: 1.18em;\n}\n.kb-md h4 {\n  font-size: 1.02em;\n}\n.kb-md h5,\n.kb-md h6 {\n  font-size: 0.95em;\n  color: var(--kb-fg-2);\n}\n.kb-md p {\n  margin: 0.75em 0;\n}\n.kb-md a {\n  color: var(--dsw-alias-link, var(--kb-brand));\n  text-decoration: none;\n}\n.kb-md a:hover {\n  text-decoration: underline;\n}\n.kb-md strong {\n  font-weight: 600;\n}\n.kb-md ul,\n.kb-md ol {\n  margin: 0.7em 0;\n  padding-left: 1.6em;\n}\n.kb-md li {\n  margin: 0.24em 0;\n}\n.kb-md li > ul,\n.kb-md li > ol {\n  margin: 0.2em 0;\n}\n.kb-md li.task-list-item {\n  list-style: none;\n  margin-left: -1.35em;\n}\n.kb-md li.task-list-item input {\n  margin-right: 6px;\n  vertical-align: middle;\n  accent-color: var(--kb-brand);\n  width: 13px;\n  height: 13px;\n}\n.kb-md ul.contains-task-list,\n.kb-md ol.contains-task-list {\n  list-style: none;\n  padding-left: 1.1em;\n}\n.kb-md blockquote {\n  margin: 0.8em 0;\n  padding: 0.1em 1em;\n  color: var(--kb-fg-2);\n  border-left: 3px solid var(--kb-border-2);\n  background: transparent;\n}\n.kb-md code {\n  font-family: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);\n  font-size: 0.86em;\n  background: var(--kb-inline-code);\n  padding: 0.15em 0.36em;\n  border-radius: 4px;\n}\n.kb-md pre {\n  margin: 0.9em 0;\n  padding: 12px 14px;\n  background: var(--kb-code-bg);\n  border-radius: var(--kb-radius-sm);\n  overflow-x: auto;\n  line-height: 1.55;\n}\n.kb-md pre code {\n  background: transparent;\n  padding: 0;\n  font-size: 12.5px;\n  border-radius: 0;\n}\n.kb-md table {\n  display: block;\n  width: max-content;\n  max-width: 100%;\n  overflow: auto;\n  border-collapse: collapse;\n  margin: 0.9em 0;\n  font-size: 13px;\n}\n.kb-md th,\n.kb-md td {\n  border: 1px solid var(--kb-border-2);\n  padding: 6px 11px;\n}\n.kb-md th {\n  background: var(--kb-bg-2);\n  font-weight: 600;\n}\n.kb-md tr:nth-child(2n) td {\n  background: var(--kb-bg-2);\n}\n.kb-md hr {\n  height: 1px;\n  border: 0;\n  background: var(--kb-border);\n  margin: 1.6em 0;\n}\n.kb-md img {\n  max-width: 100%;\n  border-radius: 6px;\n}\n.kb-md .kb-cite {\n  display: inline-flex;\n  align-items: center;\n  height: 18px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--kb-border-2);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 11.5px;\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  vertical-align: 1px;\n  text-decoration: none;\n  cursor: pointer;\n}\n.kb-md .kb-cite:hover {\n  color: var(--kb-brand);\n  border-color: var(--kb-brand);\n  text-decoration: none;\n}\n.kb-md .kb-pagemark {\n  display: inline-block;\n  font-size: 10.5px;\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  color: var(--kb-fg-3);\n  border: 1px dashed var(--kb-border-2);\n  border-radius: 4px;\n  padding: 0 4px;\n  margin: 0 2px;\n  vertical-align: 1px;\n  user-select: none;\n}\n.kb-md .kb-footnote {\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n\n/* ---- 30-data.css ---- */\n/* 30-data.css —— 资料 / 笔记 / 学习线 / 搜索 视图布局\n * 只负责布局与卡片样式；Markdown 排版由 20-common.css 的 .kb-md 提供。\n * 所有颜色都走 CSS 变量并带 fallback，深色模式随 DSH 变量自动切换。\n */\n\n.kbx {\n  --kbx-fg: var(--kb-fg, var(--dsw-alias-label-primary, #1a1a1a));\n  --kbx-fg-2: var(--kb-fg-2, var(--dsw-alias-label-secondary, #4d4d4d));\n  --kbx-fg-3: var(--kb-fg-3, var(--dsw-alias-label-tertiary, #808080));\n  --kbx-bg-1: var(--kb-bg-1, var(--dsw-alias-bg-layer-1, #ffffff));\n  --kbx-bg-2: var(--kb-bg-2, var(--dsw-alias-bg-layer-2, #f5f5f5));\n  --kbx-bg-3: var(--kb-bg-3, var(--dsw-alias-bg-layer-3, #ededed));\n  --kbx-border: var(--kb-border, var(--dsw-alias-border-l1, #e6e6e6));\n  --kbx-border-2: var(--kb-border-2, var(--dsw-alias-border-l2, #d9d9d9));\n  --kbx-brand: var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n  --kbx-danger: var(--kb-danger, var(--dsw-alias-state-error-primary, #e02128));\n  --kbx-success: var(--kb-success, var(--dsw-alias-state-success-primary, #0d9458));\n  --kbx-warn: var(--kb-warn, var(--dsw-alias-state-warn-primary, #ff7500));\n  --kbx-hover: var(--kb-hover, rgba(0, 0, 0, 0.045));\n  --kbx-mono: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace);\n\n  min-width: 0;\n  font-size: 13px;\n  line-height: 1.6;\n  color: var(--kbx-fg);\n  overflow-x: hidden;\n}\n\n.kbx *,\n.kbx *::before,\n.kbx *::after {\n  box-sizing: border-box;\n}\n\n/* 四个视图的根容器，统一允许收缩，避免窄屏把父级撑宽 */\n.kbx-sources,\n.kbx-notes,\n.kbx-lines,\n.kbx-search {\n  min-width: 0;\n}\n\n/* ---------- 工具条 ---------- */\n\n.kbx-toolbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 12px;\n}\n\n.kbx-tool {\n  flex: 1 1 170px;\n  min-width: 140px;\n}\n\n.kbx-tool-narrow {\n  flex: 0 0 136px;\n}\n\n.kbx-toolbar-plain {\n  align-items: flex-start;\n}\n\n.kbx-toolbar-title {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n.kbx-title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n  line-height: 1.4;\n}\n\n.kbx-toolbar-title .kbx-muted {\n  font-size: 12px;\n}\n\n.kbx-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-toolbar .kb-input,\n.kbx-toolbar .kb-select {\n  height: 30px;\n}\n\n.kbx-spacer {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n.kbx-muted {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-mono {\n  font-family: var(--kbx-mono);\n  font-size: 11.5px;\n}\n\n.kbx-pad {\n  padding: 12px 4px;\n}\n\n.kbx-hint {\n  margin: 8px 0 0;\n  padding: 8px 10px;\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n  line-height: 1.6;\n}\n\n.kbx-hint-list {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  margin: 0 0 10px;\n  padding: 0;\n  font-size: 12px;\n}\n\n/* ---------- 上传 ---------- */\n\n.kbx-drop {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  margin-bottom: 12px;\n  padding: 12px 14px;\n  border: 1px dashed var(--kbx-border-2);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-drop-active {\n  border-color: var(--kbx-brand);\n  background: var(--kbx-hover);\n}\n\n.kbx-drop-icon {\n  display: flex;\n  flex: none;\n  color: var(--kbx-brand);\n}\n\n.kbx-drop-text {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-size: 12.5px;\n  line-height: 1.5;\n}\n\n.kbx-drop-text .kbx-muted {\n  font-size: 11.5px;\n}\n\n.kbx-uploads {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-bottom: 12px;\n}\n\n.kbx-upload {\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-upload-main {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  font-size: 12.5px;\n}\n\n.kbx-upload-name {\n  min-width: 0;\n  max-width: 100%;\n  overflow: hidden;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-upload-state {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-upload-state.is-err {\n  color: var(--kbx-danger);\n}\n\n.kbx-upload-error {\n  margin-top: 4px;\n  color: var(--kbx-danger);\n  font-size: 12px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-upload-actions {\n  display: flex;\n  gap: 8px;\n  margin-top: 6px;\n}\n\n.kbx-progress {\n  height: 5px;\n  margin-top: 8px;\n  overflow: hidden;\n  border-radius: 3px;\n  background: var(--kbx-bg-3);\n}\n\n.kbx-progress-bar {\n  height: 100%;\n  border-radius: 3px;\n  background: var(--kbx-brand);\n  transition: width 0.2s ease;\n}\n\n.kbx-progress-bar-indet {\n  width: 35%;\n  animation: kbx-indet 1.1s ease-in-out infinite;\n}\n\n@keyframes kbx-indet {\n  0% {\n    transform: translateX(-100%);\n  }\n  100% {\n    transform: translateX(300%);\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .kbx-progress-bar-indet {\n    width: 100%;\n    opacity: 0.5;\n    animation: none;\n  }\n}\n\n/* ---------- 左右分栏 ---------- */\n\n.kbx-split {\n  display: grid;\n  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);\n  gap: 16px;\n  align-items: start;\n}\n\n.kbx-notes .kbx-split {\n  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);\n}\n\n.kbx-pane {\n  min-width: 0;\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-listpane {\n  display: flex;\n  flex-direction: column;\n}\n\n.kbx-list {\n  max-height: 62vh;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.kbx-reader {\n  min-height: 240px;\n}\n\n.kbx-reader-inner,\n.kbx-note,\n.kbx-note-edit,\n.kbx-line-detail {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kbx-line-detail {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n/* ---------- 列表行 ---------- */\n\n.kbx-row {\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-row:last-child {\n  border-bottom: none;\n}\n\n.kbx-row:hover {\n  background: var(--kbx-hover);\n}\n\n.kbx-row:focus-visible {\n  box-shadow: inset 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-row-active {\n  background: var(--kbx-hover);\n  box-shadow: inset 3px 0 0 var(--kbx-brand);\n}\n\n.kbx-row-top {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n}\n\n.kbx-row-title {\n  display: -webkit-box;\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  font-weight: 600;\n  font-size: 13px;\n  line-height: 1.45;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n}\n\n.kbx-row-actions {\n  flex: none;\n  opacity: 0;\n  transition: opacity 0.12s ease;\n}\n\n.kbx-row:hover .kbx-row-actions,\n.kbx-row:focus-within .kbx-row-actions,\n.kbx-row-active .kbx-row-actions {\n  opacity: 1;\n}\n\n.kbx-row-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 8px;\n  margin-top: 4px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-row-time {\n  margin-left: auto;\n}\n\n.kbx-row-tags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  margin-top: 6px;\n}\n\n/* ---------- 阅读器 ---------- */\n\n.kbx-reader-head {\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kbx-border);\n  background: var(--kbx-bg-1);\n}\n\n.kbx-reader-top {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n.kbx-reader-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 15px;\n  line-height: 1.45;\n  overflow-wrap: anywhere;\n}\n\n.kbx-meta-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 10px;\n  margin-top: 8px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-meta-chip {\n  display: inline-flex;\n  align-items: center;\n  height: 20px;\n  padding: 0 6px;\n  overflow: hidden;\n  border-radius: 4px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-page-jump {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  margin-left: auto;\n}\n\n.kbx-page-jump .kb-input {\n  width: 72px;\n  height: 24px;\n  padding: 0 6px;\n  font-size: 12px;\n}\n\n.kbx-page-jump .kbx-page-input {\n  width: 72px;\n  height: 24px;\n}\n\n.kbx-page-jump .kb-btn {\n  height: 24px;\n}\n\n.kbx-page-jump .kbx-muted {\n  font-size: 11.5px;\n  white-space: nowrap;\n}\n\n.kbx-reader-body {\n  min-width: 0;\n  max-height: 62vh;\n  padding: 16px 20px 24px;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n/* 阅读行宽：GitHub 风格正文最大宽度，但不改 .kb-md 自身排版 */\n.kbx-reader-body .kb-md {\n  max-width: 860px;\n}\n\n.kbx-reader-body .kb-md > :first-child {\n  margin-top: 0;\n}\n\n.kbx-reader-body .kb-md > :last-child {\n  margin-bottom: 0;\n}\n\n/* ---------- 引用 chip ---------- */\n\n.kbx-chip-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n  font-size: 12px;\n}\n\n.kbx-cite-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  max-width: 100%;\n  height: 22px;\n  padding: 0 7px;\n  overflow: hidden;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 4px;\n  background: transparent;\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.kbx-cite-chip:hover {\n  border-color: var(--kbx-brand);\n  color: var(--kbx-brand);\n}\n\n/* ---------- 笔记编辑 ---------- */\n\n.kbx-note-edit .kb-tabs {\n  padding: 0 16px;\n  border-bottom: 1px solid var(--kbx-border);\n}\n\n.kbx-editor {\n  min-height: 46vh;\n}\n\n.kbx-preview {\n  padding: 4px 0 12px;\n}\n\n.kbx-form-row {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 0 12px;\n}\n\n.kbx-form-actions {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  margin-top: 8px;\n}\n\n.kbx-new-note {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kbx-alert {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  margin: 10px 0;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 8px;\n  background: var(--kbx-bg-1);\n  font-size: 12.5px;\n  line-height: 1.6;\n}\n\n.kbx-alert-danger {\n  border-color: var(--kbx-danger);\n}\n\n.kbx-alert-body {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.kbx-line-detail > .kbx-alert,\n.kbx-reader-inner > .kbx-alert {\n  margin: 12px 16px 0;\n}\n\n/* ---------- 学习线 ---------- */\n\n.kbx-line-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}\n\n.kbx-line-card {\n  min-width: 0;\n  padding: 14px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-line-card:hover {\n  border-color: var(--kbx-border-2);\n}\n\n.kbx-line-card:focus-visible {\n  box-shadow: 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-line-card-active {\n  border-color: var(--kbx-brand);\n}\n\n.kbx-line-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.kbx-line-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 14px;\n  line-height: 1.4;\n  overflow-wrap: anywhere;\n}\n\n.kbx-line-current {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n  font-size: 12px;\n}\n\n.kbx-line-counts {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  margin-top: 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-line-foot {\n  margin-top: 8px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-block {\n  padding: 12px 0 4px;\n  border-top: 1px solid var(--kbx-border);\n}\n\n.kbx-block:first-child {\n  padding-top: 0;\n  border-top: none;\n}\n\n.kbx-block-title {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 8px;\n  margin: 0 0 8px;\n  font-weight: 600;\n  font-size: 13px;\n}\n\n.kbx-block-note {\n  color: var(--kbx-fg-3);\n  font-weight: 400;\n  font-size: 11.5px;\n}\n\n.kbx-text {\n  margin: 0;\n  font-size: 13px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n  white-space: pre-wrap;\n}\n\n.kbx-items {\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.kbx-item {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 0;\n  border-bottom: 1px dashed var(--kbx-border);\n}\n\n.kbx-item:last-child {\n  border-bottom: none;\n}\n\n.kbx-item-main {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-size: 12.5px;\n  line-height: 1.6;\n  overflow-wrap: anywhere;\n}\n\n.kbx-item-sub {\n  flex: none;\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n.kbx-current {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n}\n\n.kbx-current-main {\n  min-width: 0;\n}\n\n.kbx-milestones {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kbx-milestone {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n}\n\n.kbx-milestone .kb-icon {\n  flex: none;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-milestone-done {\n  color: var(--kbx-fg);\n}\n\n.kbx-milestone-done .kb-icon {\n  color: var(--kbx-success);\n}\n\n.kbx-session {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n/* ---------- 学习线追加 ---------- */\n\n.kbx-append {\n  margin-top: 4px;\n}\n\n.kbx-append .kb-tabs {\n  margin-bottom: 10px;\n}\n\n.kbx-append-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-append-text {\n  flex: 1 1 240px;\n  min-width: 160px;\n}\n\n.kbx-append-date {\n  flex: 0 0 154px;\n}\n\n.kbx-append-date .kb-input {\n  height: 30px;\n}\n\n.kbx-append-hint {\n  margin-top: 6px;\n  font-size: 11.5px;\n}\n\n/* ---------- 搜索 ---------- */\n\n.kbx-search-head {\n  margin-bottom: 14px;\n}\n\n.kbx-search-form {\n  display: flex;\n  gap: 8px;\n  margin-bottom: 10px;\n}\n\n.kbx-search-form .kb-input {\n  flex: 1 1 auto;\n  height: 34px;\n}\n\n.kbx-search-form .kb-btn {\n  height: 34px;\n}\n\n.kbx-search-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-results {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.kbx-result {\n  min-width: 0;\n  padding: 12px 14px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-result:hover {\n  border-color: var(--kbx-border-2);\n}\n\n.kbx-result:focus-visible {\n  box-shadow: 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-result-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-result-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 13.5px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-result-sub {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  margin-top: 4px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-snippet {\n  margin: 8px 0 0;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n  white-space: pre-wrap;\n}\n\n.kbx-result-foot {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px 12px;\n  margin-top: 10px;\n}\n\n.kbx-cite-badge {\n  display: inline-flex;\n  align-items: center;\n  height: 22px;\n  padding: 0 8px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 4px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.kbx-cite-badge:hover {\n  border-color: var(--kbx-brand);\n  color: var(--kbx-brand);\n}\n\n.kbx-pagemark {\n  display: inline-block;\n  padding: 0 4px;\n  margin: 0 2px;\n  border: 1px dashed var(--kbx-border-2);\n  border-radius: 4px;\n  color: var(--kbx-fg-3);\n  font-family: var(--kbx-mono);\n  font-size: 10.5px;\n  vertical-align: 1px;\n}\n\n.kb-md .kb-pagemark.kbx-pagemark-hit {\n  border-style: solid;\n  border-color: var(--kbx-brand);\n  background: var(--kbx-hover);\n  color: var(--kbx-brand);\n}\n\n.kb-md h1.kbx-heading-hit,\n.kb-md h2.kbx-heading-hit,\n.kb-md h3.kbx-heading-hit,\n.kb-md h4.kbx-heading-hit,\n.kb-md h5.kbx-heading-hit,\n.kb-md h6.kbx-heading-hit {\n  background: var(--kbx-hover);\n  border-radius: var(--kbx-radius-sm, 4px);\n  box-shadow: 0 0 0 4px var(--kbx-hover);\n}\n\n.kbx-score {\n  display: flex;\n  flex: 1 1 200px;\n  align-items: center;\n  gap: 8px;\n  min-width: 180px;\n  max-width: 320px;\n}\n\n.kbx-score-track {\n  flex: 1 1 auto;\n  height: 4px;\n  overflow: hidden;\n  border-radius: 2px;\n  background: var(--kbx-bg-3);\n}\n\n.kbx-score-bar {\n  height: 100%;\n  border-radius: 2px;\n  background: var(--kbx-brand);\n}\n\n.kbx-score-num {\n  flex: none;\n  color: var(--kbx-fg-3);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n}\n\n.kbx-preview {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-preview .kbx-reader-body {\n  max-height: 58vh;\n}\n\n/* ---------- 资料管理列表 ---------- */\n\n.kbx-doc-stats {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin: -2px 0 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-doc-stat-dot {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-doc-stat-failed {\n  color: var(--kbx-danger);\n}\n\n.kbx-doc-table {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-doc-thead,\n.kbx-doc-row {\n  display: grid;\n  grid-template-columns:\n    minmax(0, 2.4fr)\n    minmax(0, 1.3fr)\n    64px\n    70px\n    86px\n    92px\n    132px\n    44px;\n  align-items: center;\n  gap: 10px;\n}\n\n.kbx-doc-thead {\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n  font-weight: 600;\n  white-space: nowrap;\n}\n\n.kbx-doc-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  outline: none;\n  cursor: pointer;\n}\n\n.kbx-doc-row:last-child {\n  border-bottom: none;\n}\n\n.kbx-doc-row:hover {\n  background: var(--kbx-hover);\n}\n\n.kbx-doc-row:focus-visible {\n  box-shadow: inset 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-doc-row-active {\n  background: var(--kbx-bg-2);\n  box-shadow: inset 3px 0 0 var(--kbx-brand);\n}\n\n.kbx-doc-cell {\n  min-width: 0;\n  overflow: hidden;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-doc-titlecell {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n.kbx-doc-title {\n  overflow: hidden;\n  color: var(--kbx-fg);\n  font-size: 13px;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-doc-subtags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n.kbx-doc-time {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-doc-actions {\n  display: flex;\n  justify-content: flex-end;\n  align-items: center;\n  gap: 6px;\n}\n\n/* OCR 进行中：只占一行文字 + 转圈，避免按钮区跳动 */\n.kbx-doc-ocr-run {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 0 6px;\n  height: 22px;\n  border-radius: 6px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.kbx-doc-ocr-run svg {\n  animation: kbx-spin 1.1s linear infinite;\n}\n\n@keyframes kbx-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n.kbx-selected {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  margin: 0 0 10px;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-2);\n}\n\n.kbx-selected-icon {\n  display: inline-flex;\n  flex: none;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-selected-main {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.kbx-selected-title {\n  overflow: hidden;\n  color: var(--kbx-fg);\n  font-size: 13px;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-selected-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 10px;\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n/* ---------- 原文预览弹层 ---------- */\n\n.kbx-doc-preview {\n  min-width: 0;\n}\n\n.kbx-preview-body {\n  max-height: 60vh;\n  margin-top: 8px;\n  padding: 2px 2px 12px;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.kbx-preview-body .kb-md {\n  max-width: 860px;\n  margin: 0 auto;\n}\n\n.kbx-preview-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n}\n\n/* ---------- 窄屏 ---------- */\n\n@media (max-width: 900px) {\n  .kbx-split,\n  .kbx-notes .kbx-split {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-list {\n    max-height: none;\n  }\n\n  .kbx-reader-body {\n    max-height: none;\n  }\n\n  .kbx-line-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-row-actions {\n    opacity: 1;\n  }\n\n  .kbx-form-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-page-jump {\n    margin-left: 0;\n  }\n\n  .kbx-doc-thead {\n    display: none;\n  }\n\n  .kbx-doc-row {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n    gap: 6px 12px;\n    padding: 12px;\n  }\n\n  .kbx-doc-titlecell {\n    grid-column: 1 / -1;\n  }\n\n  .kbx-doc-cell {\n    overflow: visible;\n    white-space: normal;\n  }\n\n  .kbx-doc-cell::before {\n    content: attr(data-label) \"：\";\n    margin-right: 4px;\n    color: var(--kbx-fg-3);\n    font-size: 11.5px;\n  }\n\n  .kbx-doc-titlecell::before,\n  .kbx-doc-actions::before {\n    display: none;\n  }\n\n  .kbx-doc-actions {\n    justify-content: flex-start;\n  }\n}\n\n@media (max-width: 640px) {\n  .kbx-tool {\n    flex: 1 1 100%;\n  }\n\n  .kbx-tool-narrow {\n    flex: 1 1 calc(50% - 4px);\n  }\n\n  .kbx-toolbar .kbx-actions {\n    width: 100%;\n    justify-content: flex-end;\n  }\n\n  .kbx-search-form {\n    flex-wrap: wrap;\n  }\n\n  .kbx-search-form .kb-btn {\n    flex: 1 1 100%;\n  }\n\n  .kbx-upload-name {\n    width: 100%;\n  }\n\n  .kbx-append-date {\n    flex: 1 1 100%;\n  }\n\n  .kbx-reader-body {\n    padding: 12px 14px 20px;\n  }\n\n  .kbx-reader-head {\n    padding: 10px 12px;\n  }\n\n  .kbx-doc-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-doc-titlecell {\n    grid-column: auto;\n  }\n\n  .kbx-selected {\n    align-items: flex-start;\n  }\n\n  .kbx-preview-body {\n    max-height: none;\n  }\n\n  .kbx-preview-foot {\n    flex-wrap: wrap;\n  }\n}\n\n/* P2-06：列表窗口的「加载更多」条 —— 明说还剩多少条，不做静默截断 */\n.kbx-loadmore {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  padding: 10px 12px 14px;\n}\n\n/* ---- 40-shell.css ---- */\n/* 知识管家 · 面板外壳布局\n * 依赖 20-common.css 在 .kb-root 上定义的 --kb-* 变量；这里只做结构、间距与响应式。\n * 颜色一律经 var()（fallback 也走设计 token），深色模式由 DSH 变量自动切换。\n */\n\n.kb-shell {\n  --sh-fg: var(--kb-fg, var(--dsw-alias-label-primary, #1a1a1a));\n  --sh-fg2: var(--kb-fg-2, var(--dsw-alias-label-secondary, #4d4d4d));\n  --sh-fg3: var(--kb-fg-3, var(--dsw-alias-label-tertiary, #808080));\n  --sh-bg: var(--kb-bg, var(--dsw-alias-bg-base, #ffffff));\n  --sh-bg1: var(--kb-bg-1, var(--dsw-alias-bg-layer-1, #ffffff));\n  --sh-bg2: var(--kb-bg-2, var(--dsw-alias-bg-layer-2, #f5f5f5));\n  --sh-bg3: var(--kb-bg-3, var(--dsw-alias-bg-layer-3, #f0f0f0));\n  --sh-border: var(--kb-border, var(--dsw-alias-border-l1, #e6e6e6));\n  --sh-border2: var(--kb-border-2, var(--dsw-alias-border-l2, #d9d9d9));\n  --sh-brand: var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n  --sh-danger: var(--kb-danger, var(--dsw-alias-state-error-primary, #e02128));\n  --sh-success: var(--kb-success, var(--dsw-alias-state-success-primary, #0d9458));\n  --sh-warn: var(--kb-warn, var(--dsw-alias-state-warn-primary, #d97706));\n  --sh-hover: var(--kb-hover, var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04)));\n  --sh-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n  overflow: hidden;\n}\n\n/* ---------- 顶部条 ---------- */\n\n.kb-topbar {\n  position: sticky;\n  top: 0;\n  z-index: 20;\n  flex: 0 0 52px;\n  height: 52px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 0 12px;\n  border-bottom: 1px solid var(--sh-border);\n  background: var(--sh-bg);\n}\n\n.kb-topbar-title {\n  font-size: 14px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  max-width: 180px;\n}\n\n.kb-topbar-spacer {\n  flex: 1 1 auto;\n  min-width: 8px;\n}\n\n.kb-topbar-field {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n  flex: 0 1 auto;\n}\n\n.kb-topbar-field .kb-select {\n  width: auto;\n  min-width: 118px;\n  max-width: 176px;\n}\n\n.kb-topbar-field-coll .kb-select {\n  min-width: 136px;\n  max-width: 220px;\n}\n\n.kb-nav-toggle {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex: 0 0 auto;\n  width: 28px;\n  height: 28px;\n  padding: 0;\n  border: 0;\n  border-radius: 7px;\n  background: transparent;\n  color: var(--sh-fg2);\n  cursor: pointer;\n}\n\n.kb-nav-toggle:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg);\n}\n\n.kb-nav-toggle:focus-visible,\n.kb-search-trigger:focus-visible,\n.kb-nav-item:focus-visible,\n.kb-quick:focus-visible {\n  outline: 2px solid var(--sh-brand);\n  outline-offset: 1px;\n}\n\n.kb-search-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex: 0 0 auto;\n  height: 28px;\n  padding: 0 9px;\n  border: 1px solid var(--sh-border2);\n  border-radius: 7px;\n  background: var(--sh-bg1);\n  color: var(--sh-fg3);\n  font: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kb-search-trigger:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg2);\n}\n\n.kb-kbd {\n  font-family: var(--sh-mono);\n  font-size: 10.5px;\n  line-height: 1.5;\n  padding: 0 4px;\n  border: 1px solid var(--sh-border2);\n  border-radius: 4px;\n  color: var(--sh-fg3);\n  background: var(--sh-bg2);\n}\n\n.kb-vh {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n/* ---------- 主体 / 导航 ---------- */\n\n.kb-shell-body {\n  position: relative;\n  display: flex;\n  flex: 1 1 auto;\n  min-height: 0;\n}\n\n.kb-nav {\n  flex: 0 0 188px;\n  width: 188px;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  padding: 8px 8px 10px;\n  border-right: 1px solid var(--sh-border);\n  background: var(--sh-bg);\n  overflow-y: auto;\n}\n\n.kb-nav-item {\n  display: flex;\n  align-items: center;\n  gap: 9px;\n  width: 100%;\n  height: 32px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: var(--kb-radius-sm, 8px);\n  background: transparent;\n  color: var(--sh-fg2);\n  font: inherit;\n  font-size: 13px;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-nav-item:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg);\n}\n\n.kb-nav-active {\n  background: var(--sh-hover);\n  color: var(--sh-brand);\n  font-weight: 600;\n}\n\n.kb-nav-label {\n  flex: 1 1 auto;\n  min-width: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kb-nav-foot {\n  margin-top: auto;\n  padding: 10px 10px 0;\n  border-top: 1px solid var(--sh-border);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-nav-foot-text {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kb-nav-ver {\n  font-family: var(--sh-mono);\n  font-size: 10.5px;\n  opacity: 0.85;\n}\n\n.kb-content {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  background: var(--sh-bg);\n}\n\n.kb-content-inner {\n  max-width: 1040px;\n  margin: 0 auto;\n  padding: 20px 24px 40px;\n}\n\n/* ---------- 屏头 / 通用行 ---------- */\n\n.kb-screen {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kb-screen-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 14px;\n}\n\n.kb-screen-title {\n  margin: 0;\n  font-size: 17px;\n  font-weight: 600;\n  line-height: 1.4;\n  color: var(--sh-fg);\n}\n\n.kb-screen-sub {\n  margin: 3px 0 0;\n  font-size: 12.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-row {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n}\n\n.kb-row-gap {\n  gap: 8px;\n}\n\n.kb-row-wrap {\n  flex-wrap: wrap;\n}\n\n.kb-row-between {\n  justify-content: space-between;\n}\n\n.kb-row-end {\n  justify-content: flex-end;\n}\n\n.kb-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n}\n\n.kb-muted {\n  margin: 6px 0;\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg3);\n}\n\n.kb-inline-block {\n  display: inline-block;\n  margin-left: 6px;\n}\n\n.kb-mono {\n  font-family: var(--sh-mono);\n  font-size: 11.5px;\n  line-height: 1.6;\n  color: var(--sh-fg2);\n  word-break: break-all;\n}\n\n.kb-code {\n  font-family: var(--sh-mono);\n  font-size: 12px;\n  padding: 2px 6px;\n  border-radius: 6px;\n  background: var(--kb-inline-code, var(--sh-bg2));\n  color: var(--sh-fg2);\n  word-break: break-all;\n}\n\n/* ---------- 概览：统计 ---------- */\n\n.kb-stats {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 12px;\n  margin-bottom: 16px;\n}\n\n.kb-stat {\n  min-width: 0;\n  padding: 12px 14px;\n  border: 1px solid var(--sh-border);\n  border-radius: var(--kb-radius, 12px);\n  background: var(--sh-bg1);\n}\n\n.kb-stat-label {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n  color: var(--sh-fg3);\n}\n\n.kb-stat-num {\n  margin-top: 4px;\n  font-size: 22px;\n  font-weight: 600;\n  line-height: 1.3;\n  color: var(--sh-fg);\n  font-variant-numeric: tabular-nums;\n}\n\n.kb-stat-note {\n  margin-top: 2px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* ---------- 概览：collection 行 / 快捷卡片 ---------- */\n\n.kb-coll-row,\n.kb-store-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 12px 0;\n  border-top: 1px solid var(--sh-border);\n}\n\n.kb-coll-row:first-child,\n.kb-store-row:first-child {\n  padding-top: 0;\n  border-top: 0;\n}\n\n.kb-store-list {\n  display: flex;\n  flex-direction: column;\n}\n\n.kb-coll-main,\n.kb-store-main,\n.kb-index-main {\n  flex: 1 1 auto;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.kb-coll-name,\n.kb-store-name {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  word-break: break-all;\n}\n\n.kb-coll-desc {\n  font-size: 12.5px;\n  line-height: 1.6;\n  color: var(--sh-fg2);\n}\n\n.kb-coll-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-quick-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 10px;\n}\n\n.kb-quick {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  padding: 12px 14px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n  color: var(--sh-fg);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-quick:hover {\n  background: var(--sh-hover);\n  border-color: var(--sh-border2);\n}\n\n.kb-quick-title {\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kb-quick-desc {\n  font-size: 11.5px;\n  line-height: 1.55;\n  color: var(--sh-fg3);\n}\n\n/* ---------- 设置：表单 / 校验结果 ---------- */\n\n.kb-subform {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 14px;\n  padding: 14px;\n  border: 1px dashed var(--sh-border2);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-subform-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n}\n\n.kb-form-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}\n\n.kb-form-actions {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n/* 路径输入 + 「选择目录…」按钮；选择框不可用时的提示挂在该行下方 */\n.kb-path-row {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n}\n\n.kb-path-row .kb-path-input {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n.kb-path-row > .kb-btn {\n  flex: 0 0 auto;\n  white-space: nowrap;\n}\n\n.kb-pick-err {\n  margin-top: 6px;\n  font-size: 12px;\n  line-height: 1.6;\n  color: var(--sh-danger);\n}\n\n.kb-coll-list {\n  display: flex;\n  flex-direction: column;\n}\n\n.kb-inspect {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n}\n\n.kb-note {\n  padding: 10px 12px;\n  border: 1px solid var(--sh-border2);\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--sh-bg2);\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg2);\n}\n\n.kb-secret-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.kb-secret-row .kb-input {\n  flex: 1 1 auto;\n  width: auto;\n  min-width: 0;\n}\n\n.kb-test-result {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-model-block {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kb-model-label {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--sh-fg3);\n}\n\n.kb-model-select {\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n/* 换模型后的「索引已过期」提示：左侧色条强调，不新造颜色 */\n.kb-note-warn {\n  border-color: var(--kb-warn, var(--dsw-alias-state-warn-primary, #d97706));\n  border-left-width: 3px;\n}\n\n/* 概览里的「任务进行中」提示条：跟警告条区分开，用品牌色左边线。 */\n.kb-run-note {\n  border-left: 3px solid var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n}\n\n.kb-run-note .kb-form-actions {\n  margin-top: 2px;\n}\n.kb-switch-row {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  cursor: pointer;\n  user-select: none;\n}\n\n/* 概览的「还有资料库没有向量」提示：整块可点，键盘可达 */\n.kb-note-link {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  width: 100%;\n  font-family: inherit;\n  font-size: 12.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-note-link:hover {\n  border-color: var(--sh-warn);\n}\n\n.kb-note-link-strong {\n  font-weight: 600;\n  color: var(--sh-warn);\n}\n\n/* ---------- 设置：索引维护 ---------- */\n\n.kb-index-list {\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  overflow: hidden;\n}\n\n.kb-index-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 12px;\n  border-top: 1px solid var(--sh-border);\n}\n\n.kb-index-row:first-child {\n  border-top: 0;\n}\n\n.kb-index-actions {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n/* 向量覆盖率：缺向量时用 warn 色提示（颜色只走变量） */\n.kb-vector-meta {\n  color: var(--sh-fg3);\n}\n\n.kb-vector-meta-warn {\n  color: var(--sh-warn);\n}\n\n.kb-job {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-job-state {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--sh-fg);\n}\n\n.kb-progress {\n  height: 6px;\n  border-radius: 999px;\n  background: var(--sh-bg3);\n  overflow: hidden;\n}\n\n.kb-progress-bar {\n  height: 100%;\n  min-width: 2px;\n  border-radius: 999px;\n  background: var(--sh-brand);\n  transition: width 0.25s ease;\n}\n\n.kb-progress-bar-err {\n  background: var(--sh-danger);\n}\n\n/* ---------- 搜索 ---------- */\n\n.kb-search-box {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.kb-search-icon {\n  display: inline-flex;\n  flex: 0 0 auto;\n  color: var(--sh-fg3);\n}\n\n.kb-search-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 34px;\n}\n\n.kb-search-result {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n}\n\n.kb-result-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  word-break: break-word;\n}\n\n.kb-snippet {\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg2);\n  word-break: break-word;\n}\n\n/* ---------- 响应式 ---------- */\n\n/* 桌面：手动折叠为图标条 */\n@media (min-width: 900px) {\n  .kb-shell--collapsed .kb-nav {\n    flex-basis: 56px;\n    width: 56px;\n    padding: 8px 6px;\n  }\n\n  .kb-shell--collapsed .kb-nav-item {\n    justify-content: center;\n    padding: 0;\n  }\n\n  .kb-shell--collapsed .kb-nav-label,\n  .kb-shell--collapsed .kb-nav-foot-text {\n    display: none;\n  }\n}\n\n/* 窄屏：导航固定为图标条；kb-shell--drawer 时以抽屉形式覆盖展开 */\n@media (max-width: 899px) {\n  .kb-nav {\n    flex: 0 0 56px;\n    width: 56px;\n    padding: 8px 6px;\n  }\n\n  .kb-nav-item {\n    justify-content: center;\n    padding: 0;\n  }\n\n  .kb-nav-label {\n    display: none;\n  }\n\n  .kb-nav-foot {\n    display: none;\n  }\n\n  .kb-shell--drawer .kb-nav {\n    position: absolute;\n    top: 0;\n    bottom: 0;\n    left: 0;\n    z-index: 30;\n    width: 188px;\n    flex-basis: 188px;\n    padding: 8px;\n    border-right: 1px solid var(--sh-border);\n    background: var(--sh-bg1);\n    box-shadow: 6px 0 20px var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.18));\n    overflow-y: auto;\n  }\n\n  .kb-shell--drawer .kb-nav-item {\n    justify-content: flex-start;\n    padding: 0 10px;\n  }\n\n  .kb-shell--drawer .kb-nav-label {\n    display: inline;\n  }\n\n  .kb-shell--drawer .kb-nav-foot {\n    display: flex;\n  }\n\n  .kb-content-inner {\n    padding: 16px 14px 32px;\n  }\n\n  .kb-topbar-title {\n    max-width: 120px;\n  }\n}\n\n@media (max-width: 720px) {\n  .kb-stats {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n\n  .kb-quick-grid,\n  .kb-form-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n/* 更窄：顶栏换行成两行 */\n@media (max-width: 640px) {\n  .kb-topbar {\n    flex-wrap: wrap;\n    flex-basis: auto;\n    height: auto;\n    min-height: 52px;\n    padding: 6px 10px;\n    row-gap: 6px;\n  }\n\n  .kb-topbar-title {\n    max-width: 100px;\n  }\n\n  .kb-topbar-field:not(.kb-topbar-field-coll) {\n    display: none;\n  }\n\n  .kb-topbar-field-coll .kb-select {\n    min-width: 108px;\n    max-width: 150px;\n  }\n\n  .kb-search-trigger-label,\n  .kb-kbd {\n    display: none;\n  }\n\n  .kb-search-trigger {\n    padding: 0 7px;\n  }\n\n  .kb-screen-title {\n    font-size: 16px;\n  }\n}\n\n/* ---------- Agent 集成 ---------- */\n.kb-agent-rows {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n.kb-agent-rows .kb-switch-row {\n  align-items: flex-start;\n  gap: 10px;\n}\n.kb-agent-label {\n  font-weight: 500;\n  color: var(--kb-fg);\n}\n.kb-agent-foot {\n  margin: 12px 0 0;\n  line-height: 1.6;\n}\n\n/* 资料库删除的就地确认条：不用系统对话框，也不整屏遮罩 */\n.kb-coll-confirm {\n  margin-top: 8px;\n  padding: 10px 12px;\n  border: 1px solid var(--kb-danger-border, var(--dsw-alias-state-error-primary, #d93026));\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--kb-danger-bg, rgba(217, 48, 38, 0.06));\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  font-size: 12.5px;\n  line-height: 1.5;\n  color: var(--kb-fg, var(--dsw-alias-label-primary, #1f2328));\n}\n\n/* ---- 45-reader.css ---- */\n/* 知识管家 · 内嵌阅读器（P12）\n * 颜色一律走 .kb-root 提供的 --kb-* / 宿主 --dsw-alias-*，只有 PDF 纸面用 #fff；\n * 类名前缀 kbr-，避免和外壳、30-data 的样式互串。\n */\n\n/* ---------- 遮罩与面板 ---------- */\n.kbr-overlay {\n  position: fixed;\n  inset: 0;\n  z-index: 2147483000;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  justify-content: center;\n  padding: 24px;\n  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.45));\n}\n\n.kbr-panel {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  max-width: 1180px;\n  height: 100%;\n  max-height: 92vh;\n  min-height: 0;\n  overflow: hidden;\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.24);\n}\n\n/* ---------- 顶部工具条 ---------- */\n.kbr-bar {\n  flex: none;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--kb-border);\n  background: var(--kb-bg-1);\n}\n\n.kbr-bar-title {\n  flex: 1 1 320px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  color: var(--kb-fg-2);\n}\n\n.kbr-bar-name {\n  max-width: 46vw;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--kb-fg);\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kbr-bar-page {\n  flex: none;\n  padding: 1px 8px;\n  border: 1px solid var(--kb-border);\n  border-radius: 999px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbr-bar-tools {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n/* ---------- 页码输入 ---------- */\n.kbr-page-jump {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n  white-space: nowrap;\n}\n\n.kbr-page-jump > .kbr-page-input.kb-input {\n  width: 56px;\n  height: 24px;\n  padding: 0 4px;\n  text-align: center;\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbr-total {\n  font-variant-numeric: tabular-nums;\n}\n\n/* ---------- 阅读模式切换 ---------- */\n.kbr-seg {\n  flex: none;\n  display: inline-flex;\n  overflow: hidden;\n  border: 1px solid var(--kb-border-2);\n  border-radius: var(--kb-radius-sm);\n  background: var(--kb-bg-2);\n}\n\n.kbr-seg-btn {\n  height: 24px;\n  padding: 0 9px;\n  border: 0;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-family: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kbr-seg-btn:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n.kbr-seg-on,\n.kbr-seg-on:hover {\n  background: var(--kb-brand);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n}\n\n.kbr-close {\n  flex: none;\n}\n\n/* ---------- 标签栏 ---------- */\n.kbr-tabs {\n  flex: none;\n  display: flex;\n  align-items: flex-end;\n  gap: 2px;\n  padding: 6px 8px 0;\n  overflow-x: auto;\n  overflow-y: hidden;\n  background: var(--kb-bg-2);\n  border-bottom: 1px solid var(--kb-border);\n  scrollbar-width: thin;\n}\n\n.kbr-tab {\n  position: relative;\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  max-width: 230px;\n  padding: 5px 6px 5px 10px;\n  border: 1px solid transparent;\n  border-bottom: 0;\n  border-radius: 8px 8px 0 0;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  cursor: pointer;\n  user-select: none;\n}\n\n.kbr-tab:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n.kbr-tab-active {\n  background: var(--kb-bg-1);\n  border-color: var(--kb-border);\n  color: var(--kb-fg);\n}\n\n.kbr-tab-active::after {\n  content: '';\n  position: absolute;\n  top: -1px;\n  left: 8px;\n  right: 8px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--kb-brand);\n}\n\n.kbr-tab-title {\n  max-width: 160px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbr-tab-chip {\n  flex: none;\n  padding: 0 4px;\n  border-radius: 4px;\n  background: var(--kb-bg-3);\n  color: var(--kb-fg-3);\n  font-size: 10px;\n  line-height: 16px;\n}\n\n.kbr-tab-close {\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  padding: 0;\n  border: 0;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--kb-fg-3);\n  cursor: pointer;\n}\n\n.kbr-tab-close:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n/* ---------- 阅读区 ---------- */\n.kbr-view {\n  position: relative;\n  flex: 1 1 auto;\n  min-height: 0;\n  background: var(--kb-bg-3);\n}\n\n.kbr-view-pdf {\n  display: flex;\n}\n\n.kbr-frame {\n  display: block;\n  width: 100%;\n  height: 100%;\n  border: 0;\n  background: #fff;\n}\n\n.kbr-view-page {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  overflow: auto;\n  padding: 16px;\n}\n\n.kbr-page-img {\n  display: block;\n  max-width: 100%;\n  height: auto;\n  border: 1px solid var(--kb-border);\n  border-radius: 2px;\n  background: #fff;\n  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);\n}\n\n/* ---------- 加载与失败 ---------- */\n.kbr-loading {\n  position: absolute;\n  inset: 0;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  padding: 24px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  text-align: center;\n}\n\n.kbr-loading-hint {\n  font-size: 12px;\n  color: var(--kb-fg-3);\n}\n\n.kbr-fail {\n  max-width: 440px;\n  margin: auto;\n  padding: 20px;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 10px;\n  color: var(--kb-fg-2);\n  text-align: center;\n}\n\n.kbr-fail-text {\n  line-height: 1.7;\n}\n\n/* ---------- 焦点与窄屏 ---------- */\n.kbr-tab:focus-visible,\n.kbr-tab-close:focus-visible,\n.kbr-seg-btn:focus-visible {\n  outline: 2px solid var(--kb-brand);\n  outline-offset: -2px;\n}\n\n@media (max-width: 900px) {\n  .kbr-bar-name {\n    max-width: 30vw;\n  }\n}\n\n@media (max-width: 720px) {\n  .kbr-overlay {\n    padding: 0;\n  }\n\n  .kbr-panel {\n    height: 100%;\n    max-height: none;\n    border: 0;\n    border-radius: 0;\n    box-shadow: none;\n  }\n\n  .kbr-bar {\n    gap: 6px;\n    padding: 6px 8px;\n  }\n\n  .kbr-bar-title {\n    flex-basis: 100%;\n  }\n\n  .kbr-bar-name {\n    max-width: 62vw;\n  }\n\n  .kbr-bar-tools {\n    width: 100%;\n    justify-content: flex-start;\n  }\n}\n\n@media (max-width: 640px) {\n  .kbr-bar-page {\n    display: none;\n  }\n\n  .kbr-nav-btn,\n  .kbr-skim-btn {\n    padding: 0 6px;\n  }\n\n  /* 只留图标，给页码输入和省空间让位 */\n  .kbr-nav-btn > span:last-child,\n  .kbr-skim-btn > span:last-child {\n    display: none;\n  }\n\n  .kbr-tab-title {\n    max-width: 110px;\n  }\n\n  .kbr-view-page {\n    padding: 8px;\n  }\n}\n\n/* ---- 46-agent.css ---- */\n/* 知识管家 · 对话页集成（P16-UI）\n * 三个面的样式都在 .kb-root 之内，因此 --kb-* 变量可用；\n * 尺寸都按「一行 / 一条」控制，避免挤压输入框与消息流。 */\n\n/* ---------- 面 A：输入框上方的一行状态条 ----------\n * 版式参照 dsh-bottom-info-bar：占对话内容宽度、居中、小字号、次要色、\n * `·` 分隔、数字加粗；常态一行，窄屏逐级收起次要字段（lg → md → sm），\n * 只在按钮区保留图标。刻意不加边框/底色，避免与底部插件叠成两层卡片。 */\n.kba-bar {\n  /* .kb-root 默认是「整屏面板」：这里必须抹平，否则会在输入框上方刷一块底色 */\n  display: block;\n  height: auto;\n  min-height: 0;\n  background: transparent;\n  width: var(--dsh-chat-content-width, 100%);\n  max-width: 100%;\n  margin: 0 auto;\n  padding: 0;\n  font-size: var(--dsh-content-font-size-secondary, 12px);\n  line-height: 18px;\n  color: var(--kb-fg-3);\n  font-variant-numeric: tabular-nums;\n  user-select: none;\n  -webkit-user-select: none;\n}\n.kba-bar-inner {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-wrap: wrap;\n  column-gap: 8px;\n  row-gap: 2px;\n  min-width: 0;\n  padding: 4px 2px 2px;\n}\n.kba-bar-lead {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex: 0 0 auto;\n  height: 20px;\n  margin-left: 0;\n  padding: 0 4px 0 2px;\n  border: 0;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-2);\n  font: inherit;\n  cursor: pointer;\n}\n.kba-bar-lead:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kba-bar-name {\n  font-weight: 600;\n}\n.kba-bar-dot {\n  display: inline-flex;\n  align-items: center;\n}\n.kba-bar-body {\n  display: inline-flex;\n  align-items: center;\n  /* 整行居中：body 不抢占剩余宽度，三组按内容宽度并排后整体居中 */\n  flex: 0 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  white-space: nowrap;\n}\n.kba-bar-chip {\n  padding: 0 6px;\n  border-radius: 999px;\n  border: 1px solid var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  max-width: 150px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  flex: 0 0 auto;\n}\n.kba-bar-chip[data-empty='true'] {\n  color: var(--kb-fg-3);\n}\n.kba-bar-meta {\n  white-space: nowrap;\n  flex: 0 0 auto;\n}\n.kba-bar-meta::before {\n  /* 分隔符跟着字段一起隐藏：窄屏收起某段时不会留下悬空的 `·` */\n  content: '·';\n  margin: 0 6px;\n  opacity: 0.7;\n}\n.kba-bar-meta b {\n  color: var(--kb-fg-2);\n  font-weight: 600;\n}\n.kba-bar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex: 0 0 auto;\n  /* 居中版式下不再把按钮推到最右侧，只留一点比 column-gap 更大的间隔 */\n  margin-left: 6px;\n}\n.kba-bar-act {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 6px;\n  border: 1px solid transparent;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-3);\n  font: inherit;\n  cursor: pointer;\n}\n.kba-bar-act:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n}\n.kba-bar-act-label {\n  display: inline;\n}\n@media (max-width: 1080px) {\n  .kba-bar-hide-lg {\n    display: none;\n  }\n}\n@media (max-width: 860px) {\n  .kba-bar-hide-md {\n    display: none;\n  }\n}\n@media (max-width: 680px) {\n  .kba-bar-act-label {\n    display: none;\n  }\n  .kba-bar-act {\n    padding: 0 4px;\n  }\n}\n@media (max-width: 560px) {\n  .kba-bar-hide-sm {\n    display: none;\n  }\n}\n\n/* ---------- 面 B：每条回答后的按钮 ---------- */\n.kba-msg-action {\n  display: inline-flex;\n  align-items: center;\n}\n.kba-msg-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 24px;\n  padding: 0 8px;\n  border-radius: 8px;\n  border: 1px solid transparent;\n  background: none;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n  line-height: 1;\n  cursor: pointer;\n}\n.kba-msg-btn:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n.kba-msg-btn.is-saved {\n  color: var(--kb-success);\n}\n\n/* ---------- 面 C：turn 尾提示条 ---------- */\n.kba-turn {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  margin: 6px 0 2px;\n  padding: 6px 10px;\n  border: 1px solid var(--kb-border);\n  border-left: 3px solid var(--kb-brand);\n  border-radius: 10px;\n  background: var(--kb-bg-1);\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kba-turn-text {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n/* ---------- 存笔记弹窗 ---------- */\n.kba-form {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n.kba-form-row {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 12px;\n}\n@media (max-width: 560px) {\n  .kba-form-row {\n    grid-template-columns: 1fr;\n  }\n}\n";
 
     /* ---- 05-locale.js · KB_LOCALE（界面文案：中文 / 英文） ---- */
 /**
  * 知识管家 · 界面文案
  *
  * 构建时整片拼进 client/index.js；apply() 里注册为 client locale 命名空间。
- * 目前界面正文以中文写在各视图里，这里至少保证侧栏标签与插件元信息可切换。
+ *
+ * 约定（P1-H6）：
+ *   - zh / en 两份字典必须同键（tests/client.mjs 会强制校验），en 下不允许出现中文；
+ *   - 视图里可见的固定文案一律走 KB_I18N.t(key, fallback)，fallback 只在字典缺键时兜底；
+ *   - 语言来源：显式 setLang > <html lang> > navigator.language，默认中文。
  */
 var KB_LOCALE = {
   zh: {
@@ -32,13 +36,97 @@ var KB_LOCALE = {
     'action.confirm': '确定',
     'action.upload': '上传资料',
     'action.newNote': '新建笔记',
+    'action.close': '关闭',
+    'action.loadMore': '加载更多',
     'state.loading': '加载中…',
     'state.empty': '这里还没有内容',
     'state.noMatch': '未命中。库里没有足够相关的内容，不要编造。',
+    'state.remaining': '还有 {n} 条未显示',
     'error.conflict': '这条内容已被修改，请刷新后重试',
     'error.daemonDown': '知识管家服务未就绪',
     'meta.title': '知识管家',
-    'meta.description': '本地知识库：书目资料、Markdown 笔记、学习线，一个仓库管住，agent 也能查。'
+    'meta.description': '本地知识库：书目资料、Markdown 笔记、学习线，一个仓库管住，agent 也能查。',
+
+    'reader.title': '内嵌阅读器：{title}',
+    'reader.untitled': '未命名资料',
+    'reader.prev': '上一页',
+    'reader.next': '下一页',
+    'reader.prevTitle': '上一页（←）',
+    'reader.nextTitle': '下一页（→）',
+    'reader.pageLabel': '页码',
+    'reader.pageOf': '第 {n} 页',
+    'reader.pageCount': '共 {n} 页',
+    'reader.mode.pdf': 'PDF',
+    'reader.mode.page': '逐页',
+    'reader.mode.pdfTitle': '整本 PDF，保留原版式',
+    'reader.mode.pageTitle': '逐页位图，iframe 打不开时用',
+    'reader.skim': '在 Skim 中打开',
+    'reader.close': '关闭（Esc）',
+    'reader.tabs': '打开的书籍',
+    'reader.tab.page': '逐页',
+    'reader.tab.close': '关闭标签',
+    'reader.loading.page': '正在加载第 {n} 页…',
+    'reader.loading.pdf': '正在加载 PDF 第 {n} 页…',
+    'reader.loading.hint': '若长时间空白，可切到「逐页」模式。',
+    'reader.fail.page': '这一页没能加载出来：可能页码超出范围，或服务端暂不支持逐页渲染。',
+    'reader.fail.pdf': 'PDF 没能加载：服务不可达、已登出，或文件不存在（404）。',
+    'reader.fail.network': '连不上知识管家服务（daemon 可能没启动）。',
+    'reader.fail.timeout': 'PDF 加载超时（{ms} 毫秒没有响应）。',
+    'reader.retry': '重试',
+    'reader.switchPage': '切到逐页',
+    'reader.invalidPage': '页码不合法，已回到原页码',
+    'reader.skimOk': '已在 Skim 中打开第 {n} 页',
+    'reader.skimFail': '在 Skim 中打开失败：{msg}',
+
+    'agent.section': 'Agent 集成',
+    'agent.saveNote': '存成笔记',
+    'agent.notInterested': '不用了',
+    'agent.open': '打开知识管家面板',
+    'agent.searchTitle': '打开面板搜索知识库',
+    'agent.noteTitle': '把这次结论写成一条笔记',
+    'agent.panelTitle': '打开完整面板',
+    'agent.panel': '面板',
+    'agent.notOpened': '面板没有打开，请从左侧栏进入知识管家',
+    'agent.saveTitle': '把这条回答存成笔记',
+    'agent.savedTitle': '已存进知识管家',
+    'agent.saved': '已存',
+    'agent.turn.summary': '查了 {lookups} 次资料 · 引用了 {cites} 处原文 —— 值得留成一条笔记吗？',
+    'agent.dock.title': '知识管家',
+    'agent.save.title': '存成笔记',
+    'agent.settings.title': 'Agent 集成',
+    'agent.settings.desc': '控制 agent 侧的知识库工具与对话里的三个入口。',
+    'agent.settings.status': '当前状态：{status}',
+    'agent.settings.autoAttach': '自动挂载对话入口',
+    'agent.settings.autoAttachHint': '关掉后需要 agent 主动调用 kb_note_save 才写笔记。',
+    'agent.tools.label': '把知识库挂给每个 agent',
+    'agent.tools.hint': '开启后，所有会话都能调用 kb_search / kb_get / kb_note_save / kb_jump 四个工具。',
+    'agent.prompt.label': '在系统提示里提醒「先查库再回答」',
+    'agent.prompt.hint': '让 agent 先检索再作答，而不是凭记忆编页码。',
+    'agent.noteSuggest.label': '允许 agent 主动存笔记',
+    'agent.noteSuggest.hint': '讨论出结论时，agent 可以把要点整理进知识库（正文带引用，不抄对话）。',
+    'agent.dockBar.label': '在对话页显示状态条',
+    'agent.dockBar.hint': '输入框上方一行：当前资料库、索引状态、学习线进度、最近笔记，以及「搜索 / 存笔记 / 面板」。',
+    'agent.saveAction.label': '每条回答后给「存笔记」按钮',
+    'agent.saveAction.hint': '点一下就能把这段回答整理成笔记，同一段重复点不会存第二份。',
+    'agent.turnSuggest.label': '一轮结束时提示存笔记',
+    'agent.turnSuggest.hint': '本轮查过资料或引用了原文时，在回答下方提示「值得留成笔记吗」。',
+    'agent.settings.foot': '当前状态：{state}。改完立刻对新会话生效；已经在跑的会话在下一轮提示组装时生效。',
+    'agent.settings.on': '已开启，新会话自动带上知识库能力',
+    'agent.settings.off': '已关闭，agent 完全看不到知识库',
+    'agent.settings.saved': '已保存',
+    'agent.settings.saveFailed': '保存失败',
+
+    'settings.title': '设置',
+    'settings.subtitle': '仓库、资料库、密钥、模型与索引维护',
+    'settings.mcp.title': 'MCP 工具源',
+    'settings.mcp.ok': '配置就绪',
+    'settings.mcp.warn': '未就绪',
+    'settings.mcp.script': '服务脚本：{path}',
+    'settings.mcp.python': 'Python：{path}',
+    'settings.mcp.tools': 'agent 侧工具名形如 mcp__kb__kb_search。',
+    'settings.mcp.hint':
+      'MCP 由 DSH 按 cordis.patch.yml 启动。缺 kb_* 工具时：npm run setup 建 venv → npm run paths 写本机路径 → npm run paths:check 确认无旧路径 → 重启 DSH。',
+    'settings.mcp.recheck': '重新检查'
   },
   en: {
     label: 'Knowledge Butler',
@@ -56,16 +144,182 @@ var KB_LOCALE = {
     'action.confirm': 'Confirm',
     'action.upload': 'Upload',
     'action.newNote': 'New note',
+    'action.close': 'Close',
+    'action.loadMore': 'Load more',
     'state.loading': 'Loading…',
     'state.empty': 'Nothing here yet',
     'state.noMatch': 'No match. The library does not hold enough on this — do not invent.',
+    'state.remaining': '{n} more not shown',
     'error.conflict': 'This was changed elsewhere. Refresh and try again.',
     'error.daemonDown': 'Knowledge Butler service is not ready',
     'meta.title': 'Knowledge Butler',
     'meta.description':
-      'Local knowledge base: sources, Markdown notes and learning lines in one store, queryable by the agent too.'
+      'Local knowledge base: sources, Markdown notes and learning lines in one store, queryable by the agent too.',
+
+    'reader.title': 'Inline reader: {title}',
+    'reader.untitled': 'Untitled source',
+    'reader.prev': 'Previous page',
+    'reader.next': 'Next page',
+    'reader.prevTitle': 'Previous page (←)',
+    'reader.nextTitle': 'Next page (→)',
+    'reader.pageLabel': 'Page',
+    'reader.pageOf': 'Page {n}',
+    'reader.pageCount': '{n} pages',
+    'reader.mode.pdf': 'PDF',
+    'reader.mode.page': 'Page image',
+    'reader.mode.pdfTitle': 'Whole PDF, original layout',
+    'reader.mode.pageTitle': 'Page bitmaps, used when the iframe cannot render',
+    'reader.skim': 'Open in Skim',
+    'reader.close': 'Close (Esc)',
+    'reader.tabs': 'Open books',
+    'reader.tab.page': 'Page image',
+    'reader.tab.close': 'Close tab',
+    'reader.loading.page': 'Loading page {n}…',
+    'reader.loading.pdf': 'Loading PDF page {n}…',
+    'reader.loading.hint': 'If it stays blank, switch to the page-image mode.',
+    'reader.fail.page': 'This page could not load: the page may be out of range, or the server cannot render pages.',
+    'reader.fail.pdf': 'The PDF could not load: service unreachable, signed out, or file missing (404).',
+    'reader.fail.network': 'Cannot reach Knowledge Butler (the daemon may be down).',
+    'reader.fail.timeout': 'PDF load timed out (no response in {ms} ms).',
+    'reader.retry': 'Retry',
+    'reader.switchPage': 'Switch to page image',
+    'reader.invalidPage': 'Invalid page number; reverted',
+    'reader.skimOk': 'Opened page {n} in Skim',
+    'reader.skimFail': 'Could not open in Skim: {msg}',
+
+    'agent.section': 'Agent integration',
+    'agent.saveNote': 'Save as note',
+    'agent.notInterested': 'Not now',
+    'agent.open': 'Open the Knowledge Butler panel',
+    'agent.searchTitle': 'Open the panel to search the library',
+    'agent.noteTitle': 'Turn this conclusion into a note',
+    'agent.panelTitle': 'Open the full panel',
+    'agent.panel': 'Panel',
+    'agent.notOpened': 'The panel did not open; use the Knowledge Butler entry in the sidebar',
+    'agent.saveTitle': 'Save this answer as a note',
+    'agent.savedTitle': 'Saved to Knowledge Butler',
+    'agent.saved': 'Saved',
+    'agent.turn.summary': 'Looked things up {lookups} times · quoted {cites} passages — worth keeping as a note?',
+    'agent.dock.title': 'Knowledge Butler',
+    'agent.save.title': 'Save as note',
+    'agent.settings.title': 'Agent integration',
+    'agent.settings.desc': 'Controls the agent-side library tools and the three entry points in conversations.',
+    'agent.settings.status': 'Current state: {status}',
+    'agent.settings.autoAttach': 'Attach conversation entry points automatically',
+    'agent.settings.autoAttachHint': 'When off, notes are only written when the agent calls kb_note_save.',
+    'agent.tools.label': 'Attach the library to every agent',
+    'agent.tools.hint': 'When on, every session can call kb_search / kb_get / kb_note_save / kb_jump.',
+    'agent.prompt.label': 'Remind the agent to search before answering',
+    'agent.prompt.hint': 'Makes the agent retrieve first on works, terms, examples and page numbers instead of guessing.',
+    'agent.noteSuggest.label': 'Let the agent write notes',
+    'agent.noteSuggest.hint': 'When a discussion reaches a conclusion the agent can turn it into a cited note.',
+    'agent.dockBar.label': 'Show a status bar in conversations',
+    'agent.dockBar.hint': 'One row above the composer: current collection, index state, line progress, recent notes, and search / save / panel.',
+    'agent.saveAction.label': 'Offer "save as note" after each answer',
+    'agent.saveAction.hint': 'One click turns the answer into a note; clicking again will not duplicate it.',
+    'agent.turnSuggest.label': 'Suggest saving a note at the end of a turn',
+    'agent.turnSuggest.hint': 'When this turn searched or quoted the library, offer to keep it as a note.',
+    'agent.settings.foot': 'Current state: {state}. Changes apply to new sessions immediately; running sessions pick them up when the next prompt is assembled.',
+    'agent.settings.on': 'on — new sessions carry the library tools',
+    'agent.settings.off': 'off — agents cannot see the library',
+    'agent.settings.saved': 'Saved',
+    'agent.settings.saveFailed': 'Save failed',
+
+    'settings.title': 'Settings',
+    'settings.subtitle': 'Stores, collections, keys, models and index maintenance',
+    'settings.mcp.title': 'MCP tool source',
+    'settings.mcp.ok': 'configured',
+    'settings.mcp.warn': 'not ready',
+    'settings.mcp.script': 'Server script: {path}',
+    'settings.mcp.python': 'Python: {path}',
+    'settings.mcp.tools': 'Agent-side tool names look like mcp__kb__kb_search.',
+    'settings.mcp.hint':
+      'MCP is started by DSH from cordis.patch.yml. If the kb_* tools are missing: npm run setup to build the venv → npm run paths to write local paths → npm run paths:check → restart DSH.',
+    'settings.mcp.recheck': 'Check again'
   }
 };
+
+/**
+ * 轻量 i18n：按当前语言取词，带 {name} 占位替换与订阅。
+ * 视图里统一用 KBUI.t()（见 20-common.js），不要直接读 KB_LOCALE。
+ */
+var KB_I18N = (function () {
+  'use strict';
+
+  var lang = null;
+  var listeners = [];
+
+  function isDict(dict, key) {
+    return !!dict && Object.prototype.hasOwnProperty.call(dict, key);
+  }
+
+  function detect() {
+    if (lang === 'zh' || lang === 'en') return lang;
+    try {
+      if (typeof document !== 'undefined' && document && document.documentElement) {
+        var attr = String(document.documentElement.getAttribute('lang') || '').toLowerCase();
+        if (attr.indexOf('en') === 0) return 'en';
+        if (attr.indexOf('zh') === 0) return 'zh';
+      }
+      if (typeof navigator !== 'undefined' && navigator && navigator.language) {
+        return String(navigator.language).toLowerCase().indexOf('en') === 0 ? 'en' : 'zh';
+      }
+    } catch (err) {
+      /* 非浏览器环境：默认中文 */
+    }
+    return 'zh';
+  }
+
+  function dict(code) {
+    return code === 'en' ? KB_LOCALE.en : KB_LOCALE.zh;
+  }
+
+  function t(key, fallback) {
+    var code = detect();
+    var d = dict(code);
+    if (isDict(d, key)) return d[key];
+    // en 缺键时绝不回落到中文，避免英文界面混进中文：
+    var zh = dict('zh');
+    if (code !== 'zh' && isDict(zh, key)) return fallback !== undefined ? fallback : key;
+    if (isDict(zh, key)) return zh[key];
+    return fallback !== undefined ? fallback : key;
+  }
+
+  /** 占位替换：fmt('第 {n} 页', {n: 3}) */
+  function fmt(text, vars) {
+    var out = String(text === undefined || text === null ? '' : text);
+    if (!vars) return out;
+    Object.keys(vars).forEach(function (name) {
+      out = out.split('{' + name + '}').join(String(vars[name]));
+    });
+    return out;
+  }
+
+  function setLang(code) {
+    var next = String(code || '').toLowerCase().indexOf('en') === 0 ? 'en' : 'zh';
+    if (next === lang) return lang;
+    lang = next;
+    listeners.slice().forEach(function (fn) {
+      try {
+        fn(lang);
+      } catch (err) {
+        /* 单个订阅者失败不影响其他 */
+      }
+    });
+    return lang;
+  }
+
+  function onChange(fn) {
+    if (typeof fn !== 'function') return function () {};
+    listeners.push(fn);
+    return function () {
+      var at = listeners.indexOf(fn);
+      if (at >= 0) listeners.splice(at, 1);
+    };
+  }
+
+  return { t: t, fmt: fmt, setLang: setLang, getLang: detect, onChange: onChange, dict: dict };
+})();
 
 
     /* ---- 10-markdown.js · KBMarkdown（Markdown → HTML） ---- */
@@ -235,9 +489,35 @@ var KBMarkdown = (function () {
     return false;
   }
 
-  function findCodeClose(s, from, runLength) {
+  /* ---------------- 前瞻扫描预算（P1-H1：未闭合标记的 O(n²)） ----------------
+   * 未闭合的 `~~` / `[` / `[a](` 以前会一路扫到串尾：一个 20k 长的
+   * 「~~a~~a…」串里每个候选都把剩下的全部字符扫一遍，整体退化成 O(n²)
+   * （实测 20k 输入 3.5s / 2.3s）。现在每个候选最多向前看 SCAN_WINDOW
+   * 个字符，一次 renderInlineRaw 的前瞻总量另有 SCAN_BUDGET；预算用尽
+   * 后剩下的候选直接按字面文本处理（bail）。正常文档里构造长度远小于
+   * 窗口，渲染结果一个字符都不变。
+   */
+  var SCAN_WINDOW = 4096;
+  var SCAN_BUDGET = 200000;
+
+  function newScan() {
+    return { left: SCAN_BUDGET };
+  }
+
+  /** 还能继续往后看吗？同时按窗口与总预算记账，超了让调用方 bail。 */
+  function scanCan(scan, origin, at) {
+    if (!scan) return true;
+    if (at - origin >= SCAN_WINDOW) return false;
+    if (scan.left <= 0) return false;
+    scan.left -= 1;
+    return true;
+  }
+
+  function findCodeClose(s, from, runLength, scan, origin) {
     var i = from;
+    var start = origin === undefined ? from : origin;
     while (i < s.length) {
+      if (!scanCan(scan, start, i)) return -1;
       if (s.charAt(i) === '`') {
         var run = countRun(s, i, '`');
         if (run === runLength) return i;
@@ -254,6 +534,9 @@ var KBMarkdown = (function () {
     opts = opts || {};
     if (depth > 16) return esc(s);
 
+    // 每次顶层 renderInlineRaw 一份前瞻预算；嵌套调用（标签文字）各自重新记账，
+    // 而嵌套只会在外层构造解析成功后才发生，所以总量仍然有界。
+    var scan = newScan();
     var out = [];
     var i = 0;
     var n = s.length;
@@ -281,7 +564,7 @@ var KBMarkdown = (function () {
 
       if (c === '`') {
         var runLength = countRun(s, i, '`');
-        var codeClose = findCodeClose(s, i + runLength, runLength);
+        var codeClose = findCodeClose(s, i + runLength, runLength, scan, i);
         if (codeClose >= 0) {
           var code = s.slice(i + runLength, codeClose)
             .split(HARD_BREAK).join(' ')
@@ -300,13 +583,13 @@ var KBMarkdown = (function () {
       }
 
       if (c === '!' && s.charAt(i + 1) === '[') {
-        var image = parseLinkOrImage(s, i, true, opts, depth);
+        var image = parseLinkOrImage(s, i, true, opts, depth, scan);
         if (image) {
           out.push(image.html);
           i = image.next;
           continue;
         }
-        var refImage = parseReferenceLinkOrImage(s, i, true, opts, depth);
+        var refImage = parseReferenceLinkOrImage(s, i, true, opts, depth, scan);
         if (refImage) {
           out.push(refImage.html);
           i = refImage.next;
@@ -316,7 +599,7 @@ var KBMarkdown = (function () {
 
       if (c === '[') {
         if (s.charAt(i + 1) === '[' && !opts.noLinks) {
-          var citation = parseCitation(s, i);
+          var citation = parseCitation(s, i, scan);
           if (citation) {
             out.push(citation.html);
             i = citation.next;
@@ -324,13 +607,13 @@ var KBMarkdown = (function () {
           }
         }
         if (!opts.noLinks) {
-          var link = parseLinkOrImage(s, i, false, opts, depth);
+          var link = parseLinkOrImage(s, i, false, opts, depth, scan);
           if (link) {
             out.push(link.html);
             i = link.next;
             continue;
           }
-          var refLink = parseReferenceLinkOrImage(s, i, false, opts, depth);
+          var refLink = parseReferenceLinkOrImage(s, i, false, opts, depth, scan);
           if (refLink) {
             out.push(refLink.html);
             i = refLink.next;
@@ -359,7 +642,7 @@ var KBMarkdown = (function () {
       }
 
       if (c === '~' && s.charAt(i + 1) === '~') {
-        var strike = parseStrike(s, i, opts, depth);
+        var strike = parseStrike(s, i, opts, depth, scan);
         if (strike) {
           out.push(strike.html);
           i = strike.next;
@@ -368,7 +651,7 @@ var KBMarkdown = (function () {
       }
 
       if (c === '*' || c === '_') {
-        var emphasis = parseEmphasis(s, i, opts, depth);
+        var emphasis = parseEmphasis(s, i, opts, depth, scan);
         if (emphasis) {
           out.push(emphasis.html);
           i = emphasis.next;
@@ -396,8 +679,16 @@ var KBMarkdown = (function () {
   }
 
   function parsePagemark(s, i) {
-    var close = s.indexOf('〕', i + 1);
-    if (close < 0 || close - i > 40) return null;
+    // 只在近处找一个字：不让一串 `〔` 把 indexOf 变成 O(n²)。
+    var close = -1;
+    var hi = Math.min(s.length, i + 41);
+    for (var k = i + 1; k < hi; k++) {
+      if (s.charAt(k) === '〕') {
+        close = k;
+        break;
+      }
+    }
+    if (close < 0) return null;
     var inner = s.slice(i + 1, close);
     var m = /^p\.(\d+)(?:[ \t]*[-–][ \t]*(\d+))?$/.exec(inner);
     if (!m) return null;
@@ -422,9 +713,10 @@ var KBMarkdown = (function () {
     return base + ' · ' + frag;
   }
 
-  function parseCitation(s, i) {
+  function parseCitation(s, i, scan) {
     var end = -1;
     for (var j = i + 2; j < s.length; j++) {
+      if (!scanCan(scan, i, j)) return null;
       var ch = s.charAt(j);
       if (ch === '\n' || ch === '[') return null;
       if (ch === ']') {
@@ -508,10 +800,12 @@ var KBMarkdown = (function () {
     };
   }
 
-  function findEmphasisClose(s, from, ch, need) {
+  function findEmphasisClose(s, from, ch, need, scan, origin) {
     var i = from;
     var n = s.length;
+    var start = origin === undefined ? from : origin;
     while (i < n) {
+      if (!scanCan(scan, start, i)) return -1;
       var c = s.charAt(i);
       if (c === '\\') {
         i += 2;
@@ -519,7 +813,7 @@ var KBMarkdown = (function () {
       }
       if (c === '`') {
         var run = countRun(s, i, '`');
-        var close = findCodeClose(s, i + run, run);
+        var close = findCodeClose(s, i + run, run, scan, start);
         i = close >= 0 ? close + run : i + run;
         continue;
       }
@@ -539,7 +833,7 @@ var KBMarkdown = (function () {
     return -1;
   }
 
-  function parseEmphasis(s, i, opts, depth) {
+  function parseEmphasis(s, i, opts, depth, scan) {
     var ch = s.charAt(i);
     var run = countRun(s, i, ch);
     var after = s.charAt(i + run);
@@ -548,7 +842,7 @@ var KBMarkdown = (function () {
     if (ch === '_' && isAsciiAlnum(before)) return null;
 
     if (run >= 2) {
-      var strongClose = findEmphasisClose(s, i + 2, ch, 2);
+      var strongClose = findEmphasisClose(s, i + 2, ch, 2, scan, i);
       if (strongClose >= 0) {
         var strongText = s.slice(i + 2, strongClose);
         if (strongText && !/^[ \t]|[ \t]$/.test(strongText)) {
@@ -560,7 +854,7 @@ var KBMarkdown = (function () {
       }
     }
 
-    var emClose = findEmphasisClose(s, i + 1, ch, 1);
+    var emClose = findEmphasisClose(s, i + 1, ch, 1, scan, i);
     if (emClose >= 0) {
       var emText = s.slice(i + 1, emClose);
       if (emText && !/^[ \t]|[ \t]$/.test(emText)) {
@@ -574,7 +868,7 @@ var KBMarkdown = (function () {
     return null;
   }
 
-  function parseStrike(s, i, opts, depth) {
+  function parseStrike(s, i, opts, depth, scan) {
     if (s.charAt(i) !== '~' || s.charAt(i + 1) !== '~') return null;
     var after = s.charAt(i + 2);
     if (!after || isSpaceChar(after)) return null;
@@ -582,6 +876,7 @@ var KBMarkdown = (function () {
     var i2 = i + 2;
     var n = s.length;
     while (i2 < n) {
+      if (!scanCan(scan, i, i2)) return null;
       var c = s.charAt(i2);
       if (c === '\\') {
         i2 += 2;
@@ -589,7 +884,7 @@ var KBMarkdown = (function () {
       }
       if (c === '`') {
         var run = countRun(s, i2, '`');
-        var codeClose = findCodeClose(s, i2 + run, run);
+        var codeClose = findCodeClose(s, i2 + run, run, scan, i);
         i2 = codeClose >= 0 ? codeClose + run : i2 + run;
         continue;
       }
@@ -613,10 +908,12 @@ var KBMarkdown = (function () {
     return null;
   }
 
-  function findLabelEnd(s, from) {
+  function findLabelEnd(s, from, scan, origin) {
     var depth = 0;
     var i = from;
+    var start = origin === undefined ? from : origin;
     while (i < s.length) {
+      if (!scanCan(scan, start, i)) return -1;
       var c = s.charAt(i);
       if (c === '\\') {
         i += 2;
@@ -624,7 +921,7 @@ var KBMarkdown = (function () {
       }
       if (c === '`') {
         var run = countRun(s, i, '`');
-        var close = findCodeClose(s, i + run, run);
+        var close = findCodeClose(s, i + run, run, scan, start);
         i = close >= 0 ? close + run : i + run;
         continue;
       }
@@ -644,11 +941,13 @@ var KBMarkdown = (function () {
     return -1;
   }
 
-  function findParenEnd(s, open) {
+  function findParenEnd(s, open, scan, origin) {
     var depth = 0;
     var quote = '';
     var i = open;
+    var start = origin === undefined ? open : origin;
     while (i < s.length) {
+      if (!scanCan(scan, start, i)) return -1;
       var c = s.charAt(i);
       if (c === '\\') {
         i += 2;
@@ -745,13 +1044,13 @@ var KBMarkdown = (function () {
 
   // Reference-style links: [text][id], [text][], [text] and their image forms.
   // Definitions are collected once per document (see collectReferences).
-  function parseReferenceLinkOrImage(s, i, isImage, opts, depth) {
+  function parseReferenceLinkOrImage(s, i, isImage, opts, depth, scan) {
     var refs = opts && opts.refs;
     if (!refs) return null;
     if (!isImage && opts.noLinks) return null;
 
     var labelStart = isImage ? i + 2 : i + 1;
-    var labelEnd = findLabelEnd(s, labelStart);
+    var labelEnd = findLabelEnd(s, labelStart, scan, i);
     if (labelEnd < 0) return null;
 
     var label = s.slice(labelStart, labelEnd);
@@ -760,7 +1059,7 @@ var KBMarkdown = (function () {
     var refLabel = null;
 
     if (s.charAt(next) === '[') {
-      var refEnd = findLabelEnd(s, next + 1);
+      var refEnd = findLabelEnd(s, next + 1, scan, i);
       if (refEnd < 0) return null;
       var explicit = s.slice(next + 1, refEnd);
       refLabel = explicit.trim() ? explicit : label;
@@ -794,13 +1093,13 @@ var KBMarkdown = (function () {
     };
   }
 
-  function parseLinkOrImage(s, i, isImage, opts, depth) {
+  function parseLinkOrImage(s, i, isImage, opts, depth, scan) {
     var labelStart = isImage ? i + 2 : i + 1;
-    var labelEnd = findLabelEnd(s, labelStart);
+    var labelEnd = findLabelEnd(s, labelStart, scan, i);
     if (labelEnd < 0) return null;
     if (s.charAt(labelEnd + 1) !== '(') return null;
     var open = labelEnd + 1;
-    var close = findParenEnd(s, open);
+    var close = findParenEnd(s, open, scan, i);
     if (close < 0) return null;
 
     var raw = s.slice(i, close + 1);
@@ -1378,7 +1677,36 @@ var KBMarkdown = (function () {
 
   /* ------------------------------------------------------------ public API */
 
+  /* ------------------------------------------------- 引用链接点击兜底（P2-08）
+   * 引用渲染成 `<a class="kb-cite" ... href="#">`：浏览器默认行为是跳回页首，
+   * 把滚动位置和阅读状态一起打乱（各视图虽然都自己处理了点击，但总有没挂
+   * 处理器的地方，例如正文预览）。这里在 document 捕获阶段兜一次底：只
+   * preventDefault，不 stopPropagation，视图自己的跳转照常执行。
+   */
+  var citeClickGuard = false;
+
+  function guardCiteClicks() {
+    if (citeClickGuard) return;
+    if (typeof document === 'undefined' || !document ||
+        typeof document.addEventListener !== 'function') return;
+    citeClickGuard = true;
+    document.addEventListener('click', function (ev) {
+      var node = ev && ev.target;
+      var steps = 0;
+      while (node && steps < 12) {
+        if (node.classList && typeof node.classList.contains === 'function' &&
+            node.classList.contains('kb-cite')) {
+          if (typeof ev.preventDefault === 'function') ev.preventDefault();
+          return;
+        }
+        node = node.parentNode;
+        steps += 1;
+      }
+    }, true);
+  }
+
   function render(markdown) {
+    guardCiteClicks();
     var src = markdown == null ? '' : String(markdown);
     src = src.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
     src = src.split(HARD_BREAK).join('').replace(/\u0000/g, '');
@@ -1390,6 +1718,7 @@ var KBMarkdown = (function () {
   }
 
   function renderInline(text) {
+    guardCiteClicks();
     var src = text == null ? '' : String(text);
     src = src.replace(/\r\n?/g, '\n').split(HARD_BREAK).join('');
     return renderInlineRaw(src, {}, 0);
@@ -1496,17 +1825,63 @@ var KBUI = (function () {
   var e = React.createElement;
   var h = React.createElement;
 
+  // ---------- i18n ----------
+  var I18N = typeof KB_I18N === 'undefined' ? null : KB_I18N;
+
+  function t(key, fallback) {
+    if (I18N && typeof I18N.t === 'function') return I18N.t(key, fallback);
+    return fallback === undefined ? key : fallback;
+  }
+
+  function tmpl(text, vars) {
+    if (I18N && typeof I18N.fmt === 'function') return I18N.fmt(text, vars);
+    var out = String(text === undefined || text === null ? '' : text);
+    if (!vars) return out;
+    Object.keys(vars).forEach(function (name) {
+      out = out.split('{' + name + '}').join(String(vars[name]));
+    });
+    return out;
+  }
+
   // ---------- 样式注入 ----------
+  // P1-H6：样式片段热更新后必须替换旧 <style>，不能因为 id 命中就一直用旧 CSS。
   var stylesInjected = false;
+  var CSS_ATTR = 'data-kb-css';
+
+  function kbCssText() {
+    return (typeof __KB_CSS__ === 'string' ? __KB_CSS__ : '') + '';
+  }
+
+  function cssSignature(text) {
+    var hash = 0x811c9dc5;
+    for (var i = 0; i < text.length; i += 1) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return ('0000000' + hash.toString(16)).slice(-8) + ':' + text.length;
+  }
+
   function ensureStyles() {
-    if (stylesInjected || typeof document === 'undefined') return;
-    if (document.getElementById('kb-styles')) {
+    if (typeof document === 'undefined' || !document || !document.head) return;
+    var text = kbCssText();
+    var sig = cssSignature(text);
+    var existing =
+      typeof document.getElementById === 'function' ? document.getElementById('kb-styles') : null;
+    if (existing) {
+      var old = typeof existing.getAttribute === 'function' ? existing.getAttribute(CSS_ATTR) : null;
+      if (old !== sig) {
+        existing.textContent = text;
+        if (typeof existing.setAttribute === 'function') existing.setAttribute(CSS_ATTR, sig);
+      }
       stylesInjected = true;
       return;
     }
+    // 已经注入过、但这套 document 不支持按 id 查（测试 / 极简 DOM）：不要重复插。
+    if (stylesInjected) return;
     var style = document.createElement('style');
     style.id = 'kb-styles';
-    style.textContent = (typeof __KB_CSS__ === 'string' ? __KB_CSS__ : '') + '';
+    style.textContent = text;
+    if (typeof style.setAttribute === 'function') style.setAttribute(CSS_ATTR, sig);
     document.head.appendChild(style);
     stylesInjected = true;
   }
@@ -1798,7 +2173,7 @@ var KBUI = (function () {
       'div',
       { className: 'kb-empty' },
       h(Icon, { name: p.icon || 'book', size: 26 }),
-      h('div', { className: 'kb-empty-title' }, p.title || '这里还没有内容'),
+      h('div', { className: 'kb-empty-title' }, p.title || t('state.empty', '这里还没有内容')),
       p.desc ? h('div', { className: 'kb-empty-desc' }, p.desc) : null,
       p.action ? h('div', { className: 'kb-empty-action' }, p.action) : null
     );
@@ -1810,7 +2185,7 @@ var KBUI = (function () {
       'div',
       { className: 'kb-loading' },
       h('span', { className: 'kb-spin' }),
-      h('span', null, p.text || '加载中…')
+      h('span', null, p.text || t('state.loading', '加载中…'))
     );
   }
 
@@ -1829,44 +2204,160 @@ var KBUI = (function () {
         h('div', { className: 'kb-error-msg' }, msg),
         code ? h('div', { className: 'kb-error-code' }, code) : null
       ),
-      p.onRetry ? h(Btn, { size: 'sm', onClick: p.onRetry, icon: 'refresh' }, '重试') : null
+      p.onRetry
+        ? h(Btn, { size: 'sm', onClick: p.onRetry, icon: 'refresh' }, t('action.retry', '重试'))
+        : null
     );
+  }
+
+  // P2-07：Modal 的焦点陷阱 / 焦点还原 / 滚动锁 / aria-labelledby，
+  // 以及遮罩"按下与松开都在遮罩上"才关闭（避免拖选文本时误关）。
+  // P1-H5：Modal 打开数要能被阅读器读到，Esc 才有正确优先级。
+  var openModals = 0;
+  var modalSeq = 0;
+
+  function activeModals() {
+    return openModals;
+  }
+
+  var FOCUSABLE =
+    'a[href],area[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),iframe,object,embed,[tabindex]:not([tabindex="-1"]),[contenteditable="true"]';
+
+  function focusables(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return [];
+    var list = root.querySelectorAll(FOCUSABLE);
+    return Array.prototype.filter.call(list, function (node) {
+      return !!(node && node.offsetParent !== null && !node.disabled);
+    });
+  }
+
+  var ReactDOM = null;
+  function portalToBody(node) {
+    if (typeof document === 'undefined' || !document.body) return node;
+    if (!ReactDOM) {
+      try {
+        ReactDOM = require('react-dom');
+      } catch (err) {
+        ReactDOM = null;
+      }
+    }
+    if (ReactDOM && typeof ReactDOM.createPortal === 'function') return ReactDOM.createPortal(node, document.body);
+    return node;
   }
 
   function Modal(props) {
     var p = props || {};
+    var titleIdRef = React.useRef(null);
+    if (titleIdRef && titleIdRef.current === null) {
+      modalSeq += 1;
+      titleIdRef.current = 'kb-modal-title-' + modalSeq;
+    }
+    var titleId = (titleIdRef && titleIdRef.current) || 'kb-modal-title';
+    var dialogRef = React.useRef(null);
+    var downOnMaskRef = React.useRef(false);
+
     React.useEffect(function () {
-      function onKey(ev) {
-        if (ev.key === 'Escape' && p.onClose) p.onClose();
+      openModals += 1;
+      var previous = typeof document !== 'undefined' ? document.activeElement : null;
+      var body = typeof document !== 'undefined' && document ? document.body : null;
+      var prevOverflow = body && body.style ? body.style.overflow : '';
+      if (body && body.style) body.style.overflow = 'hidden';
+
+      // 初始焦点：优先第一个可聚焦子元素，退化为对话框本身。
+      var dialog = dialogRef && dialogRef.current;
+      var first = focusables(dialog)[0];
+      try {
+        if (first && typeof first.focus === 'function') first.focus();
+        else if (dialog && typeof dialog.focus === 'function') dialog.focus();
+      } catch (err) {
+        /* 不能聚焦就保持原焦点 */
       }
-      document.addEventListener('keydown', onKey);
+
+      function onKey(ev) {
+        if (!ev) return;
+        if (ev.key === 'Escape') {
+          if (p.onClose) {
+            ev.preventDefault();
+            p.onClose();
+          }
+          return;
+        }
+        if (ev.key !== 'Tab') return;
+        var nodes = focusables(dialogRef && dialogRef.current);
+        if (!nodes.length) return;
+        var firstNode = nodes[0];
+        var lastNode = nodes[nodes.length - 1];
+        var current = typeof document !== 'undefined' ? document.activeElement : null;
+        if (ev.shiftKey) {
+          if (current === firstNode || !current || !dialogRef.current.contains(current)) {
+            ev.preventDefault();
+            lastNode.focus();
+          }
+        } else if (current === lastNode) {
+          ev.preventDefault();
+          firstNode.focus();
+        }
+      }
+
+      document.addEventListener('keydown', onKey, true);
       return function () {
-        document.removeEventListener('keydown', onKey);
+        document.removeEventListener('keydown', onKey, true);
+        openModals = Math.max(0, openModals - 1);
+        if (body && body.style) body.style.overflow = prevOverflow;
+        try {
+          if (previous && typeof previous.focus === 'function' && document.contains(previous)) previous.focus();
+        } catch (err) {
+          /* 原焦点节点已不存在 */
+        }
       };
     }, [p.onClose]);
-    return h(
+
+    var dialog = h(
       'div',
       {
-        className: 'kb-modal-mask',
-        onMouseDown: function (ev) {
-          if (ev.target === ev.currentTarget && p.onClose) p.onClose();
-        }
+        className: cls('kb-modal', p.className),
+        style: { width: p.width || 520 },
+        role: 'dialog',
+        'aria-modal': 'true',
+        'aria-labelledby': titleId,
+        tabIndex: -1,
+        ref: dialogRef
       },
       h(
         'div',
-        { className: cls('kb-modal', p.className), style: { width: p.width || 520 }, role: 'dialog', 'aria-modal': 'true' },
+        { className: 'kb-modal-head' },
+        h('div', { className: 'kb-modal-title', id: titleId }, p.title),
         h(
-          'div',
-          { className: 'kb-modal-head' },
-          h('div', { className: 'kb-modal-title' }, p.title),
-          h(
-            'button',
-            { type: 'button', className: 'kb-icon-btn', onClick: p.onClose, 'aria-label': '关闭' },
-            h(Icon, { name: 'close', size: 14 })
-          )
-        ),
-        h('div', { className: 'kb-modal-body' }, p.children),
-        p.footer ? h('div', { className: 'kb-modal-foot' }, p.footer) : null
+          'button',
+          {
+            type: 'button',
+            className: 'kb-icon-btn',
+            onClick: p.onClose,
+            'aria-label': t('action.close', '关闭')
+          },
+          h(Icon, { name: 'close', size: 14 })
+        )
+      ),
+      h('div', { className: 'kb-modal-body' }, p.children),
+      p.footer ? h('div', { className: 'kb-modal-foot' }, p.footer) : null
+    );
+
+    return portalToBody(
+      h(
+        'div',
+        {
+          className: 'kb-modal-mask',
+          onMouseDown: function (ev) {
+            downOnMaskRef.current = ev.target === ev.currentTarget;
+          },
+          onClick: function (ev) {
+            // P2-07：不在 mousedown 里直接关，必须按下与松开都落在遮罩上。
+            var bothOnMask = downOnMaskRef.current && ev.target === ev.currentTarget;
+            downOnMaskRef.current = false;
+            if (bothOnMask && p.onClose) p.onClose();
+          }
+        },
+        dialog
       )
     );
   }
@@ -1880,11 +2371,11 @@ var KBUI = (function () {
       footer: h(
         'div',
         { className: 'kb-modal-actions' },
-        h(Btn, { onClick: p.onCancel }, p.cancelText || '取消'),
+        h(Btn, { onClick: p.onCancel }, p.cancelText || t('action.cancel', '取消')),
         h(
           Btn,
           { kind: p.danger ? 'danger' : 'primary', onClick: p.onOk, loading: p.loading },
-          p.okText || '确定'
+          p.okText || t('action.confirm', '确定')
         )
       )
     }, h('div', { className: 'kb-confirm-desc' }, p.desc));
@@ -1995,6 +2486,9 @@ var KBUI = (function () {
   }
 
   return {
+    t: t,
+    tmpl: tmpl,
+    activeModals: activeModals,
     ensureStyles: ensureStyles,
     Icon: Icon,
     Btn: Btn,
@@ -2086,6 +2580,37 @@ var KBViews = (function () {
     network: '连不上知识管家服务（daemon 可能没启动）。',
     internal: '服务内部错误，请查看 daemon 日志。'
   };
+
+  // 视图里也要能取词条：20-common 的 KBUI 暴露了 t / tmpl（P1-H6），
+  // 取不到时退回中文文案，保证老宿主上不会显示成键名。
+  function t(key, fallback) {
+    try {
+      if (KBUI && typeof KBUI.t === 'function') return KBUI.t(key, fallback);
+    } catch (e) {
+      /* 忽略 */
+    }
+    return fallback;
+  }
+
+  function tmpl(text, vars) {
+    try {
+      if (KBUI && typeof KBUI.tmpl === 'function') return KBUI.tmpl(text, vars);
+    } catch (e) {
+      /* 忽略 */
+    }
+    var out = String(text === undefined || text === null ? '' : text);
+    if (!vars) return out;
+    Object.keys(vars).forEach(function (name) {
+      out = out.split('{' + name + '}').join(String(vars[name]));
+    });
+    return out;
+  }
+
+  // P2-06：列表窗口大小。服务端目前忽略 limit/offset，客户端必须自己分页，
+  // 并且把「还有多少没显示」说清楚——静默截断比慢更糟。
+  var DOC_PAGE_SIZE = 80;
+  var NOTE_PAGE_SIZE = 50;
+  var LINE_PAGE_SIZE = 50;
 
   // ---------- 小工具 ----------
   function enc(value) {
@@ -2940,6 +3465,13 @@ var KBViews = (function () {
     var refreshTick = props.refreshTick;
 
     var [q, setQ] = useState('');
+    // 输入组件既可能给字符串（KBUI.Input），也可能给原生事件（测试/旧宿主）；
+    // 统一收敛成字符串，避免 q.trim 在事件对象上炸掉。
+    function setQuery(value) {
+      if (typeof value === 'string') setQ(value);
+      else if (value && value.target && typeof value.target.value === 'string') setQ(value.target.value);
+      else setQ('');
+    }
     var [format, setFormat] = useState('');
     var [sort, setSort] = useState('updated');
     var [selectedId, setSelectedId] = useState(null);
@@ -2960,7 +3492,14 @@ var KBViews = (function () {
     var alive = useAlive();
 
     function docsPath() {
-      return '/collections/' + enc(collection) + '/docs' + KBApi.qs({ store: store });
+      // P2-06：把分页意图告诉服务端（limit/offset 是契约里预留的查询参数，
+      // 老 daemon 会忽略；客户端另有窗口兜底，绝不静默少显示）。
+      return (
+        '/collections/' +
+        enc(collection) +
+        '/docs' +
+        KBApi.qs({ store: store, limit: DOC_PAGE_SIZE, offset: 0 })
+      );
     }
 
     var docsState = KBUI.useAsync(
@@ -2972,6 +3511,15 @@ var KBViews = (function () {
     );
 
     var allDocs = (docsState.data && docsState.data.docs) || [];
+
+    // P2-06 列表窗口：先画一屏，剩下的用「加载更多」增量展开。
+    var [docShown, setDocShown] = useState(DOC_PAGE_SIZE);
+    useEffect(
+      function () {
+        setDocShown(DOC_PAGE_SIZE);
+      },
+      [collection, store, q, format, sort, refreshTick]
+    );
 
     var formats = useMemo(
       function () {
@@ -3004,13 +3552,21 @@ var KBViews = (function () {
       function () {
         var indexed = 0;
         var failed = 0;
+        var sources = 0;
+        var notes = 0;
         allDocs.forEach(function (d) {
+          // P2-14：doc 表里同时有资料与笔记（kind=note），
+          // 拿 allDocs.length 当「资料数」会把笔记算进去。
+          if (String(d.kind || '').toLowerCase() === 'note') notes += 1;
+          else sources += 1;
           var st = docStatus(d.status || '');
           if (st.text === '已索引') indexed += 1;
           else if (st.text === '失败' || st.text === '缺失') failed += 1;
         });
         return {
           total: allDocs.length,
+          sources: sources,
+          notes: notes,
           indexed: indexed,
           failed: failed,
           pending: Math.max(0, allDocs.length - indexed - failed)
@@ -3041,6 +3597,8 @@ var KBViews = (function () {
       },
       [allDocs, q, format, sort]
     );
+
+    var shownDocs = filtered.slice(0, docShown);
 
     var selectedDoc = useMemo(
       function () {
@@ -3221,6 +3779,14 @@ var KBViews = (function () {
           setDeleteTarget(null);
           if (selectedId === target.doc_id) setSelectedId(null);
           invalidateDocsCache();
+          // P2-02：删掉的资料如果还开在阅读器里，pdfinfo 缓存（页数/映射）也要作废。
+          try {
+            if (typeof KBReader !== 'undefined' && KBReader && typeof KBReader.invalidate === 'function') {
+              KBReader.invalidate(target.doc_id);
+            }
+          } catch (e) {
+            /* 阅读器未安装时忽略 */
+          }
           toast('ok', '已移到回收站');
           docsState.reload();
         },
@@ -3357,7 +3923,7 @@ var KBViews = (function () {
         h(KBUI.Input, {
           value: q,
           placeholder: '搜索标题 / slug',
-          onChange: setQ
+          onChange: setQuery
         })
       ),
       h(
@@ -3415,13 +3981,15 @@ var KBViews = (function () {
     var statsLine = h(
       'div',
       { className: 'kbx-doc-stats' },
-      h('span', null, counts.total + ' 份资料'),
+      // P2-14：/docs 里资料与笔记都算一行，不能拿总行数冒充「资料数」。
+      h('span', null, counts.sources + ' 份资料'),
+      counts.notes ? h('span', { className: 'kbx-muted' }, '· ' + counts.notes + ' 条笔记') : null,
       h('span', { className: 'kbx-doc-stat-dot' }, '·'),
       h('span', null, '已索引 ' + counts.indexed),
       h('span', { className: 'kbx-doc-stat-dot' }, '·'),
       h('span', null, '待处理 ' + counts.pending),
       counts.failed ? h('span', { className: 'kbx-doc-stat-failed' }, '· 失败 ' + counts.failed) : null,
-      q || format ? h('span', { className: 'kbx-muted' }, '· 当前筛选 ' + filtered.length + ' 份') : null
+      q || format ? h('span', { className: 'kbx-muted' }, '· 当前筛选 ' + filtered.length + ' 条') : null
     );
 
     var selectedBlock = selectedDoc
@@ -3502,7 +4070,7 @@ var KBViews = (function () {
           h('div', { className: 'kbx-doc-cell', role: 'columnheader' }, '更新时间'),
           h('div', { className: 'kbx-doc-cell kbx-doc-actions', role: 'columnheader' }, '操作')
         ),
-        filtered.map(function (d) {
+        shownDocs.map(function (d) {
           var st = docStatus(d.status);
           var ocr = ocrMap[d.doc_id] || null;
           return h(
@@ -3590,6 +4158,26 @@ var KBViews = (function () {
       );
     }
 
+    var docsRemaining = Math.max(0, filtered.length - shownDocs.length);
+    var loadMoreBlock = docsRemaining
+      ? h(
+          'div',
+          { className: 'kbx-loadmore' },
+          h('span', { className: 'kbx-muted' }, tmpl(t('state.remaining', '还有 {n} 条未显示'), { n: docsRemaining })),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              icon: 'arrow',
+              onClick: function () {
+                setDocShown(docShown + DOC_PAGE_SIZE);
+              }
+            },
+            t('action.loadMore', '加载更多')
+          )
+        )
+      : null;
+
     return h(
       'div',
       { className: 'kbx kbx-sources' },
@@ -3599,6 +4187,7 @@ var KBViews = (function () {
       uploadsBlock,
       selectedBlock,
       listBody,
+      loadMoreBlock,
       deleteTarget
         ? h(KBUI.Confirm, {
             title: '移到回收站',
@@ -3749,7 +4338,7 @@ var KBViews = (function () {
         '/collections/' +
         enc(collection) +
         '/notes' +
-        KBApi.qs({ store: store, line: lineFilter, type: typeFilter, q: q })
+        KBApi.qs({ store: store, line: lineFilter, type: typeFilter, q: q, limit: NOTE_PAGE_SIZE, offset: 0 })
       );
     }
 
@@ -3764,7 +4353,10 @@ var KBViews = (function () {
     var linesState = KBUI.useAsync(
       function () {
         if (!collection) return Promise.resolve({ lines: [] });
-        return KBApi.req('GET', '/collections/' + enc(collection) + '/lines' + KBApi.qs({ store: store }));
+        return KBApi.req(
+          'GET',
+          '/collections/' + enc(collection) + '/lines' + KBApi.qs({ store: store, limit: LINE_PAGE_SIZE, offset: 0 })
+        );
       },
       [collection, store, refreshTick]
     );
@@ -3962,6 +4554,15 @@ var KBViews = (function () {
     );
 
     var allNotes = (notesState.data && notesState.data.notes) || [];
+    // P2-06：笔记列表窗口，超出部分用「加载更多」展开。
+    var [noteShown, setNoteShown] = useState(NOTE_PAGE_SIZE);
+    useEffect(
+      function () {
+        setNoteShown(NOTE_PAGE_SIZE);
+      },
+      [collection, store, lineFilter, typeFilter, q, refreshTick]
+    );
+    var shownNotes = allNotes.slice(0, noteShown);
     var listBody;
     if (notesState.loading && !notesState.data) {
       listBody = h(KBUI.Loading, { text: '正在读取笔记…' });
@@ -3994,7 +4595,7 @@ var KBViews = (function () {
       listBody = h(
         'div',
         { className: 'kbx-list' },
-        allNotes.map(function (n) {
+        shownNotes.map(function (n) {
           var tags = Array.isArray(n.tags) ? n.tags : [];
           return h(
             'div',
@@ -4189,6 +4790,26 @@ var KBViews = (function () {
       );
     }
 
+    var notesRemaining = Math.max(0, allNotes.length - shownNotes.length);
+    var notesLoadMore = notesRemaining
+      ? h(
+          'div',
+          { className: 'kbx-loadmore' },
+          h('span', { className: 'kbx-muted' }, tmpl(t('state.remaining', '还有 {n} 条未显示'), { n: notesRemaining })),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              icon: 'arrow',
+              onClick: function () {
+                setNoteShown(noteShown + NOTE_PAGE_SIZE);
+              }
+            },
+            t('action.loadMore', '加载更多')
+          )
+        )
+      : null;
+
     return h(
       'div',
       { className: 'kbx kbx-notes' },
@@ -4196,7 +4817,7 @@ var KBViews = (function () {
       h(
         'div',
         { className: 'kbx-split' },
-        h('div', { className: 'kbx-pane kbx-listpane' }, listBody),
+        h('div', { className: 'kbx-pane kbx-listpane' }, listBody, notesLoadMore),
         h('div', { className: 'kbx-pane kbx-reader' }, reader)
       ),
       creating
@@ -4345,7 +4966,19 @@ var KBViews = (function () {
     var linesState = KBUI.useAsync(
       function () {
         if (!collection) return Promise.resolve({ lines: [] });
-        return KBApi.req('GET', '/collections/' + enc(collection) + '/lines' + KBApi.qs({ store: store }));
+        return KBApi.req(
+          'GET',
+          '/collections/' + enc(collection) + '/lines' + KBApi.qs({ store: store, limit: LINE_PAGE_SIZE, offset: 0 })
+        );
+      },
+      [collection, store, refreshTick]
+    );
+
+    // P2-06：学习线列表窗口，超出部分用「加载更多」展开。
+    var [lineShown, setLineShown] = useState(LINE_PAGE_SIZE);
+    useEffect(
+      function () {
+        setLineShown(LINE_PAGE_SIZE);
       },
       [collection, store, refreshTick]
     );
@@ -4711,6 +5344,7 @@ var KBViews = (function () {
       listView = h(KBUI.ErrorBox, { error: linesState.error, onRetry: linesState.reload });
     } else {
       var allLines = (linesState.data && linesState.data.lines) || [];
+      var shownLines = allLines.slice(0, lineShown);
       if (!allLines.length) {
         listView = h(KBUI.Empty, {
           icon: 'line',
@@ -4721,7 +5355,7 @@ var KBViews = (function () {
         listView = h(
           'div',
           { className: 'kbx-line-grid' },
-          allLines.map(function (l) {
+          shownLines.map(function (l) {
             var st = lineStatus(l.status);
             var cur = l.current || null;
             return h(
@@ -4769,6 +5403,26 @@ var KBViews = (function () {
       }
     }
 
+    var lineRemaining = Math.max(0, ((linesState.data && linesState.data.lines) || []).length - lineShown);
+    var lineLoadMore = lineRemaining
+      ? h(
+          'div',
+          { className: 'kbx-loadmore' },
+          h('span', { className: 'kbx-muted' }, tmpl(t('state.remaining', '还有 {n} 条未显示'), { n: lineRemaining })),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              icon: 'arrow',
+              onClick: function () {
+                setLineShown(lineShown + LINE_PAGE_SIZE);
+              }
+            },
+            t('action.loadMore', '加载更多')
+          )
+        )
+      : null;
+
     return h(
       'div',
       { className: 'kbx kbx-lines' },
@@ -4802,7 +5456,8 @@ var KBViews = (function () {
                 )
               )
             ),
-            listView
+            listView,
+            lineLoadMore
           ),
       docPreview
         ? h(DocPreview, {
@@ -4961,7 +5616,7 @@ var KBViews = (function () {
         h(KBUI.Input, {
           value: q,
           placeholder: '搜索资料与笔记，回车执行，例如：半终止 延留',
-          onChange: setQ
+          onChange: setQuery
         }),
         h(
           KBUI.Btn,
@@ -5331,6 +5986,15 @@ var KBShell = (function () { 'use strict';
   }
 
   function t(key, fallback) {
+    // P1-H6：以前这里固定读 KB_LOCALE.zh，切到 en 也还是中文；
+    // 统一走 KB_I18N（05-locale.js），按 <html lang>/navigator 选词典。
+    try {
+      if (typeof KB_I18N !== 'undefined' && KB_I18N && typeof KB_I18N.t === 'function') {
+        return KB_I18N.t(key, fallback);
+      }
+    } catch (e) {
+      /* 忽略：locale 只是可选增强 */
+    }
     try {
       if (typeof KB_LOCALE !== 'undefined' && KB_LOCALE && KB_LOCALE.zh && KB_LOCALE.zh[key]) {
         return KB_LOCALE.zh[key];
@@ -5339,6 +6003,22 @@ var KBShell = (function () { 'use strict';
       /* 忽略：locale 只是可选增强 */
     }
     return fallback;
+  }
+
+  function tmpl(text, vars) {
+    try {
+      if (typeof KB_I18N !== 'undefined' && KB_I18N && typeof KB_I18N.fmt === 'function') {
+        return KB_I18N.fmt(text, vars);
+      }
+    } catch (e) {
+      /* 忽略 */
+    }
+    var out = String(text === undefined || text === null ? '' : text);
+    if (!vars) return out;
+    Object.keys(vars).forEach(function (name) {
+      out = out.split('{' + name + '}').join(String(vars[name]));
+    });
+    return out;
   }
 
   function errText(err) {
@@ -7848,6 +8528,15 @@ var KBShell = (function () { 'use strict';
       setErr(null);
       try {
         await KBApi.req('POST', '/admin/reload', {});
+        // P2-02：目录重建后 pdfinfo 缓存（页数 / 书页→PDF 映射 / page_offset）
+        // 全部作废，否则阅读器还按旧映射跳页。
+        try {
+          if (typeof KBReader !== 'undefined' && KBReader && typeof KBReader.invalidate === 'function') {
+            KBReader.invalidate();
+          }
+        } catch (e) {
+          /* 阅读器未安装时忽略 */
+        }
         UI.notify('ok', '仓库登记已重新加载');
         if (props.onRefresh) props.onRefresh();
       } catch (e) {
@@ -8093,16 +8782,103 @@ var KBShell = (function () { 'use strict';
         h(
           'div',
           null,
-          h('h2', { className: 'kb-screen-title' }, '设置'),
-          h('p', { className: 'kb-screen-sub' }, '仓库、资料库、密钥、模型与索引维护')
+          h('h2', { className: 'kb-screen-title' }, t('settings.title', '设置')),
+          h('p', { className: 'kb-screen-sub' }, t('settings.subtitle', '仓库、资料库、密钥、模型与索引维护'))
         )
       ),
       h(StoresSection, props),
       h(CollectionsSection, props),
       h(CredentialSection, props),
+      h(McpSection, props),
       h(ModelsSection, props),
       h(AgentSection, props),
       h(MaintenanceSection, props)
+    );
+  }
+
+  // ---------- MCP 工具源状态（P1-R2） ----------
+  //
+  // MCP server 由 DSH 按 cordis.patch.yml 启动，插件自己起不了也杀不掉，
+  // 所以这里只展示 Host 能诚实报告的就绪信息（脚本/Python 是否在位、
+  // /ping 的 python_error），并给出修复顺序。不要写成「MCP 已连接」。
+  function McpSection(props) {
+    var UI = KBUI;
+    var ping = useFetch(function () {
+      return KBApi.req('GET', '/ping');
+    }, [props.refreshTick]);
+    var data = ping.data || {};
+    var mcp = data.mcp || null;
+    var pythonError = data.python_error || null;
+    var ready = !!(mcp && mcp.ready) && !pythonError;
+
+    var facts = [];
+    if (mcp && mcp.script) {
+      facts.push(tmpl(t('settings.mcp.script', '服务脚本：{path}'), { path: mcp.script }));
+    }
+    if (mcp && mcp.python) {
+      facts.push(tmpl(t('settings.mcp.python', 'Python：{path}'), { path: mcp.python }));
+    }
+
+    var problems = [];
+    if (pythonError) problems.push(String(pythonError));
+    if (mcp && mcp.error) problems.push(String(mcp.error));
+
+    return h(
+      UI.Section,
+      {
+        title: t('settings.mcp.title', 'MCP 工具源'),
+        desc: t('settings.mcp.tools', 'agent 侧工具名形如 mcp__kb__kb_search。')
+      },
+      h(
+        'div',
+        { className: 'kb-row kb-row-between' },
+        h(
+          'span',
+          { className: 'kb-row' },
+          h(UI.StatusDot, { state: ready ? 'ready' : 'down' }),
+          h(
+            'span',
+            { style: { marginLeft: 8 } },
+            ready ? t('settings.mcp.ok', '配置就绪') : t('settings.mcp.warn', '未就绪')
+          )
+        ),
+        h(
+          UI.Btn,
+          { size: 'sm', icon: 'refresh', onClick: function () { ping.reload(); } },
+          t('settings.mcp.recheck', '重新检查')
+        )
+      ),
+      facts.length
+        ? h(
+            'div',
+            { className: 'kb-muted', style: { marginTop: 8 } },
+            facts.map(function (line, i) {
+              return h('div', { key: 'mcp-fact-' + i }, line);
+            })
+          )
+        : null,
+      problems.length
+        ? h(
+            'div',
+            { className: 'kb-error', role: 'alert', style: { marginTop: 8 } },
+            h(UI.Icon, { name: 'warn', size: 15 }),
+            h(
+              'div',
+              { className: 'kb-error-body' },
+              problems.map(function (line, i) {
+                return h('div', { key: 'mcp-problem-' + i, className: 'kb-error-msg' }, line);
+              })
+            )
+          )
+        : null,
+      h(
+        'p',
+        { className: 'kb-muted', style: { marginTop: 8 } },
+        t(
+          'settings.mcp.hint',
+          'MCP 由 DSH 按 cordis.patch.yml 启动。缺 kb_* 工具时：npm run setup 建 venv → npm run paths 写本机路径 → npm run paths:check 确认无旧路径 → 重启 DSH。'
+        )
+      )
     );
   }
 
@@ -8128,55 +8904,83 @@ var KBShell = (function () { 'use strict';
       setBusy(Object.keys(patch)[0]);
       KBApi.req('POST', '/settings', patch)
         .then(function () {
-          UI.notify('ok', '已保存');
+          UI.notify('ok', t('agent.settings.saved', '已保存'));
           fetched.reload();
         })
         .catch(function (err) {
-          UI.notify('err', err && err.message ? err.message : '保存失败');
+          UI.notify(
+            'err',
+            err && err.message ? err.message : t('agent.settings.saveFailed', '保存失败')
+          );
         })
         .then(function () {
           setBusy(null);
         });
     }
 
+    // P1-H6：这些行以前写死中文，切到 en 还是中文；现在统一走 t()。
+    // agentAutoAttach 是三个对话入口的总开关（46-agent.js 的 sync() 会读它）。
     var rows = [
       {
+        key: 'agentAutoAttach',
+        label: t('agent.settings.autoAttach', '自动挂载对话入口'),
+        hint: t(
+          'agent.settings.autoAttachHint',
+          '总开关：关掉后输入框状态条、回答后的「存笔记」按钮、轮末提示都不再挂载。'
+        )
+      },
+      {
         key: 'agentTools',
-        label: '把知识库挂给每个 agent',
-        hint: '开启后，所有会话都能调用 kb_search / kb_get / kb_note_save / kb_jump 四个工具。'
+        label: t('agent.tools.label', '把知识库挂给每个 agent'),
+        hint: t(
+          'agent.tools.hint',
+          '开启后，所有会话都能调用 kb_search / kb_get / kb_note_save / kb_jump 四个工具。'
+        )
       },
       {
         key: 'agentPrompt',
-        label: '在系统提示里提醒「先查库再回答」',
-        hint: '让 agent 在涉及书目、术语、谱例、页码的问题上先检索，而不是凭记忆作答。'
+        label: t('agent.prompt.label', '在系统提示里提醒「先查库再回答」'),
+        hint: t(
+          'agent.prompt.hint',
+          '让 agent 在涉及书目、术语、谱例、页码的问题上先检索，而不是凭记忆作答。'
+        )
       },
       {
         key: 'noteSuggest',
-        label: '允许 agent 主动存笔记',
-        hint: '讨论出结论时，agent 可以把要点整理进知识库（正文带引用，不抄对话）。'
+        label: t('agent.noteSuggest.label', '允许 agent 主动存笔记'),
+        hint: t(
+          'agent.noteSuggest.hint',
+          '讨论出结论时，agent 可以把要点整理进知识库（正文带引用，不抄对话）。'
+        )
       },
       {
         key: 'dockBar',
-        label: '在对话页显示状态条',
-        hint: '输入框上方一行：当前资料库、索引状态、学习线进度、最近笔记，以及「搜索 / 存笔记 / 面板」。'
+        label: t('agent.dockBar.label', '在对话页显示状态条'),
+        hint: t(
+          'agent.dockBar.hint',
+          '输入框上方一行：当前资料库、索引状态、学习线进度、最近笔记，以及「搜索 / 存笔记 / 面板」。'
+        )
       },
       {
         key: 'saveAction',
-        label: '每条回答后给「存笔记」按钮',
-        hint: '点一下就能把这段回答整理成笔记，同一段重复点不会存第二份。'
+        label: t('agent.saveAction.label', '每条回答后给「存笔记」按钮'),
+        hint: t('agent.saveAction.hint', '点一下就能把这段回答整理成笔记，同一段重复点不会存第二份。')
       },
       {
         key: 'turnSuggest',
-        label: '一轮结束时提示存笔记',
-        hint: '本轮查过资料或引用了原文时，在回答下方提示「值得留成笔记吗」。'
+        label: t('agent.turnSuggest.label', '一轮结束时提示存笔记'),
+        hint: t('agent.turnSuggest.hint', '本轮查过资料或引用了原文时，在回答下方提示「值得留成笔记吗」。')
       }
     ];
 
     return h(
       UI.Section,
       {
-        title: 'Agent 集成',
-        desc: '知识管家与每个新建 agent / 对话的关系（全局设置，关掉即彻底下线）'
+        title: t('agent.settings.title', 'Agent 集成'),
+        desc: t(
+          'agent.settings.desc',
+          '知识管家与每个新建 agent / 对话的关系（全局设置，关掉即彻底下线）'
+        )
       },
       h(
         'div',
@@ -8202,9 +9006,18 @@ var KBShell = (function () { 'use strict';
       h(
         'p',
         { className: 'kb-muted kb-agent-foot' },
-        '当前状态：' +
-          (data.agentTools === false ? '已关闭，agent 完全看不到知识库' : '已开启，新会话自动带上知识库能力') +
-          '。改完立刻对新会话生效；已经在跑的会话在下一轮提示组装时生效。'
+        tmpl(
+          t(
+            'agent.settings.foot',
+            '当前状态：{state}。改完立刻对新会话生效；已经在跑的会话在下一轮提示组装时生效。'
+          ),
+          {
+            state:
+              data.agentTools === false
+                ? t('agent.settings.off', '已关闭，agent 完全看不到知识库')
+                : t('agent.settings.on', '已开启，新会话自动带上知识库能力')
+          }
+        )
       )
     );
   }
@@ -8878,6 +9691,9 @@ var KBReader = (function () {
   var FALLBACK_BASE = '/api/knowledge-butler';
   var DEFAULT_DPI = 150;
   var FALLBACK_TITLE = '未命名资料';
+  // P1-H3：iframe 对 404/断网也会触发 load，光靠 onLoad 分不出失败，
+  // 所以挂 iframe 前先用 Range 探测一次（8000ms 超时）。
+  var PDF_PROBE_TIMEOUT = 8000;
 
   // 标签状态：{docId, page, title, mode:'pdf'|'page', pages}
   var tabs = [];
@@ -8888,17 +9704,76 @@ var KBReader = (function () {
   var infoPages = {};
   // 书页 → PDF 页的逐页映射（老语料里不少书是分段偏移，没这张表跳不准）。
   var infoPdfMap = {};
+  // P2-03：每本书都会往这三个表里写一条，长会话里会一直涨；只保留最近 64 本。
+  var INFO_CACHE_MAX = 64;
+
+  function capInfo(obj) {
+    if (!obj) return obj;
+    var keys = Object.keys(obj);
+    for (var i = 0; i < keys.length - INFO_CACHE_MAX; i += 1) delete obj[keys[i]];
+    return obj;
+  }
+  // 没有 book_to_pdf 时用 page_offset 兜底：{kind:'same'|'offset'|'unknown'|'spread', delta}
+  var infoOffset = {};
+  // 跨页扫描的页数关系（span vs pages），用来判断「书页=PDF 页」还是 ceil(book/2)
+  var infoSpread = {};
+  // P2-03：pdfinfo 缓存按文档数设上限，长会话翻很多本书也不会无限涨。
+  var MAX_INFO_DOCS = 200;
+
+  function touchInfo(key) {
+    var known = Object.prototype.hasOwnProperty.call(infoPages, key);
+    if (known) return;
+    var keys = Object.keys(infoPages);
+    if (keys.length < MAX_INFO_DOCS) return;
+    var drop = keys[0];
+    delete infoPages[drop];
+    delete infoPdfMap[drop];
+    delete infoOffset[drop];
+    delete infoSpread[drop];
+  }
 
   function pdfPageOf(docId, bookPage) {
-    var map = infoPdfMap[String(docId)];
+    var key = String(docId);
+    var page = normalizePage(bookPage);
+    // 1) 逐页映射最准；命不中继续走 page_offset（与服务端 book_page_to_pdf 同序），
+    //    不能在这里把书页直接当 PDF 页返回。
+    var map = infoPdfMap[key];
     if (map) {
-      var hit = map[String(bookPage)];
+      var hit = map[String(page)];
       if (hit !== undefined && hit !== null) {
         var n = toInt(hit, 0);
         if (n > 0) return n;
       }
     }
-    return bookPage;
+    // 2) page_offset：delta 约定是「书页 - PDF 页」，所以 pdf = book - delta。
+    var offset = infoOffset[key] || { kind: 'same' };
+    var kind = offset.kind || 'same';
+    if (kind === 'offset') {
+      var pdfPage = page - toInt(offset.delta, 0);
+      return pdfPage >= 1 ? pdfPage : null;
+    }
+    if (kind === 'same') return page;
+    if (kind === 'unknown') {
+      // 分段公式（book = a*pdf + b）客户端不解析：绝不猜。
+      return null;
+    }
+    // 3) spread：按书页跨度与 PDF 页数的关系判断（与服务端一致）。
+    if (kind === 'spread' || offset.spread) {
+      var meta = infoSpread[key];
+      if (meta) {
+        var pages = toInt(meta.pages, 0);
+        var range = meta.bookRange;
+        if (pages > 0 && range && range.length === 2) {
+          var span = toInt(range[1], 0) - toInt(range[0], 0) + 1;
+          if (span <= pages * 1.2) return page;
+          if (Math.abs(span - pages * 2) <= Math.max(1, Math.round(pages * 0.02))) {
+            return Math.ceil(page / 2);
+          }
+        }
+      }
+      return null;
+    }
+    return null;
   }
 
   // ---------- 小工具 ----------
@@ -8915,10 +9790,19 @@ var KBReader = (function () {
   }
 
   function errText(err) {
-    if (!err) return '服务没有响应';
+    if (!err) return UI.t('reader.fail.network', '服务没有响应');
     if (typeof err === 'string') return err;
     if (err.message) return String(err.message);
     return String(err);
+  }
+
+  /** 文案：优先字典，缺键用中文兜底（en 字典由 05-locale.js 保证同键）。 */
+  function T(key, fallback) {
+    return UI && typeof UI.t === 'function' ? UI.t(key, fallback) : fallback;
+  }
+
+  function TPL(text, vars) {
+    return UI && typeof UI.tmpl === 'function' ? UI.tmpl(text, vars) : text;
   }
 
   function notify(kind, text) {
@@ -8986,7 +9870,8 @@ var KBReader = (function () {
     // 因为 Chrome 内置 PDF 阅读器只在首次加载时解析 #page 片段。
     // 片段里的页码必须是 PDF 页码，书页要靠 book_to_pdf 换算。
     var pdfPage = pdfPageOf(docId, page);
-    return apiBase() + '/docs/' + enc(docId) + '/pdf#page=' + pdfPage + '&view=FitH&toolbar=1';
+    var fragment = pdfPage ? '#page=' + pdfPage + '&view=FitH&toolbar=1' : '';
+    return apiBase() + '/docs/' + enc(docId) + '/pdf' + fragment;
   }
 
   function pageUrl(docId, page) {
@@ -8995,9 +9880,11 @@ var KBReader = (function () {
 
   // ---------- 页数（逐页模式显示「共 N 页」） ----------
 
-  function loadInfo(docId) {
+  function loadInfo(docId, force) {
     var key = String(docId);
-    if (!key || infoLoading[key] || infoPages[key]) return;
+    if (!key) return;
+    if (infoLoading[key]) return;
+    if (!force && infoPages[key]) return;
     var pending;
     try {
       pending = KBApi.req('GET', '/docs/' + enc(key) + '/pdfinfo');
@@ -9019,14 +9906,27 @@ var KBReader = (function () {
         // iframe 里放的是书页号，映射之后同一书页要换成 PDF 页码，不重渲染
         // 就会一直停错页（点 p.49 落到 PDF 第 49 页而不是第 32 页）。
         var mapArrived = false;
-        if (data && data.book_to_pdf && !infoPdfMap[key]) {
+        if (data && data.book_to_pdf && (force || !infoPdfMap[key])) {
           infoPdfMap[key] = data.book_to_pdf;
           mapArrived = true;
         }
+        if (data && data.page_offset) infoOffset[key] = data.page_offset;
+        capInfo(infoPages);
+        capInfo(infoPdfMap);
+        capInfo(infoOffset);
+        if (data) {
+          infoSpread[key] = {
+            spread: !!data.spread || !!(data.page_offset && data.page_offset.spread),
+            pages: pages,
+            bookRange: data.book_pages
+          };
+        }
+        if (force) delete infoPages[key];
         if (pages < 1) {
           if (mapArrived) emit();
           return;
         }
+        touchInfo(key);
         infoPages[key] = pages;
         var changed = false;
         for (var i = 0; i < tabs.length; i += 1) {
@@ -9042,6 +9942,31 @@ var KBReader = (function () {
         infoLoading[key] = false;
       }
     );
+  }
+
+  /**
+   * P2-02：目录/索引重建后 page_offset 与页数都可能变，缓存必须作废。
+   * 不传 docId 表示整库作废（从设置页「重新加载仓库」回来时用）。
+   */
+  function invalidate(docId) {
+    if (docId === undefined || docId === null || docId === '') {
+      infoLoading = {};
+      infoPages = {};
+      infoPdfMap = {};
+      infoOffset = {};
+      for (var i = 0; i < tabs.length; i += 1) tabs[i].pages = 0;
+      emit();
+      return;
+    }
+    var key = String(docId);
+    delete infoLoading[key];
+    delete infoPages[key];
+    delete infoPdfMap[key];
+    delete infoOffset[key];
+    for (var j = 0; j < tabs.length; j += 1) {
+      if (String(tabs[j].docId) === key) tabs[j].pages = 0;
+    }
+    emit();
   }
 
   // ---------- 标签操作 ----------
@@ -9212,10 +10137,20 @@ var KBReader = (function () {
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
 
     if (ev.key === 'Escape') {
+      // P1-H5：Modal 打开时 Esc 先关 Modal。阅读器在 window 捕获阶段，
+      // 这里必须让事件继续走到 document 上 Modal 的处理器，不能吞掉。
+      var modals = 0;
+      try {
+        modals = UI && typeof UI.activeModals === 'function' ? UI.activeModals() : 0;
+      } catch (e) {
+        modals = 0;
+      }
+      if (modals > 0) return;
       if (typeof ev.preventDefault === 'function') ev.preventDefault();
       // 捕获阶段先于外壳的 Esc（例如搜索页会退回概览），避免关阅读器时顺带翻页。
-      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-      else if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      // 只 stopPropagation，不用 stopImmediatePropagation：同一节点上还挂着别的
+      // 监听器（外壳 Esc、Modal），immediate 会一并吞掉。
+      if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
       close();
       return;
     }
@@ -9233,6 +10168,7 @@ var KBReader = (function () {
 
   function Overlay(props) {
     var versionHook = React.useState(0);
+    var version = versionHook[0];
     var setVersion = versionHook[1];
 
     var draftHook = React.useState('');
@@ -9250,6 +10186,10 @@ var KBReader = (function () {
     var retryHook = React.useState(0);
     var retryToken = retryHook[0];
     var setRetryToken = retryHook[1];
+
+    var probeHook = React.useState(null);
+    var probe = probeHook[0];
+    var setProbe = probeHook[1];
 
     var tab = activeTab();
     var hasTabs = tabs.length > 0;
@@ -9277,6 +10217,95 @@ var KBReader = (function () {
       [viewKey]
     );
 
+    // P2-02：目录重建后 invalidate() 会清掉缓存并发 emit（只增 version）。
+    // 所以 version 也必须进依赖，否则重渲染了却没人再去问一次 pdfinfo；
+    // 命中缓存时 loadInfo 自己会早退，翻页/切标签不会多发请求。
+    React.useEffect(
+      function () {
+        if (!tab) return;
+        loadInfo(String(tab.docId));
+      },
+      [viewKey, retryToken, version]
+    );
+
+    // P1-H3：PDF 模式先探测再挂 iframe；探测失败给出失败态与「切到逐页」。
+    React.useEffect(
+      function () {
+        if (!tab) return undefined;
+        if (tab.mode !== 'pdf') return undefined;
+        if (typeof window === 'undefined' || typeof window.fetch !== 'function') return undefined;
+        var doc = String(tab.docId);
+        var at = tab.page;
+        var probeKey = viewKey + '|' + retryToken;
+        var cancelled = false;
+        var timedOut = false;
+        var timer = null;
+        var ctl = null;
+        try {
+          if (typeof window.AbortController === 'function') ctl = new window.AbortController();
+          else if (typeof AbortController === 'function') ctl = new AbortController();
+        } catch (e) {
+          ctl = null;
+        }
+        setProbe({ key: probeKey, status: 'pending', message: '' });
+        timer = setTimeout(function () {
+          timedOut = true;
+          if (ctl && typeof ctl.abort === 'function') {
+            try {
+              ctl.abort();
+            } catch (e) {
+              /* 已结束 */
+            }
+          }
+        }, PDF_PROBE_TIMEOUT);
+        var opts = {
+          method: 'GET',
+          headers: { Range: 'bytes=0-0' },
+          credentials: 'same-origin',
+          cache: 'no-store'
+        };
+        if (ctl) opts.signal = ctl.signal;
+        Promise.resolve()
+          .then(function () {
+            return window.fetch(pdfUrl(doc, at), opts);
+          })
+          .then(
+            function (res) {
+              if (timer) clearTimeout(timer);
+              if (cancelled) return;
+              var status = res && res.status !== undefined && res.status !== null ? toInt(res.status, 0) : 0;
+              if (status >= 200 && status < 400) {
+                setProbe({ key: probeKey, status: 'ok', message: '' });
+                return;
+              }
+              setProbe({ key: probeKey, status: 'error', message: 'HTTP ' + status });
+            },
+            function (err) {
+              if (timer) clearTimeout(timer);
+              if (cancelled) return;
+              var msg = timedOut
+                ? TPL(T('reader.fail.timeout', 'PDF 加载超时（{ms} 毫秒没有响应）。'), {
+                    ms: PDF_PROBE_TIMEOUT
+                  })
+                : errText(err);
+              setProbe({ key: probeKey, status: 'error', message: msg });
+            }
+          );
+        return function () {
+          cancelled = true;
+          if (timer) clearTimeout(timer);
+          if (ctl && typeof ctl.abort === 'function') {
+            try {
+              ctl.abort();
+            } catch (e) {
+              /* 已结束 */
+            }
+          }
+        };
+      },
+      [viewKey, retryToken]
+    );
+
     React.useEffect(
       function () {
         if (!hasTabs) return undefined;
@@ -9300,7 +10329,7 @@ var KBReader = (function () {
     // PDF 模式下把「换算后的 PDF 页码」也放进重建键：映射到达后同一书页的
     // PDF 页码会变，而 Chrome 只在 iframe 首次加载时解析 #page 片段，
     // 光改 src 不会重新跳页，必须换 key 让它真正重建。
-    var elementKey = key + '|' + retryToken + (mode === 'pdf' ? '|p' + pdfPageOf(docId, page) : '');
+    var elementKey = key + '|' + retryToken + (mode === 'pdf' ? '|p' + String(pdfPageOf(docId, page)) : '');
 
     function markLoaded() {
       setLoaded(key);
@@ -9345,7 +10374,11 @@ var KBReader = (function () {
         { className: 'kbr-bar-title' },
         h(UI.Icon, { name: 'book', size: 16 }),
         h('span', { className: 'kbr-bar-name', title: title }, title),
-        h('span', { className: 'kbr-bar-page' }, '第 ' + page + ' 页' + (total > 0 ? ' / ' + total : ''))
+        h(
+          'span',
+          { className: 'kbr-bar-page' },
+          TPL(T('reader.pageOf', '第 {n} 页'), { n: page }) + (total > 0 ? ' / ' + total : '')
+        )
       ),
       h(
         'div',
@@ -9356,18 +10389,18 @@ var KBReader = (function () {
             size: 'sm',
             icon: 'back',
             className: 'kbr-nav-btn',
-            title: '上一页（←）',
+            title: T('reader.prevTitle', '上一页（←）'),
             disabled: page <= 1,
             onClick: function () {
               stepBy(-1);
             }
           },
-          '上一页'
+          T('reader.prev', '上一页')
         ),
         h(
           'label',
-          { className: 'kbr-page-jump', title: '输入页码后回车跳转' },
-          h('span', { className: 'kb-vh' }, '页码'),
+          { className: 'kbr-page-jump', title: T('reader.pageLabel', '页码') },
+          h('span', { className: 'kb-vh' }, T('reader.pageLabel', '页码')),
           h(UI.Input, {
             className: 'kbr-page-input',
             value: pageDraft,
@@ -9391,13 +10424,13 @@ var KBReader = (function () {
             size: 'sm',
             icon: 'chevron',
             className: 'kbr-nav-btn',
-            title: '下一页（→）',
+            title: T('reader.nextTitle', '下一页（→）'),
             disabled: total > 0 && page >= total,
             onClick: function () {
               stepBy(1);
             }
           },
-          '下一页'
+          T('reader.next', '下一页')
         ),
         h(
           'div',
@@ -9408,12 +10441,12 @@ var KBReader = (function () {
               type: 'button',
               className: 'kbr-seg-btn' + (mode === 'pdf' ? ' kbr-seg-on' : ''),
               'aria-pressed': mode === 'pdf' ? 'true' : 'false',
-              title: '整本 PDF，保留原版式',
+              title: T('reader.mode.pdfTitle', '整本 PDF，保留原版式'),
               onClick: function () {
                 setMode('pdf');
               }
             },
-            'PDF'
+            T('reader.mode.pdf', 'PDF')
           ),
           h(
             'button',
@@ -9421,12 +10454,12 @@ var KBReader = (function () {
               type: 'button',
               className: 'kbr-seg-btn' + (mode === 'page' ? ' kbr-seg-on' : ''),
               'aria-pressed': mode === 'page' ? 'true' : 'false',
-              title: '逐页位图，iframe 打不开时用',
+              title: T('reader.mode.pageTitle', '逐页位图，iframe 打不开时用'),
               onClick: function () {
                 setMode('page');
               }
             },
-            '逐页'
+            T('reader.mode.page', '逐页')
           )
         ),
         h(
@@ -9435,18 +10468,18 @@ var KBReader = (function () {
             size: 'sm',
             icon: 'external',
             className: 'kbr-skim-btn',
-            title: '在 Skim 中打开当前页',
+            title: T('reader.skim', '在 Skim 中打开'),
             onClick: openInSkim
           },
-          '在 Skim 中打开'
+          T('reader.skim', '在 Skim 中打开')
         ),
         h(
           'button',
           {
             type: 'button',
             className: 'kb-icon-btn kbr-close',
-            title: '关闭（Esc）',
-            'aria-label': '关闭当前标签',
+            title: T('reader.close', '关闭（Esc）'),
+            'aria-label': T('reader.close', '关闭（Esc）'),
             onClick: function () {
               close();
             }
@@ -9458,7 +10491,7 @@ var KBReader = (function () {
 
     var tabBar = h(
       'div',
-      { className: 'kbr-tabs', role: 'tablist', 'aria-label': '打开的书籍' },
+      { className: 'kbr-tabs', role: 'tablist', 'aria-label': T('reader.tabs', '打开的书籍') },
       tabs.map(function (item, idx) {
         var active = idx === activeIndex;
         return h(
@@ -9481,14 +10514,16 @@ var KBReader = (function () {
             }
           },
           h('span', { className: 'kbr-tab-title' }, item.title || FALLBACK_TITLE),
-          item.mode === 'page' ? h('span', { className: 'kbr-tab-chip' }, '逐页') : null,
+          item.mode === 'page'
+            ? h('span', { className: 'kbr-tab-chip' }, T('reader.tab.page', '逐页'))
+            : null,
           h(
             'button',
             {
               type: 'button',
               className: 'kbr-tab-close',
-              title: '关闭标签',
-              'aria-label': '关闭 ' + (item.title || '标签'),
+              title: T('reader.tab.close', '关闭标签'),
+              'aria-label': T('reader.tab.close', '关闭标签') + ' ' + (item.title || ''),
               onClick: function (ev) {
                 if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
                 close(item.docId);
@@ -9519,7 +10554,9 @@ var KBReader = (function () {
           ? h(
               'div',
               { className: 'kbr-loading' },
-              h(UI.Loading, { text: '正在加载第 ' + page + ' 页…' })
+              h(UI.Loading, {
+                text: TPL(T('reader.loading.page', '正在加载第 {n} 页…'), { n: page })
+              })
             )
           : null,
         failed === key
@@ -9530,29 +10567,70 @@ var KBReader = (function () {
               h(
                 'span',
                 { className: 'kbr-fail-text' },
-                '这一页没能加载出来：可能页码超出范围，或服务端暂不支持逐页渲染。'
+                T(
+                  'reader.fail.page',
+                  '这一页没能加载出来：可能页码超出范围，或服务端暂不支持逐页渲染。'
+                )
               ),
-              h(UI.Btn, { size: 'sm', icon: 'refresh', onClick: reloadView }, '重试')
+              h(UI.Btn, { size: 'sm', icon: 'refresh', onClick: reloadView }, T('reader.retry', '重试'))
             )
           : null
       );
     } else {
+      var probeForView = viewKey + '|' + retryToken;
+      var probeFailed = probe && probe.key === probeForView && probe.status === 'error';
+      var pdfFailed = failed === key || probeFailed;
       view = h(
         'div',
         { className: 'kbr-view kbr-view-pdf' },
-        h('iframe', {
-          key: 'kbr-pdf-' + elementKey,
-          className: 'kbr-frame',
-          src: pdfUrl(docId, page),
-          title: title + ' · 第 ' + page + ' 页',
-          onLoad: markLoaded
-        }),
-        loaded !== key
+        pdfFailed
+          ? null
+          : h('iframe', {
+              key: 'kbr-pdf-' + elementKey,
+              className: 'kbr-frame',
+              src: pdfUrl(docId, page),
+              title: title + ' · ' + TPL(T('reader.pageOf', '第 {n} 页'), { n: page }),
+              onLoad: markLoaded,
+              onError: markFailed
+            }),
+        pdfFailed
+          ? h(
+              'div',
+              { className: 'kbr-fail' },
+              h(UI.Icon, { name: 'warn', size: 16 }),
+              h(
+                'span',
+                { className: 'kbr-fail-text' },
+                T(
+                  'reader.fail.pdf',
+                  'PDF 没能加载：服务不可达、已登出，或文件不存在（404）。'
+                ) + (probeFailed && probe.message ? '（' + probe.message + '）' : '')
+              ),
+              h(UI.Btn, { size: 'sm', icon: 'refresh', onClick: reloadView }, T('reader.retry', '重试')),
+              h(
+                UI.Btn,
+                {
+                  size: 'sm',
+                  onClick: function () {
+                    setMode('page');
+                  }
+                },
+                T('reader.switchPage', '切到逐页')
+              )
+            )
+          : null,
+        !pdfFailed && loaded !== key
           ? h(
               'div',
               { className: 'kbr-loading kbr-loading-pdf' },
-              h(UI.Loading, { text: '正在加载 PDF 第 ' + page + ' 页…' }),
-              h('span', { className: 'kbr-loading-hint' }, '若长时间空白，可切到「逐页」模式。')
+              h(UI.Loading, {
+                text: TPL(T('reader.loading.pdf', '正在加载 PDF 第 {n} 页…'), { n: page })
+              }),
+              h(
+                'span',
+                { className: 'kbr-loading-hint' },
+                T('reader.loading.hint', '若长时间空白，可切到「逐页」模式。')
+              )
             )
           : null
       );
@@ -9564,7 +10642,7 @@ var KBReader = (function () {
         className: 'kb-root kbr-overlay',
         role: 'dialog',
         'aria-modal': 'true',
-        'aria-label': '内嵌阅读器：' + title
+        'aria-label': TPL(T('reader.title', '内嵌阅读器：{title}'), { title: title })
       },
       h('div', { className: 'kbr-panel' }, toolbar, tabBar, view)
     );
@@ -9574,6 +10652,7 @@ var KBReader = (function () {
     open: open,
     close: close,
     setMode: setMode,
+    invalidate: invalidate,
     Overlay: Overlay,
     // 由 shell 注入（可选）：每次 open 成功后回调，可用来展开面板 / 切路由。
     __onOpen: null
@@ -9617,6 +10696,8 @@ var KBAgentUI = (function () {
   var settings = Object.assign({}, DEFAULTS);
   var settingsAt = 0;
   var settingsPending = null;
+  var STATE_CACHE_MAX = 32;
+  var SAVED_MAX = 500;
   var stateCache = {}; // sessionId -> { at, data }
   var savedByMessage = {}; // '<sid>|<mid>' -> note_id
   var listeners = [];
@@ -9624,6 +10705,24 @@ var KBAgentUI = (function () {
   var hostCtx = null;
 
   function noop() {}
+
+  // P2-03：这些缓存按会话/消息无限增长（长会话、多会话都会积累），
+  // 定期按上限回收；stateCache 按最近一次拉取时间淘汰最旧的。
+  function capKeys(map, max) {
+    var keys = Object.keys(map);
+    for (var i = 0; i < keys.length - max; i += 1) delete map[keys[i]];
+    return map;
+  }
+
+  function capCache(map, max) {
+    var keys = Object.keys(map);
+    if (keys.length <= max) return map;
+    keys.sort(function (a, b) {
+      return ((map[a] && map[a].at) || 0) - ((map[b] && map[b].at) || 0);
+    });
+    for (var i = 0; i < keys.length - max; i += 1) delete map[keys[i]];
+    return map;
+  }
 
   function emit() {
     listeners.slice().forEach(function (fn) {
@@ -9692,11 +10791,13 @@ var KBAgentUI = (function () {
     return API.req('GET', '/session/' + encodeURIComponent(sessionId) + '/state')
       .then(function (data) {
         stateCache[sessionId] = { at: Date.now(), data: data };
+        capCache(stateCache, STATE_CACHE_MAX);
         emit();
         return data;
       })
       .catch(function (err) {
         stateCache[sessionId] = { at: Date.now(), data: null, error: err };
+        capCache(stateCache, STATE_CACHE_MAX);
         emit();
         return null;
       });
@@ -9709,17 +10810,28 @@ var KBAgentUI = (function () {
       function () {
         if (!sessionId) return undefined;
         var stopped = false;
-        function pull() {
+        function pull(force) {
           if (stopped) return;
+          // P2-05：页面不可见时暂停轮询，回到前台立即刷新一次。
+          if (typeof document !== 'undefined' && document.hidden) return;
           var cur = stateCache[sessionId];
-          if (cur && cur.data && Date.now() - cur.at < STATE_TTL) return;
+          if (!force && cur && cur.data && Date.now() - cur.at < STATE_TTL) return;
           loadState(sessionId);
         }
-        pull();
+        function onVisible() {
+          if (typeof document !== 'undefined' && !document.hidden) pull(true);
+        }
+        pull(false);
         var timer = setInterval(pull, STATE_TTL);
+        if (typeof document !== 'undefined' && document.addEventListener) {
+          document.addEventListener('visibilitychange', onVisible);
+        }
         return function () {
           stopped = true;
           clearInterval(timer);
+          if (typeof document !== 'undefined' && document.removeEventListener) {
+            document.removeEventListener('visibilitychange', onVisible);
+          }
         };
       },
       [sessionId]
@@ -9892,7 +11004,10 @@ var KBAgentUI = (function () {
       API.req('POST', '/collections/' + encodeURIComponent(cid) + '/notes' + API.qs({ store: state && state.store && state.store.store_id }), payload)
         .then(function (data) {
           busy[1](false);
-          if (messageId && data && data.note_id) savedByMessage[String(sessionId) + '|' + String(messageId)] = data.note_id;
+          if (messageId && data && data.note_id) {
+            savedByMessage[String(sessionId) + '|' + String(messageId)] = data.note_id;
+            capKeys(savedByMessage, SAVED_MAX);
+          }
           UI.notify('ok', data && data.duplicate_of ? '这条已经存过了' : '已存进知识管家');
           emit();
           if (props.onDone) props.onDone(data);
@@ -10031,10 +11146,10 @@ var KBAgentUI = (function () {
             type: 'button',
             className: 'kba-bar-lead',
             onClick: openPanel,
-            title: '打开知识管家面板'
+            title: UI.t('agent.open', '打开知识管家面板')
           },
           h(UI.Icon, { name: 'book', size: 13 }),
-          h('span', { className: 'kba-bar-name' }, '知识管家'),
+          h('span', { className: 'kba-bar-name' }, UI.t('label', '知识管家')),
           h('span', { className: 'kba-bar-dot' }, h(UI.StatusDot, { state: dot }))
         ),
         h('span', { className: 'kba-bar-body' }, bits),
@@ -10043,24 +11158,24 @@ var KBAgentUI = (function () {
           { className: 'kba-bar-actions' },
           h(BarAction, {
             icon: 'search',
-            label: '搜索',
-            title: '打开面板搜索知识库',
+            label: UI.t('action.search', '搜索'),
+            title: UI.t('agent.searchTitle', '打开面板搜索知识库'),
             onClick: function () {
-              if (!openPanel()) UI.notify('info', '面板没有打开，请从左侧栏进入知识管家');
+              if (!openPanel()) UI.notify('info', UI.t('agent.notOpened', '面板没有打开，请从左侧栏进入知识管家'));
             }
           }),
           h(BarAction, {
             icon: 'note',
-            label: '存笔记',
-            title: '把这次结论写成一条笔记',
+            label: UI.t('agent.saveNote', '存成笔记'),
+            title: UI.t('agent.noteTitle', '把这次结论写成一条笔记'),
             onClick: function () {
               dialog[1](true);
             }
           }),
           h(BarAction, {
             icon: 'external',
-            label: '面板',
-            title: '打开完整面板',
+            label: UI.t('agent.panel', '面板'),
+            title: UI.t('agent.panelTitle', '打开完整面板'),
             onClick: openPanel
           })
         )
@@ -10098,13 +11213,15 @@ var KBAgentUI = (function () {
         {
           type: 'button',
           className: 'kba-msg-btn' + (saved ? ' is-saved' : ''),
-          title: saved ? '已存进知识管家' : '把这条回答存成笔记',
+          title: saved
+            ? UI.t('agent.savedTitle', '已存进知识管家')
+            : UI.t('agent.saveTitle', '把这条回答存成笔记'),
           onClick: function () {
             opened[1](true);
           }
         },
         h(UI.Icon, { name: saved ? 'check' : 'note', size: 14 }),
-        h('span', null, saved ? '已存' : '存笔记')
+        h('span', null, saved ? UI.t('agent.saved', '已存') : UI.t('agent.saveNote', '存成笔记'))
       ),
       opened[0]
         ? h(NoteDialog, {
@@ -10133,17 +11250,28 @@ var KBAgentUI = (function () {
     var cites = activity.cites || 0;
     if (searches < 2 && cites < 2) return null;
 
-    var bits = [];
-    if (searches) bits.push('查了 ' + searches + ' 次资料');
-    if (cites) bits.push('引用了 ' + cites + ' 处原文');
-
     return h(
       'div',
       { className: 'kb-root kba-turn' },
       h(UI.Icon, { name: 'info', size: 14 }),
-      h('span', { className: 'kba-turn-text' }, bits.join(' · ') + ' —— 值得留成一条笔记吗？'),
-      h(UI.Btn, { size: 'sm', kind: 'primary', onClick: function () { dialog[1](true); } }, '存成笔记'),
-      h(UI.Btn, { size: 'sm', kind: 'ghost', onClick: function () { gone[1](true); } }, '不用了'),
+      h(
+        'span',
+        { className: 'kba-turn-text' },
+        UI.tmpl(UI.t('agent.turn.summary', '查了 {lookups} 次资料 · 引用了 {cites} 处原文 —— 值得留成一条笔记吗？'), {
+          lookups: searches,
+          cites: cites
+        })
+      ),
+      h(
+        UI.Btn,
+        { size: 'sm', kind: 'primary', onClick: function () { dialog[1](true); } },
+        UI.t('agent.saveNote', '存成笔记')
+      ),
+      h(
+        UI.Btn,
+        { size: 'sm', kind: 'ghost', onClick: function () { gone[1](true); } },
+        UI.t('agent.notInterested', '不用了')
+      ),
       dialog[0]
         ? h(NoteDialog, {
             sessionId: sessionId,
@@ -10189,8 +11317,11 @@ var KBAgentUI = (function () {
   }
 
   function sync(ctx) {
+    // P1-H6：agentAutoAttach 是「新对话默认带上知识管家」的总开关；
+    // 关掉后三个面都不自动挂载（仍可被显式 refresh 打开）。
+    var auto = settings.agentAutoAttach !== false;
     FLAGS.forEach(function (flag) {
-      var want = settings[flag] !== false;
+      var want = auto && settings[flag] !== false;
       var have = typeof disposers[flag] === 'function';
       if (want && !have) {
         try {
@@ -10212,16 +11343,21 @@ var KBAgentUI = (function () {
   function install(ctx) {
     hostCtx = ctx;
     if (UI && UI.ensureStyles) UI.ensureStyles();
+    // P2-05：先挂载再按设置卸载会闪一下（默认值 true，服务端可能 false），
+    // 这里等第一次设置到手再挂；卸载/失败前不挂任何面。
+    var disposed = false;
     loadSettings(true).then(function () {
+      if (disposed) return;
       sync(ctx);
     });
-    sync(ctx);
     var timer = setInterval(function () {
       loadSettings(false).then(function () {
+        if (disposed) return;
         sync(ctx);
       });
     }, SETTINGS_TTL);
     return function () {
+      disposed = true;
       clearInterval(timer);
       FLAGS.forEach(function (flag) {
         if (typeof disposers[flag] === 'function') {
@@ -10243,7 +11379,14 @@ var KBAgentUI = (function () {
       settingsAt = 0;
       return loadSettings(true);
     },
-    _internals: { fnv: fnv, dedupeKey: dedupeKey, firstLine: firstLine, indexDot: indexDot }
+    _internals: {
+      fnv: fnv,
+      dedupeKey: dedupeKey,
+      firstLine: firstLine,
+      indexDot: indexDot,
+      // P2-05 的轮询暂停只发生在 hook 里，导出给测试渲染一个探针组件用。
+      useSessionState: useSessionState
+    }
   };
 })();
 

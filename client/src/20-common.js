@@ -91,17 +91,63 @@ var KBUI = (function () {
   var e = React.createElement;
   var h = React.createElement;
 
+  // ---------- i18n ----------
+  var I18N = typeof KB_I18N === 'undefined' ? null : KB_I18N;
+
+  function t(key, fallback) {
+    if (I18N && typeof I18N.t === 'function') return I18N.t(key, fallback);
+    return fallback === undefined ? key : fallback;
+  }
+
+  function tmpl(text, vars) {
+    if (I18N && typeof I18N.fmt === 'function') return I18N.fmt(text, vars);
+    var out = String(text === undefined || text === null ? '' : text);
+    if (!vars) return out;
+    Object.keys(vars).forEach(function (name) {
+      out = out.split('{' + name + '}').join(String(vars[name]));
+    });
+    return out;
+  }
+
   // ---------- 样式注入 ----------
+  // P1-H6：样式片段热更新后必须替换旧 <style>，不能因为 id 命中就一直用旧 CSS。
   var stylesInjected = false;
+  var CSS_ATTR = 'data-kb-css';
+
+  function kbCssText() {
+    return (typeof __KB_CSS__ === 'string' ? __KB_CSS__ : '') + '';
+  }
+
+  function cssSignature(text) {
+    var hash = 0x811c9dc5;
+    for (var i = 0; i < text.length; i += 1) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return ('0000000' + hash.toString(16)).slice(-8) + ':' + text.length;
+  }
+
   function ensureStyles() {
-    if (stylesInjected || typeof document === 'undefined') return;
-    if (document.getElementById('kb-styles')) {
+    if (typeof document === 'undefined' || !document || !document.head) return;
+    var text = kbCssText();
+    var sig = cssSignature(text);
+    var existing =
+      typeof document.getElementById === 'function' ? document.getElementById('kb-styles') : null;
+    if (existing) {
+      var old = typeof existing.getAttribute === 'function' ? existing.getAttribute(CSS_ATTR) : null;
+      if (old !== sig) {
+        existing.textContent = text;
+        if (typeof existing.setAttribute === 'function') existing.setAttribute(CSS_ATTR, sig);
+      }
       stylesInjected = true;
       return;
     }
+    // 已经注入过、但这套 document 不支持按 id 查（测试 / 极简 DOM）：不要重复插。
+    if (stylesInjected) return;
     var style = document.createElement('style');
     style.id = 'kb-styles';
-    style.textContent = (typeof __KB_CSS__ === 'string' ? __KB_CSS__ : '') + '';
+    style.textContent = text;
+    if (typeof style.setAttribute === 'function') style.setAttribute(CSS_ATTR, sig);
     document.head.appendChild(style);
     stylesInjected = true;
   }
@@ -393,7 +439,7 @@ var KBUI = (function () {
       'div',
       { className: 'kb-empty' },
       h(Icon, { name: p.icon || 'book', size: 26 }),
-      h('div', { className: 'kb-empty-title' }, p.title || '这里还没有内容'),
+      h('div', { className: 'kb-empty-title' }, p.title || t('state.empty', '这里还没有内容')),
       p.desc ? h('div', { className: 'kb-empty-desc' }, p.desc) : null,
       p.action ? h('div', { className: 'kb-empty-action' }, p.action) : null
     );
@@ -405,7 +451,7 @@ var KBUI = (function () {
       'div',
       { className: 'kb-loading' },
       h('span', { className: 'kb-spin' }),
-      h('span', null, p.text || '加载中…')
+      h('span', null, p.text || t('state.loading', '加载中…'))
     );
   }
 
@@ -424,44 +470,160 @@ var KBUI = (function () {
         h('div', { className: 'kb-error-msg' }, msg),
         code ? h('div', { className: 'kb-error-code' }, code) : null
       ),
-      p.onRetry ? h(Btn, { size: 'sm', onClick: p.onRetry, icon: 'refresh' }, '重试') : null
+      p.onRetry
+        ? h(Btn, { size: 'sm', onClick: p.onRetry, icon: 'refresh' }, t('action.retry', '重试'))
+        : null
     );
+  }
+
+  // P2-07：Modal 的焦点陷阱 / 焦点还原 / 滚动锁 / aria-labelledby，
+  // 以及遮罩"按下与松开都在遮罩上"才关闭（避免拖选文本时误关）。
+  // P1-H5：Modal 打开数要能被阅读器读到，Esc 才有正确优先级。
+  var openModals = 0;
+  var modalSeq = 0;
+
+  function activeModals() {
+    return openModals;
+  }
+
+  var FOCUSABLE =
+    'a[href],area[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),iframe,object,embed,[tabindex]:not([tabindex="-1"]),[contenteditable="true"]';
+
+  function focusables(root) {
+    if (!root || typeof root.querySelectorAll !== 'function') return [];
+    var list = root.querySelectorAll(FOCUSABLE);
+    return Array.prototype.filter.call(list, function (node) {
+      return !!(node && node.offsetParent !== null && !node.disabled);
+    });
+  }
+
+  var ReactDOM = null;
+  function portalToBody(node) {
+    if (typeof document === 'undefined' || !document.body) return node;
+    if (!ReactDOM) {
+      try {
+        ReactDOM = require('react-dom');
+      } catch (err) {
+        ReactDOM = null;
+      }
+    }
+    if (ReactDOM && typeof ReactDOM.createPortal === 'function') return ReactDOM.createPortal(node, document.body);
+    return node;
   }
 
   function Modal(props) {
     var p = props || {};
+    var titleIdRef = React.useRef(null);
+    if (titleIdRef && titleIdRef.current === null) {
+      modalSeq += 1;
+      titleIdRef.current = 'kb-modal-title-' + modalSeq;
+    }
+    var titleId = (titleIdRef && titleIdRef.current) || 'kb-modal-title';
+    var dialogRef = React.useRef(null);
+    var downOnMaskRef = React.useRef(false);
+
     React.useEffect(function () {
-      function onKey(ev) {
-        if (ev.key === 'Escape' && p.onClose) p.onClose();
+      openModals += 1;
+      var previous = typeof document !== 'undefined' ? document.activeElement : null;
+      var body = typeof document !== 'undefined' && document ? document.body : null;
+      var prevOverflow = body && body.style ? body.style.overflow : '';
+      if (body && body.style) body.style.overflow = 'hidden';
+
+      // 初始焦点：优先第一个可聚焦子元素，退化为对话框本身。
+      var dialog = dialogRef && dialogRef.current;
+      var first = focusables(dialog)[0];
+      try {
+        if (first && typeof first.focus === 'function') first.focus();
+        else if (dialog && typeof dialog.focus === 'function') dialog.focus();
+      } catch (err) {
+        /* 不能聚焦就保持原焦点 */
       }
-      document.addEventListener('keydown', onKey);
+
+      function onKey(ev) {
+        if (!ev) return;
+        if (ev.key === 'Escape') {
+          if (p.onClose) {
+            ev.preventDefault();
+            p.onClose();
+          }
+          return;
+        }
+        if (ev.key !== 'Tab') return;
+        var nodes = focusables(dialogRef && dialogRef.current);
+        if (!nodes.length) return;
+        var firstNode = nodes[0];
+        var lastNode = nodes[nodes.length - 1];
+        var current = typeof document !== 'undefined' ? document.activeElement : null;
+        if (ev.shiftKey) {
+          if (current === firstNode || !current || !dialogRef.current.contains(current)) {
+            ev.preventDefault();
+            lastNode.focus();
+          }
+        } else if (current === lastNode) {
+          ev.preventDefault();
+          firstNode.focus();
+        }
+      }
+
+      document.addEventListener('keydown', onKey, true);
       return function () {
-        document.removeEventListener('keydown', onKey);
+        document.removeEventListener('keydown', onKey, true);
+        openModals = Math.max(0, openModals - 1);
+        if (body && body.style) body.style.overflow = prevOverflow;
+        try {
+          if (previous && typeof previous.focus === 'function' && document.contains(previous)) previous.focus();
+        } catch (err) {
+          /* 原焦点节点已不存在 */
+        }
       };
     }, [p.onClose]);
-    return h(
+
+    var dialog = h(
       'div',
       {
-        className: 'kb-modal-mask',
-        onMouseDown: function (ev) {
-          if (ev.target === ev.currentTarget && p.onClose) p.onClose();
-        }
+        className: cls('kb-modal', p.className),
+        style: { width: p.width || 520 },
+        role: 'dialog',
+        'aria-modal': 'true',
+        'aria-labelledby': titleId,
+        tabIndex: -1,
+        ref: dialogRef
       },
       h(
         'div',
-        { className: cls('kb-modal', p.className), style: { width: p.width || 520 }, role: 'dialog', 'aria-modal': 'true' },
+        { className: 'kb-modal-head' },
+        h('div', { className: 'kb-modal-title', id: titleId }, p.title),
         h(
-          'div',
-          { className: 'kb-modal-head' },
-          h('div', { className: 'kb-modal-title' }, p.title),
-          h(
-            'button',
-            { type: 'button', className: 'kb-icon-btn', onClick: p.onClose, 'aria-label': '关闭' },
-            h(Icon, { name: 'close', size: 14 })
-          )
-        ),
-        h('div', { className: 'kb-modal-body' }, p.children),
-        p.footer ? h('div', { className: 'kb-modal-foot' }, p.footer) : null
+          'button',
+          {
+            type: 'button',
+            className: 'kb-icon-btn',
+            onClick: p.onClose,
+            'aria-label': t('action.close', '关闭')
+          },
+          h(Icon, { name: 'close', size: 14 })
+        )
+      ),
+      h('div', { className: 'kb-modal-body' }, p.children),
+      p.footer ? h('div', { className: 'kb-modal-foot' }, p.footer) : null
+    );
+
+    return portalToBody(
+      h(
+        'div',
+        {
+          className: 'kb-modal-mask',
+          onMouseDown: function (ev) {
+            downOnMaskRef.current = ev.target === ev.currentTarget;
+          },
+          onClick: function (ev) {
+            // P2-07：不在 mousedown 里直接关，必须按下与松开都落在遮罩上。
+            var bothOnMask = downOnMaskRef.current && ev.target === ev.currentTarget;
+            downOnMaskRef.current = false;
+            if (bothOnMask && p.onClose) p.onClose();
+          }
+        },
+        dialog
       )
     );
   }
@@ -475,11 +637,11 @@ var KBUI = (function () {
       footer: h(
         'div',
         { className: 'kb-modal-actions' },
-        h(Btn, { onClick: p.onCancel }, p.cancelText || '取消'),
+        h(Btn, { onClick: p.onCancel }, p.cancelText || t('action.cancel', '取消')),
         h(
           Btn,
           { kind: p.danger ? 'danger' : 'primary', onClick: p.onOk, loading: p.loading },
-          p.okText || '确定'
+          p.okText || t('action.confirm', '确定')
         )
       )
     }, h('div', { className: 'kb-confirm-desc' }, p.desc));
@@ -590,6 +752,9 @@ var KBUI = (function () {
   }
 
   return {
+    t: t,
+    tmpl: tmpl,
+    activeModals: activeModals,
     ensureStyles: ensureStyles,
     Icon: Icon,
     Btn: Btn,

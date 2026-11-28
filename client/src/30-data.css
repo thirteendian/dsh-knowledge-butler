@@ -1327,3 +1327,12 @@
     flex-wrap: wrap;
   }
 }
+
+/* P2-06：列表窗口的「加载更多」条 —— 明说还剩多少条，不做静默截断 */
+.kbx-loadmore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 12px 14px;
+}

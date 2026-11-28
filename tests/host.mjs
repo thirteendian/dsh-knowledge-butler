@@ -324,6 +324,11 @@ const ping = await check('GET /ping 首次访问即拉起 daemon', async () => {
   assert(d.alive, `daemon 没起来：${JSON.stringify(d)}`);
   assert(d.daemon && d.daemon.port, 'ping 没有 daemon 端口');
   assert(d.python, 'ping 没有 python 路径');
+  assert('python_error' in d, 'ping 缺少 python_error');
+  assert(d.mcp && typeof d.mcp.ready === 'boolean', 'ping 缺少 mcp.ready');
+  assert(d.mcp.script.endsWith('mcp_server.py'), `mcp.script=${d.mcp.script}`);
+  assert(Array.isArray(d.mcp.tools) && d.mcp.tools.length === 15, `mcp.tools=${d.mcp.tools && d.mcp.tools.length}`);
+  assert(d.mcp.transport === 'stdio', `mcp.transport=${d.mcp.transport}`);
   return `pid=${d.daemon.pid} port=${d.daemon.port} python=${path.basename(d.python)}`;
 });
 
@@ -468,6 +473,18 @@ await check('GET /settings 返回白名单里的 7 个开关', async () => {
   return `${keys.length} 个键全是默认 true`;
 });
 
+await check('P1-H6：settings.json 外部修改后无需重启即生效（mtime 缓存失效）', async () => {
+  const file = path.join(process.env.KB_RUNTIME_DIR, 'settings.json');
+  fs.writeFileSync(file, `${JSON.stringify({ dockBar: false, noteSuggest: false }, null, 2)}\n`, { mode: 0o600 });
+  const res = await request('GET', `${PREFIX}/settings`);
+  assert(res.status === 200, `HTTP ${res.status}`);
+  assert(res.json.data.dockBar === false, '外部写入的 dockBar=false 没生效');
+  assert(res.json.data.noteSuggest === false, '外部写入的 noteSuggest=false 没生效');
+  assert(res.json.data.agentTools === true, '缺键应回默认 true');
+  await request('POST', `${PREFIX}/settings`, { dockBar: true, noteSuggest: true });
+  return 'mtime 变化后立即读到新值';
+});
+
 await check('POST /settings 拒未知键 / 空 patch / 非布尔', async () => {
   const unknown = await request('POST', `${PREFIX}/settings`, { agentTools: false, junk: 'x' });
   assert(unknown.status === 400, `未知键应当 400，实际 ${unknown.status}`);
@@ -515,8 +532,8 @@ await check('无 Origin 的非 JSON 写设置被拒', async () => {
 });
 
 await check('kb_activity 计数：searches / cites / turn', () => {
-  const activity = agentMod.kbActivity;
-  assert(activity && typeof activity.note === 'function' && typeof activity.read === 'function', '没有导出 kbActivity');
+  const activity = agentMod.createActivity();
+  assert(activity && typeof activity.note === 'function' && typeof activity.read === 'function', '没有导出 createActivity');
   const after = activity.note({
     sessionId: 'test-session',
     turn: 7,
@@ -548,8 +565,8 @@ await check('GET /session/{sid}/state 聚合 daemon 数据（?collection= 认名
     `line=${JSON.stringify(d.line)}`,
   );
   assert(typeof d.notes.total === 'number' && Array.isArray(d.notes.recent), 'notes 形状不对');
-  // 上一项写的 kb_activity 要能从状态接口读回来（同一个模块单例）。
-  assert(d.activity.turn === 7 && d.activity.searches === 1, `activity=${JSON.stringify(d.activity)}`);
+  // 每个 install 有自己的 activity 实例；未调用工具时应为零，形状必须稳定。
+  assert(d.activity && typeof d.activity.searches === 'number' && typeof d.activity.cites === 'number', `activity=${JSON.stringify(d.activity)}`);
   return `docs=${collection.docs} vectors=${collection.vectors.count} 笔记=${d.notes.total} 活动=${d.activity.searches}/${d.activity.cites}`;
 });
 
@@ -578,6 +595,18 @@ await check('GET /session/{sid}/message/{mid} 能解多帧 zstd 日志', async (
   return 'multi-frame zstd';
 });
 
+await check('P1-H4：session/message 的路径穿越段被 400 拒绝', async () => {
+  const badSession = encodeURIComponent('../../etc/passwd');
+  const state = await request('GET', `${PREFIX}/session/${badSession}/state`);
+  assert(state.status === 400, `state 应当 400，实际 ${state.status}`);
+  assert(state.json.error.code === 'bad_request', `state 错误码=${state.json.error.code}`);
+  const badMessage = encodeURIComponent('../../secret');
+  const message = await request('GET', `${PREFIX}/session/${PLAIN_SID}/message/${badMessage}`);
+  assert(message.status === 400, `message 应当 400，实际 ${message.status}`);
+  assert(message.json.error.code === 'bad_request', `message 错误码=${message.json.error.code}`);
+  return '400 + bad_request（编码的 ../ 未落到文件系统）';
+});
+
 await check('agent 集成注册了系统提示段与 4 个工具', async () => {
   assert(promptSections.length === 1, `提示段数量 ${promptSections.length}`);
   const names = [...hostTools.keys()].sort();
@@ -586,6 +615,18 @@ await check('agent 集成注册了系统提示段与 4 个工具', async () => {
   const search = hostTools.get('kb_search');
   assert(typeof search.execute === 'function', 'kb_search 没有 execute');
   assert(search.parameters && search.parameters.properties.query, 'kb_search 缺 query 参数');
+  for (const name of ['mode', 'line', 'debug', 'all_collections']) {
+    assert(search.parameters.properties[name], `kb_search 缺 ${name} 参数（P1-M1）`);
+  }
+  const get = hostTools.get('kb_get');
+  assert(!get.parameters.required || !get.parameters.required.includes('page'), 'kb_get 不应必填 page');
+  const note = hostTools.get('kb_note_save');
+  assert(note.parameters.properties.sources, 'kb_note_save 缺 sources（P1-M1）');
+  assert(note.parameters.properties.dedupe_key, 'kb_note_save 缺 dedupe_key（P1-M1）');
+  const noPage = agentMod.formatSearch({ results: [{ slug: 'C011', title: '无页码命中' }] });
+  assert(noPage.includes('[[C011]]') && !noPage.includes('[[C011#]]'), `无页码引用=${noPage}`);
+  const withPage = agentMod.formatSearch({ results: [{ slug: 'C011', page: 49, title: '有页码命中' }] });
+  assert(withPage.includes('[[C011#49]]'), `有页码引用=${withPage}`);
   const blocks = search.output.render({ query: 'x' }, '结果文本');
   assert(blocks[0].type === 'text' && blocks[0].text === '结果文本', 'render 没返回文本块');
   return names.join(',');
@@ -658,6 +699,103 @@ await check('dispose() 移除路由并停掉自己拉起的 daemon', async () =>
     throw new Error(`pid ${pid} 仍在运行`);
   }
   return undefined;
+});
+
+// P1-M1 的执行断言：schema 之外还要确认参数真的透传、越界的 k 被夹住、
+// kb_get 不传 page 时不猜页码（和 MCP 侧行为对齐）。
+await check('P1-M1：kb_search 透传 mode/line/debug，k 夹到 1..12；kb_get 无页返回整段', async () => {
+  const calls = [];
+  const tools = new Map();
+  const fakeCtx = {
+    get(name) {
+      if (name === 'tools') {
+        return {
+          register(definition) {
+            tools.set(definition.name, definition);
+            return () => tools.delete(definition.name);
+          }
+        };
+      }
+      if (name === 'systemPrompt') {
+        return { section: () => () => {} };
+      }
+      return undefined;
+    }
+  };
+  const healthPayload = {
+    default_store: 'S1',
+    stores: [
+      {
+        store_id: 'S1',
+        name: '本地库',
+        collections: [{ collection_id: 'C011', name: 'C011' }]
+      }
+    ]
+  };
+  async function fakeCallDaemon(method, sub, body) {
+    calls.push({ method, sub, body });
+    if (sub === '/health') return healthPayload;
+    if (/\/search\?/.test(sub)) {
+      return { results: [{ doc_id: 'd1', slug: 'C011', page: 49, title: '示例命中', score: 1 }], degraded: [] };
+    }
+    if (sub === '/notes') return { note_id: 'n1', title: '测试笔记' };
+    if (/\/collections\/[^/]+\/docs\?/.test(sub)) {
+      // 按 slug 取正文时先列一遍资料，拿 doc_id。
+      return { docs: [{ doc_id: 'd1', slug: 'C011', title: '示例资料' }] };
+    }
+    if (/^\/docs\/d1\?/.test(sub)) {
+      return { slug: 'C011', title: '示例资料', page: 3, span: 1, body: '整段正文', pages: 100 };
+    }
+    return {};
+  }
+  const layer = agentMod.installAgentLayer({
+    ctx: fakeCtx,
+    callDaemon: fakeCallDaemon,
+    settings: { read: () => ({ agentTools: true, agentPrompt: true }) },
+    log: () => {}
+  });
+  const exec = { agent: { id: 'sess-1' } };
+  try {
+    const search = tools.get('kb_search');
+    assert(search, '没有注册 kb_search');
+    await search.execute({ query: '前奏曲', mode: 'vector', line: 'L1', debug: true, k: 99 }, exec);
+    const searchCall = calls.find((c) => /\/collections\/C011\/search\?/.test(c.sub));
+    assert(searchCall, `检索没有打到 /collections/C011/search：${calls.map((c) => c.sub).join(' , ')}`);
+    assert(/[?&]mode=vector(&|$)/.test(searchCall.sub), `mode 没透传：${searchCall.sub}`);
+    assert(/[?&]line=L1(&|$)/.test(searchCall.sub), `line 没透传：${searchCall.sub}`);
+    assert(/[?&]debug=1(&|$)/.test(searchCall.sub), `debug 没透传：${searchCall.sub}`);
+    assert(/[?&]k=12(&|$)/.test(searchCall.sub), `k=99 没夹到 12：${searchCall.sub}`);
+    assert(/[?&]store=/.test(searchCall.sub), `store 没带上：${searchCall.sub}`);
+
+    const get = tools.get('kb_get');
+    const noPage = await get.execute({ slug: 'C011' }, exec);
+    const docCall = calls.filter((c) => /^\/docs\/d1\?/.test(c.sub)).pop();
+    assert(docCall, `kb_get 没有按 doc_id 取正文：${calls.map((c) => c.sub).join(' , ')}`);
+    assert(!/[?&]page=/.test(docCall.sub), `不传 page 时不该猜页码：${docCall.sub}`);
+    assert(noPage.includes('[[C011]]') && !noPage.includes('[[C011#]]'), `无页引用=${noPage}`);
+    assert(noPage.includes('整段正文'), `无页时应返回整段正文：${noPage}`);
+
+    const withPage = await get.execute({ slug: 'C011', page: 3 }, exec);
+    const pageCall = calls.filter((c) => /^\/docs\/d1\?/.test(c.sub)).pop();
+    assert(/[?&]page=3(&|$)/.test(pageCall.sub), `有 page 时应透传：${pageCall.sub}`);
+    assert(withPage.includes('[[C011#3]]'), `有页引用=${withPage}`);
+
+    const note = tools.get('kb_note_save');
+    await note.execute(
+      { title: '测试笔记', body: '正文', sources: ['C011#p49'], dedupe_key: 'k1' },
+      exec
+    );
+    const noteCall = calls.find((c) => c.method === 'POST' && /\/notes$/.test(c.sub));
+    assert(noteCall, 'kb_note_save 没有 POST /notes');
+    assert(noteCall.body && noteCall.body.dedupe_key === 'k1', `dedupe_key 没透传：${JSON.stringify(noteCall.body)}`);
+    assert(
+      noteCall.body && /## 引用/.test(noteCall.body.body || '') && /\[\[C011#p49\]\]/.test(noteCall.body.body || ''),
+      `sources 没写进正文：${JSON.stringify(noteCall.body)}`
+    );
+    return 'mode/line/debug/k/store 透传 + 无页整段 + sources/dedupe_key';
+  } finally {
+    layer.dispose();
+  }
 });
 
 server.close();

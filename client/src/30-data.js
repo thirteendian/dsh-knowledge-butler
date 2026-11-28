@@ -60,6 +60,37 @@ var KBViews = (function () {
     internal: '服务内部错误，请查看 daemon 日志。'
   };
 
+  // 视图里也要能取词条：20-common 的 KBUI 暴露了 t / tmpl（P1-H6），
+  // 取不到时退回中文文案，保证老宿主上不会显示成键名。
+  function t(key, fallback) {
+    try {
+      if (KBUI && typeof KBUI.t === 'function') return KBUI.t(key, fallback);
+    } catch (e) {
+      /* 忽略 */
+    }
+    return fallback;
+  }
+
+  function tmpl(text, vars) {
+    try {
+      if (KBUI && typeof KBUI.tmpl === 'function') return KBUI.tmpl(text, vars);
+    } catch (e) {
+      /* 忽略 */
+    }
+    var out = String(text === undefined || text === null ? '' : text);
+    if (!vars) return out;
+    Object.keys(vars).forEach(function (name) {
+      out = out.split('{' + name + '}').join(String(vars[name]));
+    });
+    return out;
+  }
+
+  // P2-06：列表窗口大小。服务端目前忽略 limit/offset，客户端必须自己分页，
+  // 并且把「还有多少没显示」说清楚——静默截断比慢更糟。
+  var DOC_PAGE_SIZE = 80;
+  var NOTE_PAGE_SIZE = 50;
+  var LINE_PAGE_SIZE = 50;
+
   // ---------- 小工具 ----------
   function enc(value) {
     return encodeURIComponent(String(value === undefined || value === null ? '' : value));
@@ -913,6 +944,13 @@ var KBViews = (function () {
     var refreshTick = props.refreshTick;
 
     var [q, setQ] = useState('');
+    // 输入组件既可能给字符串（KBUI.Input），也可能给原生事件（测试/旧宿主）；
+    // 统一收敛成字符串，避免 q.trim 在事件对象上炸掉。
+    function setQuery(value) {
+      if (typeof value === 'string') setQ(value);
+      else if (value && value.target && typeof value.target.value === 'string') setQ(value.target.value);
+      else setQ('');
+    }
     var [format, setFormat] = useState('');
     var [sort, setSort] = useState('updated');
     var [selectedId, setSelectedId] = useState(null);
@@ -933,7 +971,14 @@ var KBViews = (function () {
     var alive = useAlive();
 
     function docsPath() {
-      return '/collections/' + enc(collection) + '/docs' + KBApi.qs({ store: store });
+      // P2-06：把分页意图告诉服务端（limit/offset 是契约里预留的查询参数，
+      // 老 daemon 会忽略；客户端另有窗口兜底，绝不静默少显示）。
+      return (
+        '/collections/' +
+        enc(collection) +
+        '/docs' +
+        KBApi.qs({ store: store, limit: DOC_PAGE_SIZE, offset: 0 })
+      );
     }
 
     var docsState = KBUI.useAsync(
@@ -945,6 +990,15 @@ var KBViews = (function () {
     );
 
     var allDocs = (docsState.data && docsState.data.docs) || [];
+
+    // P2-06 列表窗口：先画一屏，剩下的用「加载更多」增量展开。
+    var [docShown, setDocShown] = useState(DOC_PAGE_SIZE);
+    useEffect(
+      function () {
+        setDocShown(DOC_PAGE_SIZE);
+      },
+      [collection, store, q, format, sort, refreshTick]
+    );
 
     var formats = useMemo(
       function () {
@@ -977,13 +1031,21 @@ var KBViews = (function () {
       function () {
         var indexed = 0;
         var failed = 0;
+        var sources = 0;
+        var notes = 0;
         allDocs.forEach(function (d) {
+          // P2-14：doc 表里同时有资料与笔记（kind=note），
+          // 拿 allDocs.length 当「资料数」会把笔记算进去。
+          if (String(d.kind || '').toLowerCase() === 'note') notes += 1;
+          else sources += 1;
           var st = docStatus(d.status || '');
           if (st.text === '已索引') indexed += 1;
           else if (st.text === '失败' || st.text === '缺失') failed += 1;
         });
         return {
           total: allDocs.length,
+          sources: sources,
+          notes: notes,
           indexed: indexed,
           failed: failed,
           pending: Math.max(0, allDocs.length - indexed - failed)
@@ -1014,6 +1076,8 @@ var KBViews = (function () {
       },
       [allDocs, q, format, sort]
     );
+
+    var shownDocs = filtered.slice(0, docShown);
 
     var selectedDoc = useMemo(
       function () {
@@ -1194,6 +1258,14 @@ var KBViews = (function () {
           setDeleteTarget(null);
           if (selectedId === target.doc_id) setSelectedId(null);
           invalidateDocsCache();
+          // P2-02：删掉的资料如果还开在阅读器里，pdfinfo 缓存（页数/映射）也要作废。
+          try {
+            if (typeof KBReader !== 'undefined' && KBReader && typeof KBReader.invalidate === 'function') {
+              KBReader.invalidate(target.doc_id);
+            }
+          } catch (e) {
+            /* 阅读器未安装时忽略 */
+          }
           toast('ok', '已移到回收站');
           docsState.reload();
         },
@@ -1330,7 +1402,7 @@ var KBViews = (function () {
         h(KBUI.Input, {
           value: q,
           placeholder: '搜索标题 / slug',
-          onChange: setQ
+          onChange: setQuery
         })
       ),
       h(
@@ -1388,13 +1460,15 @@ var KBViews = (function () {
     var statsLine = h(
       'div',
       { className: 'kbx-doc-stats' },
-      h('span', null, counts.total + ' 份资料'),
+      // P2-14：/docs 里资料与笔记都算一行，不能拿总行数冒充「资料数」。
+      h('span', null, counts.sources + ' 份资料'),
+      counts.notes ? h('span', { className: 'kbx-muted' }, '· ' + counts.notes + ' 条笔记') : null,
       h('span', { className: 'kbx-doc-stat-dot' }, '·'),
       h('span', null, '已索引 ' + counts.indexed),
       h('span', { className: 'kbx-doc-stat-dot' }, '·'),
       h('span', null, '待处理 ' + counts.pending),
       counts.failed ? h('span', { className: 'kbx-doc-stat-failed' }, '· 失败 ' + counts.failed) : null,
-      q || format ? h('span', { className: 'kbx-muted' }, '· 当前筛选 ' + filtered.length + ' 份') : null
+      q || format ? h('span', { className: 'kbx-muted' }, '· 当前筛选 ' + filtered.length + ' 条') : null
     );
 
     var selectedBlock = selectedDoc
@@ -1475,7 +1549,7 @@ var KBViews = (function () {
           h('div', { className: 'kbx-doc-cell', role: 'columnheader' }, '更新时间'),
           h('div', { className: 'kbx-doc-cell kbx-doc-actions', role: 'columnheader' }, '操作')
         ),
-        filtered.map(function (d) {
+        shownDocs.map(function (d) {
           var st = docStatus(d.status);
           var ocr = ocrMap[d.doc_id] || null;
           return h(
@@ -1563,6 +1637,26 @@ var KBViews = (function () {
       );
     }
 
+    var docsRemaining = Math.max(0, filtered.length - shownDocs.length);
+    var loadMoreBlock = docsRemaining
+      ? h(
+          'div',
+          { className: 'kbx-loadmore' },
+          h('span', { className: 'kbx-muted' }, tmpl(t('state.remaining', '还有 {n} 条未显示'), { n: docsRemaining })),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              icon: 'arrow',
+              onClick: function () {
+                setDocShown(docShown + DOC_PAGE_SIZE);
+              }
+            },
+            t('action.loadMore', '加载更多')
+          )
+        )
+      : null;
+
     return h(
       'div',
       { className: 'kbx kbx-sources' },
@@ -1572,6 +1666,7 @@ var KBViews = (function () {
       uploadsBlock,
       selectedBlock,
       listBody,
+      loadMoreBlock,
       deleteTarget
         ? h(KBUI.Confirm, {
             title: '移到回收站',
@@ -1722,7 +1817,7 @@ var KBViews = (function () {
         '/collections/' +
         enc(collection) +
         '/notes' +
-        KBApi.qs({ store: store, line: lineFilter, type: typeFilter, q: q })
+        KBApi.qs({ store: store, line: lineFilter, type: typeFilter, q: q, limit: NOTE_PAGE_SIZE, offset: 0 })
       );
     }
 
@@ -1737,7 +1832,10 @@ var KBViews = (function () {
     var linesState = KBUI.useAsync(
       function () {
         if (!collection) return Promise.resolve({ lines: [] });
-        return KBApi.req('GET', '/collections/' + enc(collection) + '/lines' + KBApi.qs({ store: store }));
+        return KBApi.req(
+          'GET',
+          '/collections/' + enc(collection) + '/lines' + KBApi.qs({ store: store, limit: LINE_PAGE_SIZE, offset: 0 })
+        );
       },
       [collection, store, refreshTick]
     );
@@ -1935,6 +2033,15 @@ var KBViews = (function () {
     );
 
     var allNotes = (notesState.data && notesState.data.notes) || [];
+    // P2-06：笔记列表窗口，超出部分用「加载更多」展开。
+    var [noteShown, setNoteShown] = useState(NOTE_PAGE_SIZE);
+    useEffect(
+      function () {
+        setNoteShown(NOTE_PAGE_SIZE);
+      },
+      [collection, store, lineFilter, typeFilter, q, refreshTick]
+    );
+    var shownNotes = allNotes.slice(0, noteShown);
     var listBody;
     if (notesState.loading && !notesState.data) {
       listBody = h(KBUI.Loading, { text: '正在读取笔记…' });
@@ -1967,7 +2074,7 @@ var KBViews = (function () {
       listBody = h(
         'div',
         { className: 'kbx-list' },
-        allNotes.map(function (n) {
+        shownNotes.map(function (n) {
           var tags = Array.isArray(n.tags) ? n.tags : [];
           return h(
             'div',
@@ -2162,6 +2269,26 @@ var KBViews = (function () {
       );
     }
 
+    var notesRemaining = Math.max(0, allNotes.length - shownNotes.length);
+    var notesLoadMore = notesRemaining
+      ? h(
+          'div',
+          { className: 'kbx-loadmore' },
+          h('span', { className: 'kbx-muted' }, tmpl(t('state.remaining', '还有 {n} 条未显示'), { n: notesRemaining })),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              icon: 'arrow',
+              onClick: function () {
+                setNoteShown(noteShown + NOTE_PAGE_SIZE);
+              }
+            },
+            t('action.loadMore', '加载更多')
+          )
+        )
+      : null;
+
     return h(
       'div',
       { className: 'kbx kbx-notes' },
@@ -2169,7 +2296,7 @@ var KBViews = (function () {
       h(
         'div',
         { className: 'kbx-split' },
-        h('div', { className: 'kbx-pane kbx-listpane' }, listBody),
+        h('div', { className: 'kbx-pane kbx-listpane' }, listBody, notesLoadMore),
         h('div', { className: 'kbx-pane kbx-reader' }, reader)
       ),
       creating
@@ -2318,7 +2445,19 @@ var KBViews = (function () {
     var linesState = KBUI.useAsync(
       function () {
         if (!collection) return Promise.resolve({ lines: [] });
-        return KBApi.req('GET', '/collections/' + enc(collection) + '/lines' + KBApi.qs({ store: store }));
+        return KBApi.req(
+          'GET',
+          '/collections/' + enc(collection) + '/lines' + KBApi.qs({ store: store, limit: LINE_PAGE_SIZE, offset: 0 })
+        );
+      },
+      [collection, store, refreshTick]
+    );
+
+    // P2-06：学习线列表窗口，超出部分用「加载更多」展开。
+    var [lineShown, setLineShown] = useState(LINE_PAGE_SIZE);
+    useEffect(
+      function () {
+        setLineShown(LINE_PAGE_SIZE);
       },
       [collection, store, refreshTick]
     );
@@ -2684,6 +2823,7 @@ var KBViews = (function () {
       listView = h(KBUI.ErrorBox, { error: linesState.error, onRetry: linesState.reload });
     } else {
       var allLines = (linesState.data && linesState.data.lines) || [];
+      var shownLines = allLines.slice(0, lineShown);
       if (!allLines.length) {
         listView = h(KBUI.Empty, {
           icon: 'line',
@@ -2694,7 +2834,7 @@ var KBViews = (function () {
         listView = h(
           'div',
           { className: 'kbx-line-grid' },
-          allLines.map(function (l) {
+          shownLines.map(function (l) {
             var st = lineStatus(l.status);
             var cur = l.current || null;
             return h(
@@ -2742,6 +2882,26 @@ var KBViews = (function () {
       }
     }
 
+    var lineRemaining = Math.max(0, ((linesState.data && linesState.data.lines) || []).length - lineShown);
+    var lineLoadMore = lineRemaining
+      ? h(
+          'div',
+          { className: 'kbx-loadmore' },
+          h('span', { className: 'kbx-muted' }, tmpl(t('state.remaining', '还有 {n} 条未显示'), { n: lineRemaining })),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              icon: 'arrow',
+              onClick: function () {
+                setLineShown(lineShown + LINE_PAGE_SIZE);
+              }
+            },
+            t('action.loadMore', '加载更多')
+          )
+        )
+      : null;
+
     return h(
       'div',
       { className: 'kbx kbx-lines' },
@@ -2775,7 +2935,8 @@ var KBViews = (function () {
                 )
               )
             ),
-            listView
+            listView,
+            lineLoadMore
           ),
       docPreview
         ? h(DocPreview, {
@@ -2934,7 +3095,7 @@ var KBViews = (function () {
         h(KBUI.Input, {
           value: q,
           placeholder: '搜索资料与笔记，回车执行，例如：半终止 延留',
-          onChange: setQ
+          onChange: setQuery
         }),
         h(
           KBUI.Btn,

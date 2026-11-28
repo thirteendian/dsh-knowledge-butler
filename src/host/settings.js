@@ -35,9 +35,22 @@ export const SETTING_KEYS = Object.keys(DEFAULTS);
 export function createSettings(runtimeDir, log = () => {}) {
   const file = path.join(runtimeDir, FILE);
   let cache = null;
+  let cacheSignature = null;
+
+  /** 文件身份：mtime + size。外部手改/另一个进程写入后必须失效（P1-H6）。 */
+  function signature() {
+    try {
+      const st = fs.statSync(file);
+      return `${st.mtimeMs}:${st.size}`;
+    } catch (err) {
+      if (err && err.code === 'ENOENT') return 'missing';
+      return `error:${err && err.code ? err.code : 'unknown'}`;
+    }
+  }
 
   function read() {
-    if (cache) return cache;
+    const sig = signature();
+    if (cache && cacheSignature === sig) return cache;
     let data = {};
     try {
       const raw = fs.readFileSync(file, 'utf8');
@@ -52,6 +65,7 @@ export function createSettings(runtimeDir, log = () => {}) {
     for (const key of SETTING_KEYS) {
       cache[key] = typeof data[key] === 'boolean' ? data[key] : DEFAULTS[key];
     }
+    cacheSignature = sig;
     return cache;
   }
 
@@ -67,6 +81,7 @@ export function createSettings(runtimeDir, log = () => {}) {
       throw err;
     }
     cache = next;
+    cacheSignature = signature();
     return next;
   }
 

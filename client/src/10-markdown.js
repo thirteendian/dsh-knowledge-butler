@@ -164,9 +164,35 @@ var KBMarkdown = (function () {
     return false;
   }
 
-  function findCodeClose(s, from, runLength) {
+  /* ---------------- 前瞻扫描预算（P1-H1：未闭合标记的 O(n²)） ----------------
+   * 未闭合的 `~~` / `[` / `[a](` 以前会一路扫到串尾：一个 20k 长的
+   * 「~~a~~a…」串里每个候选都把剩下的全部字符扫一遍，整体退化成 O(n²)
+   * （实测 20k 输入 3.5s / 2.3s）。现在每个候选最多向前看 SCAN_WINDOW
+   * 个字符，一次 renderInlineRaw 的前瞻总量另有 SCAN_BUDGET；预算用尽
+   * 后剩下的候选直接按字面文本处理（bail）。正常文档里构造长度远小于
+   * 窗口，渲染结果一个字符都不变。
+   */
+  var SCAN_WINDOW = 4096;
+  var SCAN_BUDGET = 200000;
+
+  function newScan() {
+    return { left: SCAN_BUDGET };
+  }
+
+  /** 还能继续往后看吗？同时按窗口与总预算记账，超了让调用方 bail。 */
+  function scanCan(scan, origin, at) {
+    if (!scan) return true;
+    if (at - origin >= SCAN_WINDOW) return false;
+    if (scan.left <= 0) return false;
+    scan.left -= 1;
+    return true;
+  }
+
+  function findCodeClose(s, from, runLength, scan, origin) {
     var i = from;
+    var start = origin === undefined ? from : origin;
     while (i < s.length) {
+      if (!scanCan(scan, start, i)) return -1;
       if (s.charAt(i) === '`') {
         var run = countRun(s, i, '`');
         if (run === runLength) return i;
@@ -183,6 +209,9 @@ var KBMarkdown = (function () {
     opts = opts || {};
     if (depth > 16) return esc(s);
 
+    // 每次顶层 renderInlineRaw 一份前瞻预算；嵌套调用（标签文字）各自重新记账，
+    // 而嵌套只会在外层构造解析成功后才发生，所以总量仍然有界。
+    var scan = newScan();
     var out = [];
     var i = 0;
     var n = s.length;
@@ -210,7 +239,7 @@ var KBMarkdown = (function () {
 
       if (c === '`') {
         var runLength = countRun(s, i, '`');
-        var codeClose = findCodeClose(s, i + runLength, runLength);
+        var codeClose = findCodeClose(s, i + runLength, runLength, scan, i);
         if (codeClose >= 0) {
           var code = s.slice(i + runLength, codeClose)
             .split(HARD_BREAK).join(' ')
@@ -229,13 +258,13 @@ var KBMarkdown = (function () {
       }
 
       if (c === '!' && s.charAt(i + 1) === '[') {
-        var image = parseLinkOrImage(s, i, true, opts, depth);
+        var image = parseLinkOrImage(s, i, true, opts, depth, scan);
         if (image) {
           out.push(image.html);
           i = image.next;
           continue;
         }
-        var refImage = parseReferenceLinkOrImage(s, i, true, opts, depth);
+        var refImage = parseReferenceLinkOrImage(s, i, true, opts, depth, scan);
         if (refImage) {
           out.push(refImage.html);
           i = refImage.next;
@@ -245,7 +274,7 @@ var KBMarkdown = (function () {
 
       if (c === '[') {
         if (s.charAt(i + 1) === '[' && !opts.noLinks) {
-          var citation = parseCitation(s, i);
+          var citation = parseCitation(s, i, scan);
           if (citation) {
             out.push(citation.html);
             i = citation.next;
@@ -253,13 +282,13 @@ var KBMarkdown = (function () {
           }
         }
         if (!opts.noLinks) {
-          var link = parseLinkOrImage(s, i, false, opts, depth);
+          var link = parseLinkOrImage(s, i, false, opts, depth, scan);
           if (link) {
             out.push(link.html);
             i = link.next;
             continue;
           }
-          var refLink = parseReferenceLinkOrImage(s, i, false, opts, depth);
+          var refLink = parseReferenceLinkOrImage(s, i, false, opts, depth, scan);
           if (refLink) {
             out.push(refLink.html);
             i = refLink.next;
@@ -288,7 +317,7 @@ var KBMarkdown = (function () {
       }
 
       if (c === '~' && s.charAt(i + 1) === '~') {
-        var strike = parseStrike(s, i, opts, depth);
+        var strike = parseStrike(s, i, opts, depth, scan);
         if (strike) {
           out.push(strike.html);
           i = strike.next;
@@ -297,7 +326,7 @@ var KBMarkdown = (function () {
       }
 
       if (c === '*' || c === '_') {
-        var emphasis = parseEmphasis(s, i, opts, depth);
+        var emphasis = parseEmphasis(s, i, opts, depth, scan);
         if (emphasis) {
           out.push(emphasis.html);
           i = emphasis.next;
@@ -325,8 +354,16 @@ var KBMarkdown = (function () {
   }
 
   function parsePagemark(s, i) {
-    var close = s.indexOf('〕', i + 1);
-    if (close < 0 || close - i > 40) return null;
+    // 只在近处找一个字：不让一串 `〔` 把 indexOf 变成 O(n²)。
+    var close = -1;
+    var hi = Math.min(s.length, i + 41);
+    for (var k = i + 1; k < hi; k++) {
+      if (s.charAt(k) === '〕') {
+        close = k;
+        break;
+      }
+    }
+    if (close < 0) return null;
     var inner = s.slice(i + 1, close);
     var m = /^p\.(\d+)(?:[ \t]*[-–][ \t]*(\d+))?$/.exec(inner);
     if (!m) return null;
@@ -351,9 +388,10 @@ var KBMarkdown = (function () {
     return base + ' · ' + frag;
   }
 
-  function parseCitation(s, i) {
+  function parseCitation(s, i, scan) {
     var end = -1;
     for (var j = i + 2; j < s.length; j++) {
+      if (!scanCan(scan, i, j)) return null;
       var ch = s.charAt(j);
       if (ch === '\n' || ch === '[') return null;
       if (ch === ']') {
@@ -437,10 +475,12 @@ var KBMarkdown = (function () {
     };
   }
 
-  function findEmphasisClose(s, from, ch, need) {
+  function findEmphasisClose(s, from, ch, need, scan, origin) {
     var i = from;
     var n = s.length;
+    var start = origin === undefined ? from : origin;
     while (i < n) {
+      if (!scanCan(scan, start, i)) return -1;
       var c = s.charAt(i);
       if (c === '\\') {
         i += 2;
@@ -448,7 +488,7 @@ var KBMarkdown = (function () {
       }
       if (c === '`') {
         var run = countRun(s, i, '`');
-        var close = findCodeClose(s, i + run, run);
+        var close = findCodeClose(s, i + run, run, scan, start);
         i = close >= 0 ? close + run : i + run;
         continue;
       }
@@ -468,7 +508,7 @@ var KBMarkdown = (function () {
     return -1;
   }
 
-  function parseEmphasis(s, i, opts, depth) {
+  function parseEmphasis(s, i, opts, depth, scan) {
     var ch = s.charAt(i);
     var run = countRun(s, i, ch);
     var after = s.charAt(i + run);
@@ -477,7 +517,7 @@ var KBMarkdown = (function () {
     if (ch === '_' && isAsciiAlnum(before)) return null;
 
     if (run >= 2) {
-      var strongClose = findEmphasisClose(s, i + 2, ch, 2);
+      var strongClose = findEmphasisClose(s, i + 2, ch, 2, scan, i);
       if (strongClose >= 0) {
         var strongText = s.slice(i + 2, strongClose);
         if (strongText && !/^[ \t]|[ \t]$/.test(strongText)) {
@@ -489,7 +529,7 @@ var KBMarkdown = (function () {
       }
     }
 
-    var emClose = findEmphasisClose(s, i + 1, ch, 1);
+    var emClose = findEmphasisClose(s, i + 1, ch, 1, scan, i);
     if (emClose >= 0) {
       var emText = s.slice(i + 1, emClose);
       if (emText && !/^[ \t]|[ \t]$/.test(emText)) {
@@ -503,7 +543,7 @@ var KBMarkdown = (function () {
     return null;
   }
 
-  function parseStrike(s, i, opts, depth) {
+  function parseStrike(s, i, opts, depth, scan) {
     if (s.charAt(i) !== '~' || s.charAt(i + 1) !== '~') return null;
     var after = s.charAt(i + 2);
     if (!after || isSpaceChar(after)) return null;
@@ -511,6 +551,7 @@ var KBMarkdown = (function () {
     var i2 = i + 2;
     var n = s.length;
     while (i2 < n) {
+      if (!scanCan(scan, i, i2)) return null;
       var c = s.charAt(i2);
       if (c === '\\') {
         i2 += 2;
@@ -518,7 +559,7 @@ var KBMarkdown = (function () {
       }
       if (c === '`') {
         var run = countRun(s, i2, '`');
-        var codeClose = findCodeClose(s, i2 + run, run);
+        var codeClose = findCodeClose(s, i2 + run, run, scan, i);
         i2 = codeClose >= 0 ? codeClose + run : i2 + run;
         continue;
       }
@@ -542,10 +583,12 @@ var KBMarkdown = (function () {
     return null;
   }
 
-  function findLabelEnd(s, from) {
+  function findLabelEnd(s, from, scan, origin) {
     var depth = 0;
     var i = from;
+    var start = origin === undefined ? from : origin;
     while (i < s.length) {
+      if (!scanCan(scan, start, i)) return -1;
       var c = s.charAt(i);
       if (c === '\\') {
         i += 2;
@@ -553,7 +596,7 @@ var KBMarkdown = (function () {
       }
       if (c === '`') {
         var run = countRun(s, i, '`');
-        var close = findCodeClose(s, i + run, run);
+        var close = findCodeClose(s, i + run, run, scan, start);
         i = close >= 0 ? close + run : i + run;
         continue;
       }
@@ -573,11 +616,13 @@ var KBMarkdown = (function () {
     return -1;
   }
 
-  function findParenEnd(s, open) {
+  function findParenEnd(s, open, scan, origin) {
     var depth = 0;
     var quote = '';
     var i = open;
+    var start = origin === undefined ? open : origin;
     while (i < s.length) {
+      if (!scanCan(scan, start, i)) return -1;
       var c = s.charAt(i);
       if (c === '\\') {
         i += 2;
@@ -674,13 +719,13 @@ var KBMarkdown = (function () {
 
   // Reference-style links: [text][id], [text][], [text] and their image forms.
   // Definitions are collected once per document (see collectReferences).
-  function parseReferenceLinkOrImage(s, i, isImage, opts, depth) {
+  function parseReferenceLinkOrImage(s, i, isImage, opts, depth, scan) {
     var refs = opts && opts.refs;
     if (!refs) return null;
     if (!isImage && opts.noLinks) return null;
 
     var labelStart = isImage ? i + 2 : i + 1;
-    var labelEnd = findLabelEnd(s, labelStart);
+    var labelEnd = findLabelEnd(s, labelStart, scan, i);
     if (labelEnd < 0) return null;
 
     var label = s.slice(labelStart, labelEnd);
@@ -689,7 +734,7 @@ var KBMarkdown = (function () {
     var refLabel = null;
 
     if (s.charAt(next) === '[') {
-      var refEnd = findLabelEnd(s, next + 1);
+      var refEnd = findLabelEnd(s, next + 1, scan, i);
       if (refEnd < 0) return null;
       var explicit = s.slice(next + 1, refEnd);
       refLabel = explicit.trim() ? explicit : label;
@@ -723,13 +768,13 @@ var KBMarkdown = (function () {
     };
   }
 
-  function parseLinkOrImage(s, i, isImage, opts, depth) {
+  function parseLinkOrImage(s, i, isImage, opts, depth, scan) {
     var labelStart = isImage ? i + 2 : i + 1;
-    var labelEnd = findLabelEnd(s, labelStart);
+    var labelEnd = findLabelEnd(s, labelStart, scan, i);
     if (labelEnd < 0) return null;
     if (s.charAt(labelEnd + 1) !== '(') return null;
     var open = labelEnd + 1;
-    var close = findParenEnd(s, open);
+    var close = findParenEnd(s, open, scan, i);
     if (close < 0) return null;
 
     var raw = s.slice(i, close + 1);
@@ -1307,7 +1352,36 @@ var KBMarkdown = (function () {
 
   /* ------------------------------------------------------------ public API */
 
+  /* ------------------------------------------------- 引用链接点击兜底（P2-08）
+   * 引用渲染成 `<a class="kb-cite" ... href="#">`：浏览器默认行为是跳回页首，
+   * 把滚动位置和阅读状态一起打乱（各视图虽然都自己处理了点击，但总有没挂
+   * 处理器的地方，例如正文预览）。这里在 document 捕获阶段兜一次底：只
+   * preventDefault，不 stopPropagation，视图自己的跳转照常执行。
+   */
+  var citeClickGuard = false;
+
+  function guardCiteClicks() {
+    if (citeClickGuard) return;
+    if (typeof document === 'undefined' || !document ||
+        typeof document.addEventListener !== 'function') return;
+    citeClickGuard = true;
+    document.addEventListener('click', function (ev) {
+      var node = ev && ev.target;
+      var steps = 0;
+      while (node && steps < 12) {
+        if (node.classList && typeof node.classList.contains === 'function' &&
+            node.classList.contains('kb-cite')) {
+          if (typeof ev.preventDefault === 'function') ev.preventDefault();
+          return;
+        }
+        node = node.parentNode;
+        steps += 1;
+      }
+    }, true);
+  }
+
   function render(markdown) {
+    guardCiteClicks();
     var src = markdown == null ? '' : String(markdown);
     src = src.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
     src = src.split(HARD_BREAK).join('').replace(/\u0000/g, '');
@@ -1319,6 +1393,7 @@ var KBMarkdown = (function () {
   }
 
   function renderInline(text) {
+    guardCiteClicks();
     var src = text == null ? '' : String(text);
     src = src.replace(/\r\n?/g, '\n').split(HARD_BREAK).join('');
     return renderInlineRaw(src, {}, 0);

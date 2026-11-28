@@ -23,7 +23,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { readFile, readdir, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createSettings, DEFAULTS, SETTING_KEYS } from './src/host/settings.js';
-import { installAgentLayer, kbActivity } from './src/host/agent.js';
+import { installAgentLayer } from './src/host/agent.js';
 
 export const name = 'knowledge-butler';
 // credentials 必须声明进 inject：Cordis 的服务代理在未声明时访问会直接抛
@@ -49,6 +49,15 @@ const RUNTIME_DIR = process.env.KB_RUNTIME_DIR
 const RUNTIME_FILE = path.join(RUNTIME_DIR, 'runtime.json');
 const LOG_FILE = path.join(RUNTIME_DIR, 'logs', 'butlerd.log');
 const DAEMON_SCRIPT = path.join(PLUGIN_ROOT, 'server', 'butlerd.py');
+const MCP_SCRIPT = path.join(PLUGIN_ROOT, 'server', 'mcp_server.py');
+const MCP_VENV = path.join(PLUGIN_ROOT, 'server', '.venv');
+// MCP 桥固定的 15 个工具名。这里只做展示，真正注册以 server/mcp_server.py 为准。
+const MCP_TOOL_NAMES = [
+  'kb_list', 'kb_search', 'kb_get', 'kb_outline', 'kb_stats',
+  'kb_note_create', 'kb_note_append', 'kb_note_list', 'kb_note_sample',
+  'kb_line_create', 'kb_progress_get', 'kb_progress_list', 'kb_progress_update',
+  'kb_session_log', 'kb_capture',
+];
 const VENV_PYTHON = path.join(PLUGIN_ROOT, 'server', '.venv', 'bin', 'python');
 
 /** 与 server/kb/service.py 的 _compute_build_id 保持同一算法。 */
@@ -119,12 +128,17 @@ export function apply(ctx) {
     // agent 集成：系统提示 + 4 个宿主工具。跑在 host 进程里，数据仍由 daemon 唯一写入。
     let offAgent = null;
     try {
-      offAgent = installAgentLayer({
+      const layer = installAgentLayer({
         ctx,
         settings,
         log,
         callDaemon: (method, sub, body) => service.callDaemon(method, sub, body)
       });
+      service.setAgentActivity(layer.activity);
+      offAgent = () => {
+        service.setAgentActivity(null);
+        layer.dispose();
+      };
     } catch (err) {
       log('agent-layer-failed', { message: String(err && err.message ? err.message : err) });
     }
@@ -162,6 +176,8 @@ export function apply(ctx) {
 // ---------------------------------------------------------------------------
 
 function createService({ ctx, log, settings }) {
+  /** agent 层每次 install 的活动实例；卸载时清空，不跨实例泄漏。 */
+  let agentActivity = null;
   let child = null; // 我们自己拉起来的 daemon
   let starting = null; // 单飞：并发的 ensureDaemon 共用一次启动
   let disposed = false;
@@ -269,17 +285,20 @@ function createService({ ctx, log, settings }) {
       }
       // --port 0 = 让内核挑一个空闲端口：固定 8765 会和别的实例（另一个 profile、
       // 遗留进程）撞车，撞上就永远起不来。真实端口由 daemon 写进 runtime.json。
-      child = spawn(python.path, [DAEMON_SCRIPT, '--runtime-dir', RUNTIME_DIR, '--port', '0'], {
+      // P2-04：旧 child 的 exit 回调不能把新 child 清掉。
+      // P2-11：token 通过 runtime.json 传递，argv 里不出现密钥（--token 仍兼容旧调用）。
+      const proc = spawn(python.path, [DAEMON_SCRIPT, '--runtime-dir', RUNTIME_DIR, '--port', '0'], {
         cwd: PLUGIN_ROOT,
         detached: true,
         stdio: ['ignore', fd, fd],
         env: { ...process.env, KB_RUNTIME_DIR: RUNTIME_DIR, PYTHONUNBUFFERED: '1' }
       });
-      child.unref();
-      child.on('error', (err) => log('daemon-spawn-error', { message: String(err && err.message ? err.message : err) }));
-      child.on('exit', (code, signal) => {
+      child = proc;
+      proc.unref();
+      proc.on('error', (err) => log('daemon-spawn-error', { message: String(err && err.message ? err.message : err) }));
+      proc.on('exit', (code, signal) => {
         log('daemon-exit', { code, signal });
-        child = null;
+        if (child === proc) child = null;
       });
       const ok = await waitHealthy(START_TIMEOUT_MS);
       if (!ok) {
@@ -305,7 +324,9 @@ function createService({ ctx, log, settings }) {
         encoding: 'utf8',
         timeout: 3000
       });
-      return /butlerd\.py/.test(out);
+      // 只认「本仓库的 butlerd.py」：别的 profile/项目也可能有同名脚本，
+      // 单看进程名会在端口冲突时误杀别人的 daemon（P2-04）。
+      return /butlerd\.py/.test(out) && (out.includes(PLUGIN_ROOT) || out.includes(RUNTIME_DIR));
     } catch {
       return false;
     }
@@ -616,7 +637,9 @@ function createService({ ctx, log, settings }) {
    * 否则上一轮的建议条会一直挂到这一轮（新一轮还没调用 kb_* 时读数仍是旧的）。
    */
   function sessionActivity(sessionId) {
-    const stored = kbActivity.read(sessionId);
+    const stored = agentActivity
+      ? agentActivity.read(sessionId)
+      : { searches: 0, cites: 0, turn: 0 };
     try {
       const sessions = hostService('sessions');
       const agents = hostService('agents');
@@ -753,7 +776,7 @@ function createService({ ctx, log, settings }) {
 
   /** 找一条 assistant 消息的纯文本；三条路依次试，任何一条抛都只记日志。 */
   async function findMessage(sessionId, messageId) {
-    if (!sessionId || !messageId) return null;
+    if (!isSafePathSegment(sessionId) || !isSafePathSegment(messageId)) return null;
     const key = `${sessionId}\u0000${messageId}`;
     const hit = messageCache.get(key);
     if (hit && Date.now() - hit.at < MESSAGE_CACHE_MS) return hit.value;
@@ -825,6 +848,18 @@ function createService({ ctx, log, settings }) {
           /* 起不来就照实报 alive:false */
         }
         const rt = await readRuntime();
+        const mcpScriptExists = fs.existsSync(MCP_SCRIPT);
+        const venvPython = process.platform === 'win32'
+          ? path.join(MCP_VENV, 'Scripts', 'python.exe')
+          : path.join(MCP_VENV, 'bin', 'python');
+        const venvExists = fs.existsSync(venvPython);
+        const mcpError = !python.ok
+          ? python.reason
+          : !mcpScriptExists
+            ? `找不到 ${prettyPath(MCP_SCRIPT)}`
+            : !venvExists
+              ? 'server/.venv 还没建：先跑 bash scripts/setup.sh'
+              : null;
         return sendJson(res, 200, {
           ok: true,
           data: {
@@ -832,6 +867,17 @@ function createService({ ctx, log, settings }) {
             runtime_dir: RUNTIME_DIR,
             python: python.ok ? python.path : null,
             python_error: python.ok ? null : python.reason,
+            mcp: {
+              configured: mcpScriptExists,
+              ready: !mcpError,
+              script: MCP_SCRIPT,
+              python: python.ok ? python.path : null,
+              venv: MCP_VENV,
+              venv_exists: venvExists,
+              error: mcpError,
+              transport: 'stdio',
+              tools: MCP_TOOL_NAMES
+            },
             daemon: rt
               ? { port: rt.port, pid: rt.pid, version: rt.version || null, started_at: rt.started_at || null, ours: !!child }
               : null,
@@ -907,7 +953,8 @@ function createService({ ctx, log, settings }) {
           res.setHeader('allow', 'GET');
           return sendJson(res, 405, fail('method', '只允许 GET'));
         }
-        const sessionId = safeDecode(stateRoute[1]);
+        const sessionId = safeSessionSegment(stateRoute[1]);
+        if (!sessionId) return sendJson(res, 400, fail('bad_request', 'session id 不合法'));
         let data;
         try {
           data = await sessionState(sessionId, {
@@ -928,8 +975,11 @@ function createService({ ctx, log, settings }) {
           res.setHeader('allow', 'GET');
           return sendJson(res, 405, fail('method', '只允许 GET'));
         }
-        const sessionId = safeDecode(messageRoute[1]);
-        const messageId = safeDecode(messageRoute[2]);
+        const sessionId = safeSessionSegment(messageRoute[1]);
+        const messageId = safeSessionSegment(messageRoute[2]);
+        if (!sessionId || !messageId) {
+          return sendJson(res, 400, fail('bad_request', 'session id 或 message id 不合法'));
+        }
         let found = null;
         try {
           found = await findMessage(sessionId, messageId);
@@ -999,7 +1049,15 @@ function createService({ ctx, log, settings }) {
     return doc.data;
   }
 
-  return { handle, ensureDaemon, dispose, callDaemon };
+  return {
+    handle,
+    ensureDaemon,
+    dispose,
+    callDaemon,
+    setAgentActivity: (next) => {
+      agentActivity = next || null;
+    }
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1203,6 +1261,24 @@ function safeDecode(value) {
 }
 
 /**
+ * 路径段白名单：sessionId / messageId / workspace 目录名都只允许单段。
+ * 必须在 decodeURIComponent 之后调用；`%2e%2e%2f` 这类编码穿越会在这里被拒。
+ */
+function isSafePathSegment(value) {
+  if (typeof value !== 'string' || !value || value.length > 256) return false;
+  if (value === '.' || value === '..') return false;
+  if (value.includes('\0') || value.includes('/') || value.includes('\\')) return false;
+  if (path.isAbsolute(value)) return false;
+  return true;
+}
+
+/** URL 段解码并校验；不合法返回空串，调用方回 400。 */
+function safeSessionSegment(value) {
+  const decoded = safeDecode(value);
+  return isSafePathSegment(decoded) ? decoded : '';
+}
+
+/**
  * 一条 assistant 消息的纯文本。
  * 与 DSH 客户端自己的 assistantText() 一致：只取 text 块、直接拼接。
  */
@@ -1294,7 +1370,7 @@ function parseLogLines(text) {
  * 会话落在哪个 workspace 目录由 cwd 决定，这里不知道，所以按目录扫一遍。
  */
 async function readLoggedMessage(sessionId, messageId) {
-  if (!sessionId || !messageId) return null;
+  if (!isSafePathSegment(sessionId) || !isSafePathSegment(messageId)) return null;
   let workspaces;
   try {
     workspaces = await readdir(SESSIONS_DIR);
@@ -1302,6 +1378,8 @@ async function readLoggedMessage(sessionId, messageId) {
     return null;
   }
   for (const workspace of workspaces) {
+    // workspace 也是目录名：防止异常目录/符号链接把路径带出 SESSIONS_DIR。
+    if (!isSafePathSegment(workspace)) continue;
     const dir = path.join(SESSIONS_DIR, workspace, sessionId);
     for (const name of ['session.v4.jsonl.zstd', 'session.v4.jsonl']) {
       let buffer;

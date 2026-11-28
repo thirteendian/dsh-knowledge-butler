@@ -7,10 +7,19 @@
  * 改不同文件，这里在源码层拆片、构建时拼接。
  *
  * 用法：node scripts/build-client.mjs [--check]
- *   --check  只校验能否生成，不写文件
+ *   --check  真校验：重新生成产物，和仓库里的 client/index.js 逐字比较（只允许头部
+ *            生成时间不同），并确认所有源片段/CSS 都在、生成物能过 `node --check`。
+ *            不写文件；任何一处不一致都退出非 0。
+ *
+ * 为什么 --check 必须真比较：以前它只看「能不能生成」+ 5 条正则，缺片段是 warn、
+ * 缺 CSS 直接 continue、还从不打开 client/index.js，于是源码改了没重新构建它照样
+ * 打印 ✓ —— 假绿比没有检查更危险。现在缺片段/缺 CSS/内容不一致都是硬失败。
  */
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,23 +39,15 @@ const JS_PARTS = [
 
 const CSS_PARTS = ['20-common.css', '30-data.css', '40-shell.css', '45-reader.css', '46-agent.css'];
 
-const PLACEHOLDER = {
-  '05-locale.js':
-    "var KB_LOCALE = { zh: { label: '知识管家' }, en: { label: 'Knowledge Butler' } };\n",
-  '10-markdown.js':
-    "var KBMarkdown = (function () { 'use strict'; function esc(s){return String(s).replace(/[&<>\"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c];});} function render(md){return '<p>'+esc(md||'')+'</p>';} return { render: render, renderInline: esc }; })();\n",
-  '30-data.js':
-    "var KBViews = (function () { 'use strict'; function Stub(props){ return React.createElement('div',{className:'kb-empty'},'视图尚未构建'); } return { Sources: Stub, Notes: Stub, Lines: Stub, Search: Stub }; })();\n",
-  '40-shell.js':
-    "var KBShell = (function () { 'use strict'; function App(){ return React.createElement('div',{className:'kb-root'},'知识管家正在加载…'); } return { App: App }; })();\n",
-  '46-agent.js':
-    "var KBAgentUI = (function () { 'use strict'; return { install: function () { return function () {}; }, refresh: function () {} }; })();\n",
-  '45-reader.js':
-    "var KBReader = (function () { 'use strict'; function Overlay(){ return null; } return { open: function(){}, close: function(){}, setMode: function(){}, Overlay: Overlay }; })();\n"
-};
-
 const PANEL_ID = 'knowledge-butler';
 const NS = 'knowledge-butler';
+
+/**
+ * 头部白名单：生成时间每天都在变，只允许这一行不同。
+ * 别的差异（源片段、CSS、包装代码）一律算「产物过期」。
+ */
+const HEADER_ALLOWED = [/^ \* 生成时间：\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/m];
+const STAMP_PLACEHOLDER = ' * 生成时间：<build-time>';
 
 async function readOptional(file) {
   const full = path.join(SRC, file);
@@ -185,56 +186,165 @@ function buildTime() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
-async function main() {
-  const checkOnly = process.argv.includes('--check');
-  const problems = [];
+/** 把生成时间换成占位符，让「只在时间上不同」的两个产物比较起来是相等的。 */
+function normalizeBundle(text) {
+  let out = String(text || '');
+  for (const re of HEADER_ALLOWED) out = out.replace(re, STAMP_PLACEHOLDER);
+  return out;
+}
 
-  // ---- JS ----
+function sha256(text) {
+  return createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
+function kbOf(text) {
+  return (Buffer.byteLength(text, 'utf8') / 1024).toFixed(1);
+}
+
+function firstDiff(a, b) {
+  const max = Math.min(a.length, b.length);
+  for (let i = 0; i < max; i += 1) if (a[i] !== b[i]) return i;
+  return max;
+}
+
+function fail(lines) {
+  console.error('\n构建校验失败：');
+  for (const line of lines) console.error('  ✗ ' + line);
+  process.exit(1);
+}
+
+/**
+ * 生成产物：任何缺片段 / 缺 CSS / 片段违规都是硬失败，不再用占位实现糊过去。
+ * 返回 { output, jsCount, cssCount }。
+ */
+async function generate() {
+  const problems = [];
+  const fragments = [];
+
   const jsChunks = [];
   for (const [file, label] of JS_PARTS) {
     const source = await readOptional(file);
     if (source === null) {
-      console.warn(`  ! 缺少 ${file}（${label}），用占位实现代替`);
-      jsChunks.push(`    /* ---- ${file}（占位：尚未实现） ---- */\n${PLACEHOLDER[file]}`);
+      problems.push(`缺少源片段 client/src/${file}（${label}）`);
       continue;
     }
     problems.push(...checkPart(file, source));
-    jsChunks.push(`    /* ---- ${file} · ${label} ---- */\n${source.replace(/\/\/# sourceMappingURL=.*$/m, '')}`);
+    const marker = `    /* ---- ${file} · ${label} ---- */`;
+    fragments.push(marker);
+    jsChunks.push(`${marker}\n${source.replace(/\/\/# sourceMappingURL=.*$/m, '')}`);
   }
 
-  // ---- CSS ----
   const cssChunks = [];
   for (const file of CSS_PARTS) {
     const source = await readOptional(file);
-    if (source === null) continue;
-    cssChunks.push(`/* ---- ${file} ---- */\n${source}`);
+    if (source === null) {
+      problems.push(`缺少样式片段 client/src/${file}（缺了界面会掉样式，不能静默跳过）`);
+      continue;
+    }
+    const marker = `/* ---- ${file} ---- */`;
+    fragments.push(marker);
+    cssChunks.push(`${marker}\n${source}`);
   }
+
+  if (problems.length) fail(problems);
+
   // 注意：不要转义注释结尾。JSON.stringify 已经把它安全地放进 JS 字符串字面量里，
   // 而把 "*/" 改成 "* /" 会让每一段注释都失去结尾，后面整片 CSS 被当成注释吞掉。
   const css = cssChunks.join('\n');
 
-  const header = WRAPPER_HEAD.replace('__BUILD_TIME__', buildTime())
-    .replace('__CSS__', JSON.stringify(css));
-
+  const header = WRAPPER_HEAD.replace('__BUILD_TIME__', buildTime()).replace('__CSS__', JSON.stringify(css));
   const tail = WRAPPER_TAIL.replace('__PANEL_ID__', PANEL_ID).replace('__NS__', NS);
-
   const output = `${header}\n${jsChunks.join('\n\n')}\n${tail}`;
 
-  if (problems.length) {
-    console.error('\n构建前检查发现问题：');
-    for (const p of problems) console.error('  ✗ ' + p);
-    if (checkOnly) process.exit(1);
-    console.error('（以上问题不阻止构建，但请修复）');
+  return { output, fragments, jsCount: JS_PARTS.length, cssCount: CSS_PARTS.length };
+}
+
+/** 产物自检：片段标记齐全 + 通过 `node --check`。返回问题列表（空 = 通过）。 */
+async function inspectBundle(output, fragments, label) {
+  const problems = [];
+  for (const marker of fragments) {
+    if (output.indexOf(marker) < 0) problems.push(`${label} 缺少片段标记：${marker.trim()}`);
+  }
+  for (const needle of [
+    "id: '@local/dsh-knowledge-butler'",
+    'var KB_PANEL_ID = ',
+    'ctx.slots.inject(\'shell.overlay\'',
+    'ctx.locale.register(KB_NS, KB_LOCALE)'
+  ]) {
+    if (output.indexOf(needle) < 0) problems.push(`${label} 缺少关键代码：${needle}`);
   }
 
-  const kb = (Buffer.byteLength(output, 'utf8') / 1024).toFixed(1);
+  const tmp = path.join(os.tmpdir(), `kb-client-check-${process.pid}.js`);
+  try {
+    await writeFile(tmp, output, 'utf8');
+    const res = spawnSync(process.execPath, ['--check', tmp], { encoding: 'utf8' });
+    if (res.status !== 0) {
+      const detail = String(res.stderr || res.stdout || '').trim().split('\n').slice(0, 6).join('\n');
+      problems.push(`${label} 不是合法的 JavaScript（node --check 失败）：\n${detail}`);
+    }
+  } finally {
+    await rm(tmp, { force: true });
+  }
+  return problems;
+}
+
+async function main() {
+  const checkOnly = process.argv.includes('--check');
+  const { output, fragments, jsCount, cssCount } = await generate();
+
+  // 新产物自己先过一遍：片段齐全 + 能解析。
+  const selfProblems = await inspectBundle(output, fragments, '生成物');
+  if (selfProblems.length) fail(selfProblems);
+
   if (checkOnly) {
-    console.log(`✓ 可以生成 client/index.js（约 ${kb} KB）`);
+    if (!existsSync(OUT)) {
+      fail([`client/index.js 不存在，先跑 node scripts/build-client.mjs（当前源码可以生成约 ${kbOf(output)} KB）`]);
+    }
+    const existing = await readFile(OUT, 'utf8');
+    const problems = [];
+
+    // 1) 片段标记：存量产物里必须每一片都在（混装/旧产物立刻暴露）。
+    for (const marker of fragments) {
+      if (existing.indexOf(marker) < 0) problems.push(`client/index.js 缺少片段：${marker.trim()}`);
+    }
+
+    // 2) 内容：除了生成时间那一行，必须逐字相同。
+    const a = normalizeBundle(existing);
+    const b = normalizeBundle(output);
+    if (a !== b) {
+      const at = firstDiff(a, b);
+      const where = a.slice(Math.max(0, at - 60), at + 60).replace(/\n/g, '⏎');
+      problems.push(
+        `client/index.js 过期：与源码重新生成的结果不一致（约第 ${at} 字符起不同）` +
+          `\n      仓库 ${kbOf(existing)} KB / sha256 ${sha256(a).slice(0, 12)}…` +
+          `\n      源码 ${kbOf(output)} KB / sha256 ${sha256(b).slice(0, 12)}…` +
+          `\n      现场：…${where}…`
+      );
+    }
+
+    // 3) 存量产物自己也得是合法 JS（手改坏、拼接残留都能抓到）。
+    problems.push(...(await inspectBundle(existing, [], 'client/index.js')));
+
+    if (problems.length) fail(problems);
+    console.log(
+      `✓ client/index.js 与源码一致（${jsCount} 个 JS 片段 / ${cssCount} 个 CSS，${kbOf(output)} KB，` +
+        `sha256 ${sha256(normalizeBundle(output)).slice(0, 12)}…）`
+    );
     return;
   }
+
   await mkdir(path.dirname(OUT), { recursive: true });
   await writeFile(OUT, output, 'utf8');
-  console.log(`✓ client/index.js 已生成（${kb} KB，${JS_PARTS.length} 个 JS 片段 / ${cssChunks.length} 个 CSS）`);
+
+  // 写完再验一次磁盘上的真文件：确保落盘内容确实可解析（而不是内存里那份）。
+  const written = await readFile(OUT, 'utf8');
+  const problems = await inspectBundle(written, fragments, 'client/index.js');
+  if (problems.length) fail(problems);
+
+  console.log(
+    `✓ client/index.js 已生成（${kbOf(written)} KB，${jsCount} 个 JS 片段 / ${cssCount} 个 CSS，` +
+      `sha256 ${sha256(normalizeBundle(written)).slice(0, 12)}…）`
+  );
 }
 
 main().catch((err) => {

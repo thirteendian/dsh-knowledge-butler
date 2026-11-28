@@ -17,6 +17,9 @@ var KBReader = (function () {
   var FALLBACK_BASE = '/api/knowledge-butler';
   var DEFAULT_DPI = 150;
   var FALLBACK_TITLE = '未命名资料';
+  // P1-H3：iframe 对 404/断网也会触发 load，光靠 onLoad 分不出失败，
+  // 所以挂 iframe 前先用 Range 探测一次（8000ms 超时）。
+  var PDF_PROBE_TIMEOUT = 8000;
 
   // 标签状态：{docId, page, title, mode:'pdf'|'page', pages}
   var tabs = [];
@@ -27,17 +30,76 @@ var KBReader = (function () {
   var infoPages = {};
   // 书页 → PDF 页的逐页映射（老语料里不少书是分段偏移，没这张表跳不准）。
   var infoPdfMap = {};
+  // P2-03：每本书都会往这三个表里写一条，长会话里会一直涨；只保留最近 64 本。
+  var INFO_CACHE_MAX = 64;
+
+  function capInfo(obj) {
+    if (!obj) return obj;
+    var keys = Object.keys(obj);
+    for (var i = 0; i < keys.length - INFO_CACHE_MAX; i += 1) delete obj[keys[i]];
+    return obj;
+  }
+  // 没有 book_to_pdf 时用 page_offset 兜底：{kind:'same'|'offset'|'unknown'|'spread', delta}
+  var infoOffset = {};
+  // 跨页扫描的页数关系（span vs pages），用来判断「书页=PDF 页」还是 ceil(book/2)
+  var infoSpread = {};
+  // P2-03：pdfinfo 缓存按文档数设上限，长会话翻很多本书也不会无限涨。
+  var MAX_INFO_DOCS = 200;
+
+  function touchInfo(key) {
+    var known = Object.prototype.hasOwnProperty.call(infoPages, key);
+    if (known) return;
+    var keys = Object.keys(infoPages);
+    if (keys.length < MAX_INFO_DOCS) return;
+    var drop = keys[0];
+    delete infoPages[drop];
+    delete infoPdfMap[drop];
+    delete infoOffset[drop];
+    delete infoSpread[drop];
+  }
 
   function pdfPageOf(docId, bookPage) {
-    var map = infoPdfMap[String(docId)];
+    var key = String(docId);
+    var page = normalizePage(bookPage);
+    // 1) 逐页映射最准；命不中继续走 page_offset（与服务端 book_page_to_pdf 同序），
+    //    不能在这里把书页直接当 PDF 页返回。
+    var map = infoPdfMap[key];
     if (map) {
-      var hit = map[String(bookPage)];
+      var hit = map[String(page)];
       if (hit !== undefined && hit !== null) {
         var n = toInt(hit, 0);
         if (n > 0) return n;
       }
     }
-    return bookPage;
+    // 2) page_offset：delta 约定是「书页 - PDF 页」，所以 pdf = book - delta。
+    var offset = infoOffset[key] || { kind: 'same' };
+    var kind = offset.kind || 'same';
+    if (kind === 'offset') {
+      var pdfPage = page - toInt(offset.delta, 0);
+      return pdfPage >= 1 ? pdfPage : null;
+    }
+    if (kind === 'same') return page;
+    if (kind === 'unknown') {
+      // 分段公式（book = a*pdf + b）客户端不解析：绝不猜。
+      return null;
+    }
+    // 3) spread：按书页跨度与 PDF 页数的关系判断（与服务端一致）。
+    if (kind === 'spread' || offset.spread) {
+      var meta = infoSpread[key];
+      if (meta) {
+        var pages = toInt(meta.pages, 0);
+        var range = meta.bookRange;
+        if (pages > 0 && range && range.length === 2) {
+          var span = toInt(range[1], 0) - toInt(range[0], 0) + 1;
+          if (span <= pages * 1.2) return page;
+          if (Math.abs(span - pages * 2) <= Math.max(1, Math.round(pages * 0.02))) {
+            return Math.ceil(page / 2);
+          }
+        }
+      }
+      return null;
+    }
+    return null;
   }
 
   // ---------- 小工具 ----------
@@ -54,10 +116,19 @@ var KBReader = (function () {
   }
 
   function errText(err) {
-    if (!err) return '服务没有响应';
+    if (!err) return UI.t('reader.fail.network', '服务没有响应');
     if (typeof err === 'string') return err;
     if (err.message) return String(err.message);
     return String(err);
+  }
+
+  /** 文案：优先字典，缺键用中文兜底（en 字典由 05-locale.js 保证同键）。 */
+  function T(key, fallback) {
+    return UI && typeof UI.t === 'function' ? UI.t(key, fallback) : fallback;
+  }
+
+  function TPL(text, vars) {
+    return UI && typeof UI.tmpl === 'function' ? UI.tmpl(text, vars) : text;
   }
 
   function notify(kind, text) {
@@ -125,7 +196,8 @@ var KBReader = (function () {
     // 因为 Chrome 内置 PDF 阅读器只在首次加载时解析 #page 片段。
     // 片段里的页码必须是 PDF 页码，书页要靠 book_to_pdf 换算。
     var pdfPage = pdfPageOf(docId, page);
-    return apiBase() + '/docs/' + enc(docId) + '/pdf#page=' + pdfPage + '&view=FitH&toolbar=1';
+    var fragment = pdfPage ? '#page=' + pdfPage + '&view=FitH&toolbar=1' : '';
+    return apiBase() + '/docs/' + enc(docId) + '/pdf' + fragment;
   }
 
   function pageUrl(docId, page) {
@@ -134,9 +206,11 @@ var KBReader = (function () {
 
   // ---------- 页数（逐页模式显示「共 N 页」） ----------
 
-  function loadInfo(docId) {
+  function loadInfo(docId, force) {
     var key = String(docId);
-    if (!key || infoLoading[key] || infoPages[key]) return;
+    if (!key) return;
+    if (infoLoading[key]) return;
+    if (!force && infoPages[key]) return;
     var pending;
     try {
       pending = KBApi.req('GET', '/docs/' + enc(key) + '/pdfinfo');
@@ -158,14 +232,27 @@ var KBReader = (function () {
         // iframe 里放的是书页号，映射之后同一书页要换成 PDF 页码，不重渲染
         // 就会一直停错页（点 p.49 落到 PDF 第 49 页而不是第 32 页）。
         var mapArrived = false;
-        if (data && data.book_to_pdf && !infoPdfMap[key]) {
+        if (data && data.book_to_pdf && (force || !infoPdfMap[key])) {
           infoPdfMap[key] = data.book_to_pdf;
           mapArrived = true;
         }
+        if (data && data.page_offset) infoOffset[key] = data.page_offset;
+        capInfo(infoPages);
+        capInfo(infoPdfMap);
+        capInfo(infoOffset);
+        if (data) {
+          infoSpread[key] = {
+            spread: !!data.spread || !!(data.page_offset && data.page_offset.spread),
+            pages: pages,
+            bookRange: data.book_pages
+          };
+        }
+        if (force) delete infoPages[key];
         if (pages < 1) {
           if (mapArrived) emit();
           return;
         }
+        touchInfo(key);
         infoPages[key] = pages;
         var changed = false;
         for (var i = 0; i < tabs.length; i += 1) {
@@ -181,6 +268,31 @@ var KBReader = (function () {
         infoLoading[key] = false;
       }
     );
+  }
+
+  /**
+   * P2-02：目录/索引重建后 page_offset 与页数都可能变，缓存必须作废。
+   * 不传 docId 表示整库作废（从设置页「重新加载仓库」回来时用）。
+   */
+  function invalidate(docId) {
+    if (docId === undefined || docId === null || docId === '') {
+      infoLoading = {};
+      infoPages = {};
+      infoPdfMap = {};
+      infoOffset = {};
+      for (var i = 0; i < tabs.length; i += 1) tabs[i].pages = 0;
+      emit();
+      return;
+    }
+    var key = String(docId);
+    delete infoLoading[key];
+    delete infoPages[key];
+    delete infoPdfMap[key];
+    delete infoOffset[key];
+    for (var j = 0; j < tabs.length; j += 1) {
+      if (String(tabs[j].docId) === key) tabs[j].pages = 0;
+    }
+    emit();
   }
 
   // ---------- 标签操作 ----------
@@ -351,10 +463,20 @@ var KBReader = (function () {
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
 
     if (ev.key === 'Escape') {
+      // P1-H5：Modal 打开时 Esc 先关 Modal。阅读器在 window 捕获阶段，
+      // 这里必须让事件继续走到 document 上 Modal 的处理器，不能吞掉。
+      var modals = 0;
+      try {
+        modals = UI && typeof UI.activeModals === 'function' ? UI.activeModals() : 0;
+      } catch (e) {
+        modals = 0;
+      }
+      if (modals > 0) return;
       if (typeof ev.preventDefault === 'function') ev.preventDefault();
       // 捕获阶段先于外壳的 Esc（例如搜索页会退回概览），避免关阅读器时顺带翻页。
-      if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-      else if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      // 只 stopPropagation，不用 stopImmediatePropagation：同一节点上还挂着别的
+      // 监听器（外壳 Esc、Modal），immediate 会一并吞掉。
+      if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
       close();
       return;
     }
@@ -372,6 +494,7 @@ var KBReader = (function () {
 
   function Overlay(props) {
     var versionHook = React.useState(0);
+    var version = versionHook[0];
     var setVersion = versionHook[1];
 
     var draftHook = React.useState('');
@@ -389,6 +512,10 @@ var KBReader = (function () {
     var retryHook = React.useState(0);
     var retryToken = retryHook[0];
     var setRetryToken = retryHook[1];
+
+    var probeHook = React.useState(null);
+    var probe = probeHook[0];
+    var setProbe = probeHook[1];
 
     var tab = activeTab();
     var hasTabs = tabs.length > 0;
@@ -416,6 +543,95 @@ var KBReader = (function () {
       [viewKey]
     );
 
+    // P2-02：目录重建后 invalidate() 会清掉缓存并发 emit（只增 version）。
+    // 所以 version 也必须进依赖，否则重渲染了却没人再去问一次 pdfinfo；
+    // 命中缓存时 loadInfo 自己会早退，翻页/切标签不会多发请求。
+    React.useEffect(
+      function () {
+        if (!tab) return;
+        loadInfo(String(tab.docId));
+      },
+      [viewKey, retryToken, version]
+    );
+
+    // P1-H3：PDF 模式先探测再挂 iframe；探测失败给出失败态与「切到逐页」。
+    React.useEffect(
+      function () {
+        if (!tab) return undefined;
+        if (tab.mode !== 'pdf') return undefined;
+        if (typeof window === 'undefined' || typeof window.fetch !== 'function') return undefined;
+        var doc = String(tab.docId);
+        var at = tab.page;
+        var probeKey = viewKey + '|' + retryToken;
+        var cancelled = false;
+        var timedOut = false;
+        var timer = null;
+        var ctl = null;
+        try {
+          if (typeof window.AbortController === 'function') ctl = new window.AbortController();
+          else if (typeof AbortController === 'function') ctl = new AbortController();
+        } catch (e) {
+          ctl = null;
+        }
+        setProbe({ key: probeKey, status: 'pending', message: '' });
+        timer = setTimeout(function () {
+          timedOut = true;
+          if (ctl && typeof ctl.abort === 'function') {
+            try {
+              ctl.abort();
+            } catch (e) {
+              /* 已结束 */
+            }
+          }
+        }, PDF_PROBE_TIMEOUT);
+        var opts = {
+          method: 'GET',
+          headers: { Range: 'bytes=0-0' },
+          credentials: 'same-origin',
+          cache: 'no-store'
+        };
+        if (ctl) opts.signal = ctl.signal;
+        Promise.resolve()
+          .then(function () {
+            return window.fetch(pdfUrl(doc, at), opts);
+          })
+          .then(
+            function (res) {
+              if (timer) clearTimeout(timer);
+              if (cancelled) return;
+              var status = res && res.status !== undefined && res.status !== null ? toInt(res.status, 0) : 0;
+              if (status >= 200 && status < 400) {
+                setProbe({ key: probeKey, status: 'ok', message: '' });
+                return;
+              }
+              setProbe({ key: probeKey, status: 'error', message: 'HTTP ' + status });
+            },
+            function (err) {
+              if (timer) clearTimeout(timer);
+              if (cancelled) return;
+              var msg = timedOut
+                ? TPL(T('reader.fail.timeout', 'PDF 加载超时（{ms} 毫秒没有响应）。'), {
+                    ms: PDF_PROBE_TIMEOUT
+                  })
+                : errText(err);
+              setProbe({ key: probeKey, status: 'error', message: msg });
+            }
+          );
+        return function () {
+          cancelled = true;
+          if (timer) clearTimeout(timer);
+          if (ctl && typeof ctl.abort === 'function') {
+            try {
+              ctl.abort();
+            } catch (e) {
+              /* 已结束 */
+            }
+          }
+        };
+      },
+      [viewKey, retryToken]
+    );
+
     React.useEffect(
       function () {
         if (!hasTabs) return undefined;
@@ -439,7 +655,7 @@ var KBReader = (function () {
     // PDF 模式下把「换算后的 PDF 页码」也放进重建键：映射到达后同一书页的
     // PDF 页码会变，而 Chrome 只在 iframe 首次加载时解析 #page 片段，
     // 光改 src 不会重新跳页，必须换 key 让它真正重建。
-    var elementKey = key + '|' + retryToken + (mode === 'pdf' ? '|p' + pdfPageOf(docId, page) : '');
+    var elementKey = key + '|' + retryToken + (mode === 'pdf' ? '|p' + String(pdfPageOf(docId, page)) : '');
 
     function markLoaded() {
       setLoaded(key);
@@ -484,7 +700,11 @@ var KBReader = (function () {
         { className: 'kbr-bar-title' },
         h(UI.Icon, { name: 'book', size: 16 }),
         h('span', { className: 'kbr-bar-name', title: title }, title),
-        h('span', { className: 'kbr-bar-page' }, '第 ' + page + ' 页' + (total > 0 ? ' / ' + total : ''))
+        h(
+          'span',
+          { className: 'kbr-bar-page' },
+          TPL(T('reader.pageOf', '第 {n} 页'), { n: page }) + (total > 0 ? ' / ' + total : '')
+        )
       ),
       h(
         'div',
@@ -495,18 +715,18 @@ var KBReader = (function () {
             size: 'sm',
             icon: 'back',
             className: 'kbr-nav-btn',
-            title: '上一页（←）',
+            title: T('reader.prevTitle', '上一页（←）'),
             disabled: page <= 1,
             onClick: function () {
               stepBy(-1);
             }
           },
-          '上一页'
+          T('reader.prev', '上一页')
         ),
         h(
           'label',
-          { className: 'kbr-page-jump', title: '输入页码后回车跳转' },
-          h('span', { className: 'kb-vh' }, '页码'),
+          { className: 'kbr-page-jump', title: T('reader.pageLabel', '页码') },
+          h('span', { className: 'kb-vh' }, T('reader.pageLabel', '页码')),
           h(UI.Input, {
             className: 'kbr-page-input',
             value: pageDraft,
@@ -530,13 +750,13 @@ var KBReader = (function () {
             size: 'sm',
             icon: 'chevron',
             className: 'kbr-nav-btn',
-            title: '下一页（→）',
+            title: T('reader.nextTitle', '下一页（→）'),
             disabled: total > 0 && page >= total,
             onClick: function () {
               stepBy(1);
             }
           },
-          '下一页'
+          T('reader.next', '下一页')
         ),
         h(
           'div',
@@ -547,12 +767,12 @@ var KBReader = (function () {
               type: 'button',
               className: 'kbr-seg-btn' + (mode === 'pdf' ? ' kbr-seg-on' : ''),
               'aria-pressed': mode === 'pdf' ? 'true' : 'false',
-              title: '整本 PDF，保留原版式',
+              title: T('reader.mode.pdfTitle', '整本 PDF，保留原版式'),
               onClick: function () {
                 setMode('pdf');
               }
             },
-            'PDF'
+            T('reader.mode.pdf', 'PDF')
           ),
           h(
             'button',
@@ -560,12 +780,12 @@ var KBReader = (function () {
               type: 'button',
               className: 'kbr-seg-btn' + (mode === 'page' ? ' kbr-seg-on' : ''),
               'aria-pressed': mode === 'page' ? 'true' : 'false',
-              title: '逐页位图，iframe 打不开时用',
+              title: T('reader.mode.pageTitle', '逐页位图，iframe 打不开时用'),
               onClick: function () {
                 setMode('page');
               }
             },
-            '逐页'
+            T('reader.mode.page', '逐页')
           )
         ),
         h(
@@ -574,18 +794,18 @@ var KBReader = (function () {
             size: 'sm',
             icon: 'external',
             className: 'kbr-skim-btn',
-            title: '在 Skim 中打开当前页',
+            title: T('reader.skim', '在 Skim 中打开'),
             onClick: openInSkim
           },
-          '在 Skim 中打开'
+          T('reader.skim', '在 Skim 中打开')
         ),
         h(
           'button',
           {
             type: 'button',
             className: 'kb-icon-btn kbr-close',
-            title: '关闭（Esc）',
-            'aria-label': '关闭当前标签',
+            title: T('reader.close', '关闭（Esc）'),
+            'aria-label': T('reader.close', '关闭（Esc）'),
             onClick: function () {
               close();
             }
@@ -597,7 +817,7 @@ var KBReader = (function () {
 
     var tabBar = h(
       'div',
-      { className: 'kbr-tabs', role: 'tablist', 'aria-label': '打开的书籍' },
+      { className: 'kbr-tabs', role: 'tablist', 'aria-label': T('reader.tabs', '打开的书籍') },
       tabs.map(function (item, idx) {
         var active = idx === activeIndex;
         return h(
@@ -620,14 +840,16 @@ var KBReader = (function () {
             }
           },
           h('span', { className: 'kbr-tab-title' }, item.title || FALLBACK_TITLE),
-          item.mode === 'page' ? h('span', { className: 'kbr-tab-chip' }, '逐页') : null,
+          item.mode === 'page'
+            ? h('span', { className: 'kbr-tab-chip' }, T('reader.tab.page', '逐页'))
+            : null,
           h(
             'button',
             {
               type: 'button',
               className: 'kbr-tab-close',
-              title: '关闭标签',
-              'aria-label': '关闭 ' + (item.title || '标签'),
+              title: T('reader.tab.close', '关闭标签'),
+              'aria-label': T('reader.tab.close', '关闭标签') + ' ' + (item.title || ''),
               onClick: function (ev) {
                 if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
                 close(item.docId);
@@ -658,7 +880,9 @@ var KBReader = (function () {
           ? h(
               'div',
               { className: 'kbr-loading' },
-              h(UI.Loading, { text: '正在加载第 ' + page + ' 页…' })
+              h(UI.Loading, {
+                text: TPL(T('reader.loading.page', '正在加载第 {n} 页…'), { n: page })
+              })
             )
           : null,
         failed === key
@@ -669,29 +893,70 @@ var KBReader = (function () {
               h(
                 'span',
                 { className: 'kbr-fail-text' },
-                '这一页没能加载出来：可能页码超出范围，或服务端暂不支持逐页渲染。'
+                T(
+                  'reader.fail.page',
+                  '这一页没能加载出来：可能页码超出范围，或服务端暂不支持逐页渲染。'
+                )
               ),
-              h(UI.Btn, { size: 'sm', icon: 'refresh', onClick: reloadView }, '重试')
+              h(UI.Btn, { size: 'sm', icon: 'refresh', onClick: reloadView }, T('reader.retry', '重试'))
             )
           : null
       );
     } else {
+      var probeForView = viewKey + '|' + retryToken;
+      var probeFailed = probe && probe.key === probeForView && probe.status === 'error';
+      var pdfFailed = failed === key || probeFailed;
       view = h(
         'div',
         { className: 'kbr-view kbr-view-pdf' },
-        h('iframe', {
-          key: 'kbr-pdf-' + elementKey,
-          className: 'kbr-frame',
-          src: pdfUrl(docId, page),
-          title: title + ' · 第 ' + page + ' 页',
-          onLoad: markLoaded
-        }),
-        loaded !== key
+        pdfFailed
+          ? null
+          : h('iframe', {
+              key: 'kbr-pdf-' + elementKey,
+              className: 'kbr-frame',
+              src: pdfUrl(docId, page),
+              title: title + ' · ' + TPL(T('reader.pageOf', '第 {n} 页'), { n: page }),
+              onLoad: markLoaded,
+              onError: markFailed
+            }),
+        pdfFailed
+          ? h(
+              'div',
+              { className: 'kbr-fail' },
+              h(UI.Icon, { name: 'warn', size: 16 }),
+              h(
+                'span',
+                { className: 'kbr-fail-text' },
+                T(
+                  'reader.fail.pdf',
+                  'PDF 没能加载：服务不可达、已登出，或文件不存在（404）。'
+                ) + (probeFailed && probe.message ? '（' + probe.message + '）' : '')
+              ),
+              h(UI.Btn, { size: 'sm', icon: 'refresh', onClick: reloadView }, T('reader.retry', '重试')),
+              h(
+                UI.Btn,
+                {
+                  size: 'sm',
+                  onClick: function () {
+                    setMode('page');
+                  }
+                },
+                T('reader.switchPage', '切到逐页')
+              )
+            )
+          : null,
+        !pdfFailed && loaded !== key
           ? h(
               'div',
               { className: 'kbr-loading kbr-loading-pdf' },
-              h(UI.Loading, { text: '正在加载 PDF 第 ' + page + ' 页…' }),
-              h('span', { className: 'kbr-loading-hint' }, '若长时间空白，可切到「逐页」模式。')
+              h(UI.Loading, {
+                text: TPL(T('reader.loading.pdf', '正在加载 PDF 第 {n} 页…'), { n: page })
+              }),
+              h(
+                'span',
+                { className: 'kbr-loading-hint' },
+                T('reader.loading.hint', '若长时间空白，可切到「逐页」模式。')
+              )
             )
           : null
       );
@@ -703,7 +968,7 @@ var KBReader = (function () {
         className: 'kb-root kbr-overlay',
         role: 'dialog',
         'aria-modal': 'true',
-        'aria-label': '内嵌阅读器：' + title
+        'aria-label': TPL(T('reader.title', '内嵌阅读器：{title}'), { title: title })
       },
       h('div', { className: 'kbr-panel' }, toolbar, tabBar, view)
     );
@@ -713,6 +978,7 @@ var KBReader = (function () {
     open: open,
     close: close,
     setMode: setMode,
+    invalidate: invalidate,
     Overlay: Overlay,
     // 由 shell 注入（可选）：每次 open 成功后回调，可用来展开面板 / 切路由。
     __onOpen: null

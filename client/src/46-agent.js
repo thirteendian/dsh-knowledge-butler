@@ -33,6 +33,8 @@ var KBAgentUI = (function () {
   var settings = Object.assign({}, DEFAULTS);
   var settingsAt = 0;
   var settingsPending = null;
+  var STATE_CACHE_MAX = 32;
+  var SAVED_MAX = 500;
   var stateCache = {}; // sessionId -> { at, data }
   var savedByMessage = {}; // '<sid>|<mid>' -> note_id
   var listeners = [];
@@ -40,6 +42,24 @@ var KBAgentUI = (function () {
   var hostCtx = null;
 
   function noop() {}
+
+  // P2-03：这些缓存按会话/消息无限增长（长会话、多会话都会积累），
+  // 定期按上限回收；stateCache 按最近一次拉取时间淘汰最旧的。
+  function capKeys(map, max) {
+    var keys = Object.keys(map);
+    for (var i = 0; i < keys.length - max; i += 1) delete map[keys[i]];
+    return map;
+  }
+
+  function capCache(map, max) {
+    var keys = Object.keys(map);
+    if (keys.length <= max) return map;
+    keys.sort(function (a, b) {
+      return ((map[a] && map[a].at) || 0) - ((map[b] && map[b].at) || 0);
+    });
+    for (var i = 0; i < keys.length - max; i += 1) delete map[keys[i]];
+    return map;
+  }
 
   function emit() {
     listeners.slice().forEach(function (fn) {
@@ -108,11 +128,13 @@ var KBAgentUI = (function () {
     return API.req('GET', '/session/' + encodeURIComponent(sessionId) + '/state')
       .then(function (data) {
         stateCache[sessionId] = { at: Date.now(), data: data };
+        capCache(stateCache, STATE_CACHE_MAX);
         emit();
         return data;
       })
       .catch(function (err) {
         stateCache[sessionId] = { at: Date.now(), data: null, error: err };
+        capCache(stateCache, STATE_CACHE_MAX);
         emit();
         return null;
       });
@@ -125,17 +147,28 @@ var KBAgentUI = (function () {
       function () {
         if (!sessionId) return undefined;
         var stopped = false;
-        function pull() {
+        function pull(force) {
           if (stopped) return;
+          // P2-05：页面不可见时暂停轮询，回到前台立即刷新一次。
+          if (typeof document !== 'undefined' && document.hidden) return;
           var cur = stateCache[sessionId];
-          if (cur && cur.data && Date.now() - cur.at < STATE_TTL) return;
+          if (!force && cur && cur.data && Date.now() - cur.at < STATE_TTL) return;
           loadState(sessionId);
         }
-        pull();
+        function onVisible() {
+          if (typeof document !== 'undefined' && !document.hidden) pull(true);
+        }
+        pull(false);
         var timer = setInterval(pull, STATE_TTL);
+        if (typeof document !== 'undefined' && document.addEventListener) {
+          document.addEventListener('visibilitychange', onVisible);
+        }
         return function () {
           stopped = true;
           clearInterval(timer);
+          if (typeof document !== 'undefined' && document.removeEventListener) {
+            document.removeEventListener('visibilitychange', onVisible);
+          }
         };
       },
       [sessionId]
@@ -308,7 +341,10 @@ var KBAgentUI = (function () {
       API.req('POST', '/collections/' + encodeURIComponent(cid) + '/notes' + API.qs({ store: state && state.store && state.store.store_id }), payload)
         .then(function (data) {
           busy[1](false);
-          if (messageId && data && data.note_id) savedByMessage[String(sessionId) + '|' + String(messageId)] = data.note_id;
+          if (messageId && data && data.note_id) {
+            savedByMessage[String(sessionId) + '|' + String(messageId)] = data.note_id;
+            capKeys(savedByMessage, SAVED_MAX);
+          }
           UI.notify('ok', data && data.duplicate_of ? '这条已经存过了' : '已存进知识管家');
           emit();
           if (props.onDone) props.onDone(data);
@@ -447,10 +483,10 @@ var KBAgentUI = (function () {
             type: 'button',
             className: 'kba-bar-lead',
             onClick: openPanel,
-            title: '打开知识管家面板'
+            title: UI.t('agent.open', '打开知识管家面板')
           },
           h(UI.Icon, { name: 'book', size: 13 }),
-          h('span', { className: 'kba-bar-name' }, '知识管家'),
+          h('span', { className: 'kba-bar-name' }, UI.t('label', '知识管家')),
           h('span', { className: 'kba-bar-dot' }, h(UI.StatusDot, { state: dot }))
         ),
         h('span', { className: 'kba-bar-body' }, bits),
@@ -459,24 +495,24 @@ var KBAgentUI = (function () {
           { className: 'kba-bar-actions' },
           h(BarAction, {
             icon: 'search',
-            label: '搜索',
-            title: '打开面板搜索知识库',
+            label: UI.t('action.search', '搜索'),
+            title: UI.t('agent.searchTitle', '打开面板搜索知识库'),
             onClick: function () {
-              if (!openPanel()) UI.notify('info', '面板没有打开，请从左侧栏进入知识管家');
+              if (!openPanel()) UI.notify('info', UI.t('agent.notOpened', '面板没有打开，请从左侧栏进入知识管家'));
             }
           }),
           h(BarAction, {
             icon: 'note',
-            label: '存笔记',
-            title: '把这次结论写成一条笔记',
+            label: UI.t('agent.saveNote', '存成笔记'),
+            title: UI.t('agent.noteTitle', '把这次结论写成一条笔记'),
             onClick: function () {
               dialog[1](true);
             }
           }),
           h(BarAction, {
             icon: 'external',
-            label: '面板',
-            title: '打开完整面板',
+            label: UI.t('agent.panel', '面板'),
+            title: UI.t('agent.panelTitle', '打开完整面板'),
             onClick: openPanel
           })
         )
@@ -514,13 +550,15 @@ var KBAgentUI = (function () {
         {
           type: 'button',
           className: 'kba-msg-btn' + (saved ? ' is-saved' : ''),
-          title: saved ? '已存进知识管家' : '把这条回答存成笔记',
+          title: saved
+            ? UI.t('agent.savedTitle', '已存进知识管家')
+            : UI.t('agent.saveTitle', '把这条回答存成笔记'),
           onClick: function () {
             opened[1](true);
           }
         },
         h(UI.Icon, { name: saved ? 'check' : 'note', size: 14 }),
-        h('span', null, saved ? '已存' : '存笔记')
+        h('span', null, saved ? UI.t('agent.saved', '已存') : UI.t('agent.saveNote', '存成笔记'))
       ),
       opened[0]
         ? h(NoteDialog, {
@@ -549,17 +587,28 @@ var KBAgentUI = (function () {
     var cites = activity.cites || 0;
     if (searches < 2 && cites < 2) return null;
 
-    var bits = [];
-    if (searches) bits.push('查了 ' + searches + ' 次资料');
-    if (cites) bits.push('引用了 ' + cites + ' 处原文');
-
     return h(
       'div',
       { className: 'kb-root kba-turn' },
       h(UI.Icon, { name: 'info', size: 14 }),
-      h('span', { className: 'kba-turn-text' }, bits.join(' · ') + ' —— 值得留成一条笔记吗？'),
-      h(UI.Btn, { size: 'sm', kind: 'primary', onClick: function () { dialog[1](true); } }, '存成笔记'),
-      h(UI.Btn, { size: 'sm', kind: 'ghost', onClick: function () { gone[1](true); } }, '不用了'),
+      h(
+        'span',
+        { className: 'kba-turn-text' },
+        UI.tmpl(UI.t('agent.turn.summary', '查了 {lookups} 次资料 · 引用了 {cites} 处原文 —— 值得留成一条笔记吗？'), {
+          lookups: searches,
+          cites: cites
+        })
+      ),
+      h(
+        UI.Btn,
+        { size: 'sm', kind: 'primary', onClick: function () { dialog[1](true); } },
+        UI.t('agent.saveNote', '存成笔记')
+      ),
+      h(
+        UI.Btn,
+        { size: 'sm', kind: 'ghost', onClick: function () { gone[1](true); } },
+        UI.t('agent.notInterested', '不用了')
+      ),
       dialog[0]
         ? h(NoteDialog, {
             sessionId: sessionId,
@@ -605,8 +654,11 @@ var KBAgentUI = (function () {
   }
 
   function sync(ctx) {
+    // P1-H6：agentAutoAttach 是「新对话默认带上知识管家」的总开关；
+    // 关掉后三个面都不自动挂载（仍可被显式 refresh 打开）。
+    var auto = settings.agentAutoAttach !== false;
     FLAGS.forEach(function (flag) {
-      var want = settings[flag] !== false;
+      var want = auto && settings[flag] !== false;
       var have = typeof disposers[flag] === 'function';
       if (want && !have) {
         try {
@@ -628,16 +680,21 @@ var KBAgentUI = (function () {
   function install(ctx) {
     hostCtx = ctx;
     if (UI && UI.ensureStyles) UI.ensureStyles();
+    // P2-05：先挂载再按设置卸载会闪一下（默认值 true，服务端可能 false），
+    // 这里等第一次设置到手再挂；卸载/失败前不挂任何面。
+    var disposed = false;
     loadSettings(true).then(function () {
+      if (disposed) return;
       sync(ctx);
     });
-    sync(ctx);
     var timer = setInterval(function () {
       loadSettings(false).then(function () {
+        if (disposed) return;
         sync(ctx);
       });
     }, SETTINGS_TTL);
     return function () {
+      disposed = true;
       clearInterval(timer);
       FLAGS.forEach(function (flag) {
         if (typeof disposers[flag] === 'function') {
@@ -659,6 +716,13 @@ var KBAgentUI = (function () {
       settingsAt = 0;
       return loadSettings(true);
     },
-    _internals: { fnv: fnv, dedupeKey: dedupeKey, firstLine: firstLine, indexDot: indexDot }
+    _internals: {
+      fnv: fnv,
+      dedupeKey: dedupeKey,
+      firstLine: firstLine,
+      indexDot: indexDot,
+      // P2-05 的轮询暂停只发生在 hook 里，导出给测试渲染一个探针组件用。
+      useSessionState: useSessionState
+    }
   };
 })();

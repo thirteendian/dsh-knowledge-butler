@@ -87,14 +87,16 @@ function textBlocks(text) {
   return [{ type: 'text', text: String(text || '') }];
 }
 
-function formatSearch(value) {
+export function formatSearch(value) {
   const results = (value && value.results) || [];
   if (!results.length) {
     return '没有命中。可以换关键词（书名、人名、术语、原文片段），或直接说明库里没有。';
   }
   const lines = results.map((hit, index) => {
     const where = hit.page ? `p.${hit.page}` : hit.heading || '';
-    const head = `${index + 1}. [[${hit.slug}#${hit.page || ''}]] ${hit.title || ''} ${where}`.trim();
+    // 无页码时是文档级引用 [[slug]]，不能产出 [[slug#]]（P1-M1）。
+    const cite = hit.page ? `[[${hit.slug}#${hit.page}]]` : `[[${hit.slug}]]`;
+    const head = `${index + 1}. ${cite} ${hit.title || ''} ${where}`.trim();
     const snippet = (hit.snippet || '').replace(/\s+/g, ' ').slice(0, 400);
     return `${head}\n   ${snippet}`;
   });
@@ -193,11 +195,20 @@ export function createActivity({ limit = ACTIVITY_RECENT } = {}) {
   return { note, read, clear, size: () => sessions.size };
 }
 
-/** 插件级单例：工具里写、/session/{sid}/state 里读，同一个模块实例。 */
-export const kbActivity = createActivity();
-
-export function installAgentLayer({ ctx, callDaemon, settings, log }) {
+/** 每次 install 创建一份：工具里写、/session/{sid}/state 里读，卸载后随实例丢弃。 */
+export function installAgentLayer({ ctx, callDaemon, settings, log, activity = createActivity() }) {
   const disposes = [];
+  const disposeAll = () => {
+    while (disposes.length) {
+      const off = disposes.pop();
+      try {
+        if (typeof off === 'function') off();
+      } catch (err) {
+        log('agent-layer-dispose-failed', { message: String(err && err.message ? err.message : err) });
+      }
+    }
+  };
+  try {
   let cachedHealth = null;
   let healthAt = 0;
 
@@ -324,7 +335,7 @@ export function installAgentLayer({ ctx, callDaemon, settings, log }) {
     try {
       const who = currentTurn(exec);
       if (!who.sessionId) return;
-      kbActivity.note({ sessionId: who.sessionId, turn: who.turn, tool, text });
+      activity.note({ sessionId: who.sessionId, turn: who.turn, tool, text });
     } catch (err) {
       log('agent-activity-failed', { message: String(err && err.message ? err.message : err) });
     }
@@ -376,6 +387,10 @@ export function installAgentLayer({ ctx, callDaemon, settings, log }) {
               collection: { type: 'string', description: '限定资料库（留空用默认仓库的第一个库）' },
               k: { type: 'integer', description: '返回条数，1–12，默认 6' },
               target: { type: 'string', enum: ['all', 'sources', 'notes'], description: '只查资料或只查笔记' },
+              mode: { type: 'string', enum: ['hybrid', 'keyword', 'vector'], description: '检索模式，默认 hybrid' },
+              line: { type: 'string', description: '只查某条学习线关联的笔记' },
+              debug: { type: 'boolean', description: '返回召回/排序细节（排查用）' },
+              all_collections: { type: 'boolean', description: '跨默认仓库的全部资料库检索并合并' },
             },
             required: ['query'],
             additionalProperties: false,
@@ -384,14 +399,55 @@ export function installAgentLayer({ ctx, callDaemon, settings, log }) {
           execute: async (args, exec) => {
             const input = args || {};
             const pick = await target(input.collection);
-            const params = new URLSearchParams({ q: String(input.query || '') });
+            const rawK = input.k === undefined || input.k === null || input.k === '' ? 6 : Number(input.k);
+            const k = Number.isFinite(rawK) ? Math.min(12, Math.max(1, rawK)) : 6;
+            const params = new URLSearchParams({ q: String(input.query || ''), k: String(k) });
             if (pick.store) params.set('store', pick.store);
-            if (input.k) params.set('k', String(input.k));
             if (input.target) params.set('target', input.target);
-            const data = await callDaemon(
-              'GET',
-              `/collections/${encodeURIComponent(pick.collection || '')}/search?${params}`,
-            );
+            if (input.mode) params.set('mode', input.mode);
+            if (input.line) params.set('line', String(input.line));
+            if (input.debug) params.set('debug', '1');
+            let data;
+            if (input.all_collections) {
+              const info = await health();
+              const stores = (info && info.stores) || [];
+              const store = stores.find((s) => (s.name || s.store_id) === pick.store) || stores[0];
+              const cols = (store && store.collections) || [];
+              if (!cols.length) return '这个仓库里还没有资料库，先导入一本资料再检索。';
+              const merged = [];
+              const degraded = new Set();
+              const errors = [];
+              for (const col of cols) {
+                const cid = col.collection_id || col.id || col.name;
+                try {
+                  const one = await callDaemon(
+                    'GET',
+                    `/collections/${encodeURIComponent(cid)}/search?${params}`,
+                  );
+                  for (const hit of one.results || []) {
+                    merged.push({ ...hit, collection: col.name || cid });
+                  }
+                  for (const flag of one.degraded || []) degraded.add(String(flag));
+                } catch (err) {
+                  errors.push({ collection: col.name || cid, message: String(err && err.message ? err.message : err) });
+                }
+              }
+              if (!merged.length) {
+                if (errors.length === cols.length) {
+                  return `全部 ${cols.length} 个资料库检索失败：${errors[0].message}`;
+                }
+                const flags = [...degraded].join('、') || '无命中';
+                return `在 ${cols.length} 个资料库中没有命中（${flags}）。换关键词，或直接说明库里没有。`;
+              }
+              merged.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
+              if (errors.length) degraded.add('partial_errors');
+              data = { results: merged.slice(0, k), degraded: [...degraded] };
+            } else {
+              data = await callDaemon(
+                'GET',
+                `/collections/${encodeURIComponent(pick.collection || '')}/search?${params}`,
+              );
+            }
             if (exec && exec.signal && exec.signal.aborted) throw new Error('aborted');
             const text = formatSearch(data);
             recordActivity(exec, 'kb_search', text);
@@ -435,10 +491,16 @@ export function installAgentLayer({ ctx, callDaemon, settings, log }) {
               docId = hit.doc_id;
             }
             const params = new URLSearchParams({ store: pick.store || '' });
-            params.set('page', String(input.page || 1));
-            params.set('pages', String(Math.min(20, Math.max(1, input.pages || 1))));
+            const hasPage = input.page !== undefined && input.page !== null && input.page !== '';
+            if (hasPage) {
+              params.set('page', String(Math.min(1000000, Math.max(1, Number(input.page) || 1))));
+              params.set('pages', String(Math.min(20, Math.max(1, Number(input.pages) || 1))));
+            }
             const data = await callDaemon('GET', `/docs/${encodeURIComponent(docId)}?${params}`);
-            const head = `${data.title || data.slug} · p.${data.page}${data.span > 1 ? `-${data.page + data.span - 1}` : ''}`;
+            const cite = hasPage ? `[[${data.slug}#${data.page}]]` : `[[${data.slug}]]`;
+            const head = hasPage
+              ? `${data.title || data.slug} ${cite} · p.${data.page}${data.span > 1 ? `-${data.page + data.span - 1}` : ''}`
+              : `${data.title || data.slug} ${cite} · 全文`;
             const text =
               data.error === 'page_not_found'
                 ? `${head}：没有这一页。可用页：${(data.available_pages || []).slice(0, 20).join(', ')}`
@@ -547,6 +609,12 @@ export function installAgentLayer({ ctx, callDaemon, settings, log }) {
               },
               line: { type: 'string', description: '关联的学习线 id（可选）' },
               tags: { type: 'array', items: { type: 'string' }, description: '标签' },
+              sources: {
+                type: 'array',
+                items: { type: 'string' },
+                description: '引用列表，如 ["C011#p49","bach_precepts_1994 p.49"]；会写成文末 [[...]]',
+              },
+              dedupe_key: { type: 'string', description: '幂等键（≤128 字）；同一 key 重复提交只保留一条笔记' },
               collection: { type: 'string', description: '存到哪个资料库（默认第一个）' },
             },
             required: ['title', 'body'],
@@ -556,19 +624,28 @@ export function installAgentLayer({ ctx, callDaemon, settings, log }) {
           execute: async (args, exec) => {
             const input = args || {};
             const pick = await target(input.collection);
+            const sources = (Array.isArray(input.sources) ? input.sources : [])
+              .map((item) => String(item == null ? '' : item).trim().replace(/^\[\[|\]\]$/g, '').trim())
+              .filter(Boolean);
+            const sourceBlock = sources.length
+              ? `\n\n## 引用\n\n${sources.map((item) => `- [[${item}]]`).join('\n')}`
+              : '';
             const created = await callDaemon(
               'POST',
               `/collections/${encodeURIComponent(pick.collection || '')}/notes`,
               {
                 store: pick.store,
                 title: input.title,
-                body: input.body,
+                body: `${input.body || ''}${sourceBlock}`,
                 type: input.type || 'concept',
                 line: input.line || null,
                 tags: Array.isArray(input.tags) ? input.tags : [],
+                dedupe_key: input.dedupe_key || null,
               },
             );
-            const text = `已存为笔记「${created.title || input.title}」（note_id ${created.note_id}，资料库 ${pick.collection}）。`;
+            const text = created.duplicate_of
+              ? `已有同 dedupe_key 的笔记「${created.title || input.title}」（note_id ${created.note_id}），没有重复创建。`
+              : `已存为笔记「${created.title || input.title}」（note_id ${created.note_id}，资料库 ${pick.collection}${created.slug ? `，引用 [[${created.slug}]]` : ''}）。`;
             recordActivity(exec, 'kb_note_save', text);
             return text;
           },
@@ -581,14 +658,13 @@ export function installAgentLayer({ ctx, callDaemon, settings, log }) {
   // 注意这里不能写 ctx.systemPrompt：未声明 inject 的宿主会直接抛，反而把整个 agent 层带下去。
   log('agent-layer-installed', { tools: 4, prompt: Boolean(systemPrompt), toolsService: Boolean(tools) });
 
-  return () => {
-    while (disposes.length) {
-      const off = disposes.pop();
-      try {
-        if (typeof off === 'function') off();
-      } catch (err) {
-        log('agent-layer-dispose-failed', { message: String(err && err.message ? err.message : err) });
-      }
-    }
+  } catch (err) {
+    disposeAll();
+    throw err;
+  }
+
+  return {
+    activity,
+    dispose: disposeAll
   };
 }
