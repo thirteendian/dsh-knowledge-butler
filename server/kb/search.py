@@ -318,7 +318,9 @@ def _vector_hits(collection, query, provider, stats=None):
     model = emb.get("model") or embed_mod.DEFAULT_EMBED_MODEL
     dim = int(emb.get("dim") or embed_mod.DEFAULT_EMBED_DIM)
     started = time.perf_counter()
-    query_vector = provider.embed_query(query, model=model)
+    query_vector = provider.embed_query(
+        query, model=model, base_url=emb.get("base_url")
+    )
     if stats is not None:
         stats["embed_ms"] = round((time.perf_counter() - started) * 1000, 1)
     started = time.perf_counter()
@@ -554,7 +556,12 @@ def search(
         top_n = min(max(k, RERANK_TOPN), RERANK_POOL, len(documents))
         rerank_started = time.perf_counter()
         try:
-            reranked = provider.rerank(query, documents, top_n=top_n)
+            reranked = provider.rerank(
+                query,
+                documents,
+                top_n=top_n,
+                base_url=(collection.rerank or {}).get("base_url"),
+            )
             if reranked:
                 top = [
                     (deduped[index][0], score, deduped[index][2])

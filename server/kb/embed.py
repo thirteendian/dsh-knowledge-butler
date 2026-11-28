@@ -23,6 +23,18 @@ DEFAULT_RERANK_MODEL = "BAAI/bge-reranker-v2-m3"
 BATCH_SIZE = 16
 MAX_RETRIES = 5
 TIMEOUT_S = 60
+
+
+def normalize_base_url(value):
+    """校验并规范化 API base_url（知识库可按 collection 覆盖）。"""
+    text = str(value or "").strip().rstrip("/")
+    if not text:
+        raise provider_error("embedding.base_url 不能为空")
+    if not text.lower().startswith(("http://", "https://")):
+        raise provider_error(
+            "embedding.base_url 必须是 http(s) 地址", {"base_url": text}
+        )
+    return text
 MODELS_TIMEOUT_S = 20
 CACHE_TTL_S = 600
 CACHE_MAX = 128
@@ -117,9 +129,9 @@ class Provider:
 
     # ---- HTTP -------------------------------------------------------
 
-    def _post(self, path, payload):
+    def _post(self, path, payload, base_url=None):
         key = self._require_key()
-        url = "%s%s" % (self.base_url, path)
+        url = "%s%s" % (normalize_base_url(base_url or self.base_url), path)
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         attempt = 0
         while True:
@@ -227,7 +239,14 @@ class Provider:
 
     # ---- embedding --------------------------------------------------
 
-    def embed(self, texts, model=DEFAULT_EMBED_MODEL, dim=None, on_batch=None):
+    def embed(
+        self,
+        texts,
+        model=DEFAULT_EMBED_MODEL,
+        dim=None,
+        on_batch=None,
+        base_url=None,
+    ):
         """返回与 texts 等长的向量列表（已 L2 归一化）。
 
         on_batch(n) 每成功一批回调一次，用于把任务进度做到「按块」而不是
@@ -246,6 +265,7 @@ class Provider:
                     "input": batch,
                     "encoding_format": "float",
                 },
+                base_url=base_url,
             )
             items = data.get("data") if isinstance(data, dict) else None
             if not isinstance(items, list) or len(items) != len(batch):
@@ -274,18 +294,18 @@ class Provider:
                 raise provider_error("模型服务返回的向量不完整")
         return vectors
 
-    def embed_query(self, text, model=DEFAULT_EMBED_MODEL):
+    def embed_query(self, text, model=DEFAULT_EMBED_MODEL, base_url=None):
         """查询向量：进程内 LRU（10 分钟）。"""
         from . import util
 
-        key = (model, util.sha256_text(text or ""))
+        key = (model, normalize_base_url(base_url or self.base_url), util.sha256_text(text or ""))
         now = time.time()
         with self._lock:
             cached = self._cache.get(key)
             if cached is not None and now - cached[0] <= CACHE_TTL_S:
                 self._cache.move_to_end(key)
                 return list(cached[1])
-        vector = self.embed([text], model=model)[0]
+        vector = self.embed([text], model=model, base_url=base_url)[0]
         with self._lock:
             self._cache[key] = (now, vector)
             self._cache.move_to_end(key)
@@ -295,7 +315,14 @@ class Provider:
 
     # ---- rerank -----------------------------------------------------
 
-    def rerank(self, query, documents, model=DEFAULT_RERANK_MODEL, top_n=None):
+    def rerank(
+        self,
+        query,
+        documents,
+        model=DEFAULT_RERANK_MODEL,
+        top_n=None,
+        base_url=None,
+    ):
         """返回 [(原下标, 分数)]，按分数从高到低。"""
         documents = [d if isinstance(d, str) else str(d or "") for d in documents]
         if not documents:
@@ -312,6 +339,7 @@ class Provider:
                 "top_n": top_n,
                 "return_documents": False,
             },
+            base_url=base_url,
         )
         items = data.get("results") if isinstance(data, dict) else None
         if not isinstance(items, list):

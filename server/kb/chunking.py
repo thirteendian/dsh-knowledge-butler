@@ -8,6 +8,7 @@
   frontmatter 的正文），与 /docs 返回的 body 可能相差 frontmatter/页标记长度。
 """
 
+import bisect
 import re
 
 PAGE_RE = re.compile(r"[〔\[]\s*p\.?\s*(\d+)\s*[〕\]]", re.IGNORECASE)
@@ -85,17 +86,14 @@ def _headings(text):
 
 
 def _heading_before(headings, offset, max_distance=None):
-    found = None
-    for pos, level, title in headings:
-        if pos <= offset:
-            found = (pos, level, title)
-        else:
-            break
-    if found is None:
+    # headings 按 pos 升序；二分查找避免每个 chunk 线性扫一遍标题表。
+    index = bisect.bisect_right(headings, offset, key=lambda item: item[0]) - 1
+    if index < 0:
         return None
-    if max_distance is not None and offset - found[0] > max_distance:
+    pos, level, title = headings[index]
+    if max_distance is not None and offset - pos > max_distance:
         return None
-    return found[2]
+    return title
 
 
 def _find_break(text, low, high, hard_end):

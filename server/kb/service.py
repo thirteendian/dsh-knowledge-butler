@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import threading
 import time
+from urllib.parse import quote
 
 from . import (
     chunking,
@@ -36,6 +37,27 @@ from .errors import (
 from .registry import Registry
 
 SERVICE_NAME = "knowledge-butler"
+
+
+def _content_disposition(name):
+    """RFC 5987 下载头：ASCII fallback + UTF-8 百分号编码的中文文件名。"""
+    raw = os.path.basename(str(name or "").strip()) or "document.pdf"
+    fallback = "".join(
+        ch if 32 <= ord(ch) < 127 and ch not in '"\\' else "_" for ch in raw
+    ) or "document.pdf"
+    return 'inline; filename="%s"; filename*=UTF-8\'\'%s' % (
+        fallback,
+        quote(raw, safe=""),
+    )
+
+
+def _stamp_trash_time(path):
+    """回收站条目的 mtime 记为删除时间，供 TTL 判断（P2-09）。"""
+    now = time.time()
+    try:
+        os.utime(path, (now, now))
+    except OSError:
+        pass
 
 
 def _compute_build_id(plugin_root):
@@ -463,6 +485,7 @@ class Service:
     def create_store(self, path, name=None, collections=None):
         if not isinstance(path, str) or not path.strip():
             raise bad_request("缺少仓库路径 path")
+        self.registry._assert_mutable()
         existing = self.registry.find_by_path(os.path.expanduser(path))
         if existing is not None:
             raise invalid_store(
@@ -487,6 +510,7 @@ class Service:
     def join_store(self, path):
         if not isinstance(path, str) or not path.strip():
             raise bad_request("缺少仓库路径 path")
+        self.registry._assert_mutable()
         store = store_mod.Store.open(path)
         existing = self.registry.find_by_path(store.path)
         if existing is not None and existing["store_id"] != store.store_id:
@@ -518,6 +542,7 @@ class Service:
         - 目标目录已存在且是同一个仓库 → 只更新登记表里的路径。
         目标目录若已是**别的**仓库，或者是一个非空非仓库目录，一律拒绝，不覆盖数据。
         """
+        self.registry._assert_mutable()
         entry = None
         if isinstance(store_id, str) and store_id:
             entry = self.registry.find(store_id)
@@ -586,6 +611,7 @@ class Service:
         }
 
     def remove_store(self, store_id):
+        self.registry._assert_mutable()
         entry = self.registry.find(store_id)
         if entry is None:
             raise not_found("仓库不存在", {"store_id": store_id})
@@ -879,6 +905,7 @@ class Service:
                 except Exception:
                     pass
             col.db.delete_doc(doc_id)
+            self._catalogue().invalidate_anchors(col)
         store.audit(
             {
                 "tool": "docs.delete",
@@ -898,15 +925,17 @@ class Service:
         """
         store = self.resolve_store(store_selector)
         col = self.resolve_collection(store, collection_selector)
-        remaining = [
-            c for c in store.collections() if c.collection_id != col.collection_id
-        ]
-        if not remaining:
-            raise bad_request(
-                "这是最后一个资料库，不能删除",
-                {"collection": col.collection_id},
-            )
         with store.lock:
+            # 「最后一个资料库」检查必须和删除动作在同一个锁里：否则并发下两个
+            # 请求都能通过检查，最后把库删空（P2-11）。
+            remaining = [
+                c for c in store.collections() if c.collection_id != col.collection_id
+            ]
+            if not remaining:
+                raise bad_request(
+                    "这是最后一个资料库，不能删除",
+                    {"collection": col.collection_id},
+                )
             closer = getattr(col, "close", None)
             if callable(closer):
                 try:
@@ -919,6 +948,8 @@ class Service:
                 os.path.join(trash_dir, "%s-collection-%s" % (stamp, col.collection_id))
             )
             os.replace(col.path, target)
+            # 回收站 TTL 从「删除时刻」算：目录内文件保留的是旧的 mtime（P2-09）。
+            _stamp_trash_time(target)
             store.remove_collection_meta_entry(col.collection_id)
             with self._lock:
                 for key in [k for k in self._collections if k[0] == store.store_id and k[1] == col.collection_id]:
@@ -946,6 +977,7 @@ class Service:
         base = "%s-%s-%s" % (stamp, col.collection_id, os.path.basename(path))
         target = util.unique_path(os.path.join(trash_dir, base))
         os.replace(path, target)
+        _stamp_trash_time(target)
         util.chmod_file(target, 0o600)
         return target
 
@@ -970,6 +1002,7 @@ class Service:
                     getattr(exc, "detail", None),
                 )
                 raise
+            self._catalogue().invalidate_anchors(col)
         self.jobs.finish(job_id, result)
         result["job_id"] = job_id
         return result
@@ -1262,7 +1295,7 @@ class Service:
             file_path=path,
             content_type="application/pdf",
             headers={
-                "Content-Disposition": 'inline; filename="%s"' % name.replace('"', ""),
+                "Content-Disposition": _content_disposition(name),
             },
         )
 
@@ -1578,24 +1611,28 @@ class Service:
             md_text = _fix_ocr_markdown(assembled.get("md") or "", doc, pdf_block)
             # OCR 的产物要挂回资料本身：否则「跑完了但仍然搜不到」
             handle.update(message="写入资料并重建索引")
-            applied = ingest.apply_extracted(
-                col,
-                doc_id,
-                md_text,
-                provider=self.provider,
-                extra_meta={
-                    "ocr": {
-                        "run_dir": run_dir,
-                        "pages": (assembled.get("stats") or {}).get("pages"),
-                        "passed": bool((qa or {}).get("passed")),
-                        "score": (qa or {}).get("score"),
-                        "qa": qa,
+            # 只锁 DB 写回这一段：OCR 识别本身很慢，整段持锁会把 upload /
+            # reindex / patch_note 全堵死；写回与它们共用同一把 RLock（P1-D2）。
+            with col.lock:
+                applied = ingest.apply_extracted(
+                    col,
+                    doc_id,
+                    md_text,
+                    provider=self.provider,
+                    extra_meta={
+                        "ocr": {
+                            "run_dir": run_dir,
+                            "pages": (assembled.get("stats") or {}).get("pages"),
+                            "passed": bool((qa or {}).get("passed")),
+                            "score": (qa or {}).get("score"),
+                            "qa": qa,
+                        },
+                        "frontmatter": assembled.get("frontmatter") or {},
+                        "anchors": assembled.get("anchors") or [],
+                        "pdf": pdf_block,
                     },
-                    "frontmatter": assembled.get("frontmatter") or {},
-                    "anchors": assembled.get("anchors") or [],
-                    "pdf": pdf_block,
-                },
-            )
+                )
+                self._catalogue().invalidate_anchors(col)
             return {"assembled": {k: v for k, v in assembled.items() if k != "md"},
                     "qa": qa, "applied": applied}
 

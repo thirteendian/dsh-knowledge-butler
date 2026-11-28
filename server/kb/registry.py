@@ -9,6 +9,7 @@ import os
 import threading
 
 from . import util
+from .errors import invalid_store
 
 REGISTRY_VERSION = 1
 
@@ -19,6 +20,10 @@ class Registry:
         self.path = os.path.join(runtime_dir, "registry.json")
         self._lock = threading.RLock()
         self.data = {"version": REGISTRY_VERSION, "default_store": None, "stores": []}
+        # 读到更高版本/格式不明的 registry.json 时置 True：只读可用，写回必须拒绝，
+        # 否则 save() 会把文件降级成 version 1，丢掉新版本字段（P1-D4）。
+        self.invalid = False
+        self.invalid_version = None
         self.load()
 
     # ---- 读写 -------------------------------------------------------
@@ -27,6 +32,8 @@ class Registry:
         with self._lock:
             raw = util.read_json(self.path, default=None)
             if raw is None:
+                self.invalid = False
+                self.invalid_version = None
                 self.data = {
                     "version": REGISTRY_VERSION,
                     "default_store": None,
@@ -35,6 +42,8 @@ class Registry:
                 return self.data
             if not isinstance(raw, dict) or raw.get("version") != REGISTRY_VERSION:
                 # 版本更高/格式不明：不改写，仅记录空视图供上层拒绝并提示
+                self.invalid = True
+                self.invalid_version = raw.get("version") if isinstance(raw, dict) else None
                 self.data = {
                     "version": REGISTRY_VERSION,
                     "default_store": None,
@@ -68,10 +77,13 @@ class Registry:
                 "default_store": default_store,
                 "stores": stores,
             }
+            self.invalid = False
+            self.invalid_version = None
             return self.data
 
     def save(self):
         with self._lock:
+            self._assert_mutable()
             payload = {
                 "version": REGISTRY_VERSION,
                 "default_store": self.data.get("default_store"),
@@ -86,6 +98,16 @@ class Registry:
                 ],
             }
             util.atomic_write_json(self.path, payload, mode=0o600, backup=True)
+
+    def _assert_mutable(self):
+        """invalid 时拒绝一切写回；已有 registry.json 原样保留。调用方需持锁。"""
+        if self.invalid:
+            raise invalid_store(
+                "registry.json 版本不受支持（发现 %r，仅支持 %d）；"
+                "为避免覆盖新版本数据，已停止写入。请先备份或升级知识管家。"
+                % (self.invalid_version, REGISTRY_VERSION),
+                {"path": self.path, "version": self.invalid_version},
+            )
 
     # ---- 查询 -------------------------------------------------------
 
@@ -117,6 +139,7 @@ class Registry:
 
     def register(self, store_id, name, path, touch=False):
         with self._lock:
+            self._assert_mutable()
             existing = None
             for item in self.data.get("stores", []):
                 if item["store_id"] == store_id:
@@ -143,6 +166,7 @@ class Registry:
 
     def remove(self, store_id):
         with self._lock:
+            self._assert_mutable()
             stores = self.data.get("stores", [])
             kept = [s for s in stores if s["store_id"] != store_id]
             removed = len(kept) != len(stores)
@@ -155,6 +179,7 @@ class Registry:
 
     def set_default(self, store_id):
         with self._lock:
+            self._assert_mutable()
             if not any(
                 s["store_id"] == store_id for s in self.data.get("stores", [])
             ):
@@ -165,6 +190,7 @@ class Registry:
 
     def relocate(self, store_id, path):
         with self._lock:
+            self._assert_mutable()
             for item in self.data.get("stores", []):
                 if item["store_id"] == store_id:
                     item["path"] = path
@@ -174,6 +200,7 @@ class Registry:
 
     def touch(self, store_id):
         with self._lock:
+            self._assert_mutable()
             for item in self.data.get("stores", []):
                 if item["store_id"] == store_id:
                     item["last_opened"] = util.now_iso()

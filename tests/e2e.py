@@ -458,14 +458,14 @@ def run_suite(store_path):
     print("\n[模型选择]")
     nomodels = check(
         "无密钥时 GET /provider/models 返回 missing_credentials",
-        lambda: call("GET", "/provider/models", expect=(400, 403)),
+        lambda: call("GET", "/provider/models", expect=403),
     )
     if nomodels is not None:
         assert (nomodels.get("error") or {}).get("code") == "missing_credentials", nomodels
 
     noprobe = check(
         "无密钥时 POST /provider/probe 返回 missing_credentials",
-        lambda: call("POST", "/provider/probe", {"embedding": "BAAI/bge-m3"}, expect=(400, 403)),
+        lambda: call("POST", "/provider/probe", {"embedding": "BAAI/bge-m3"}, expect=403),
     )
     if noprobe is not None:
         assert (noprobe.get("error") or {}).get("code") == "missing_credentials", noprobe
@@ -476,7 +476,7 @@ def run_suite(store_path):
             "PATCH",
             f"/collections/{collection_id}",
             {"store": store_id, "embedding": {"model": "BAAI/bge-large-zh-v1.5"}},
-            expect=(400, 403),
+            expect=403,
         ),
     )
     if switch is not None:
@@ -738,7 +738,7 @@ def run_suite(store_path):
         if back is not None:
             assert os.path.isdir(store_path), "搬回失败"
 
-    suite_http_extras(store_id, collection_id)
+    suite_http_extras(store_id, collection_id, store_path)
 
 
 def raw_http(method, path, body=b"", chunked=False, timeout=20):
@@ -779,7 +779,74 @@ def raw_http(method, path, body=b"", chunked=False, timeout=20):
         sock.close()
 
 
-def suite_http_extras(store_id, collection_id):
+def raw_http_chunked_payload(path, chunk_header, deadline=8.0):
+    """发一个手工 chunked 请求，容忍服务端提前关闭连接（超限时本来就会）。"""
+    sock = socket.create_connection(("127.0.0.1", PORT), timeout=deadline)
+    try:
+        head = (
+            f"POST {path} HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{PORT}\r\n"
+            f"Authorization: Bearer {TOKEN}\r\n"
+            "Content-Type: application/json\r\n"
+            "Transfer-Encoding: chunked\r\n\r\n"
+        )
+        try:
+            sock.sendall(head.encode() + chunk_header)
+        except OSError:
+            pass
+        sock.settimeout(deadline)
+        chunks = []
+        while True:
+            try:
+                piece = sock.recv(65536)
+            except (socket.timeout, OSError):
+                break
+            if not piece:
+                break
+            chunks.append(piece)
+        return b"".join(chunks)
+    finally:
+        sock.close()
+
+
+def upload_pdf_with_utf8_name(store_id, collection_id, filename, data):
+    """上传接口的 x-kb-filename 按 UTF-8 传输；urllib 只能发 latin-1，这里手工发。"""
+    sock = socket.create_connection(("127.0.0.1", PORT), timeout=15)
+    try:
+        head = (
+            f"POST /collections/{collection_id}/upload?store={urllib.parse.quote(store_id)} HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{PORT}\r\n"
+            f"Authorization: Bearer {TOKEN}\r\n"
+            "Content-Type: application/pdf\r\n"
+            f"x-kb-filename: "
+        ).encode("ascii") + filename.encode("utf-8") + (
+            f"\r\nContent-Length: {len(data)}\r\n\r\n"
+        ).encode("ascii")
+        sock.sendall(head + data)
+        sock.settimeout(10)
+        chunks = []
+        while True:
+            try:
+                piece = sock.recv(65536)
+            except socket.timeout:
+                break
+            if not piece:
+                break
+            chunks.append(piece)
+            sock.settimeout(0.4)
+    finally:
+        sock.close()
+    raw = b"".join(chunks)
+    head, _, payload = raw.partition(b"\r\n\r\n")
+    if b" 200 " not in head.split(b"\r\n", 1)[0]:
+        raise AssertionError(f"上传失败：{raw[:400]!r}")
+    envelope = json.loads(payload.decode("utf-8"))
+    if not envelope.get("ok"):
+        raise AssertionError(f"上传错误：{envelope}")
+    return envelope.get("data") or {}
+
+
+def suite_http_extras(store_id, collection_id, store_root):
     print("\n[http 细节]")
 
     def chunked_post_clean():
@@ -810,6 +877,57 @@ def suite_http_extras(store_id, collection_id):
         return "5MB JSON 在读取前被 413"
 
     check("超大 JSON 请求体预先拒绝", json_body_too_large)
+
+    def chunked_json_too_large():
+        """chunked 没有 Content-Length 可查，读取也必须按 4MB 上限截断。"""
+        payload = b'{"x":"' + b"a" * (4 * 1024 * 1024 + 64) + b'"}'
+        chunk = b"%x\r\n" % len(payload) + payload + b"\r\n0\r\n\r\n"
+        raw = raw_http_chunked_payload("/storage/prune", chunk)
+        text = raw.decode("utf-8", "replace")
+        assert text.startswith("HTTP/1.1 413"), f"不是 413：{text[:300]}"
+        assert "too_large" in text, f"错误码不对：{text[:500]}"
+        return "chunked 5MB 被 413"
+
+    check("chunked 超大 JSON 请求体有界拒绝", chunked_json_too_large)
+
+    def chunked_negative_size():
+        """负的 chunk size 不能当 EOF：必须按协议错误拒绝，且连接能收尾。"""
+        chunk = b"-1\r\n" + b"x" * 16 + b"\r\n0\r\n\r\n"
+        raw = raw_http_chunked_payload("/storage/prune", chunk)
+        text = raw.decode("utf-8", "replace")
+        assert text.startswith("HTTP/1.1 400"), f"不是 400：{text[:300]}"
+        assert "bad_request" in text, f"错误码不对：{text[:500]}"
+        return "负 chunk size → 400"
+
+    check("chunked 负分块长度被拒绝", chunked_negative_size)
+
+    def anchors_visible_after_upload():
+        """上传后 anchors 缓存必须失效：否则面板要等一次手动重建才看见新谱例。"""
+        rebuilt = call("POST", f"/collections/{collection_id}/catalogue", {})
+        assert rebuilt and rebuilt.get("counts"), f"重建失败：{rebuilt}"
+        anchors_file = os.path.join(store_root, collection_id, "catalogue", "anchors.jsonl")
+        assert os.path.isfile(anchors_file), anchors_file
+        md = (
+            "# 新谱例资料\n\n"
+            "> 🎼 **Ex. 99 缓存探针**｜**书 p.2 / PDF p.2**｜谱面未转写\n\n"
+            "〔p.2〕缓存探针正文 unique-anchor-probe-9271。\n"
+        )
+        up = call(
+            "POST",
+            f"/collections/{collection_id}/upload?store={store_id}",
+            md.encode("utf-8"),
+            headers={"x-kb-filename": "anchor_probe.md"},
+        )
+        assert up and up.get("doc_id"), up
+        data = call(
+            "GET",
+            f"/collections/{collection_id}/anchors?store={store_id}",
+        )
+        labels = [str(a.get("label") or "") for a in (data.get("anchors") or [])]
+        assert any(label.startswith("99 缓存探针") for label in labels), labels[:10]
+        return "上传后 anchors 立即含 99 缓存探针"
+
+    check("上传后 anchors 缓存立即失效", anchors_visible_after_upload)
 
     def catalogue_files():
         # 这个端点是「给面板直接显示的文件」，返回 markdown 原文而不是 JSON 信封。
@@ -915,6 +1033,36 @@ def suite_pdf(store_id, collection_id):
         return f"{len(raw)} bytes"
 
     check("GET /docs/{id}/pdf 返回整本 PDF", pdf_full)
+
+    def pdf_chinese_filename_header():
+        """中文文件名：RFC 5987 filename* 给浏览器，ASCII fallback 给老客户端。"""
+        data = make_test_pdf(2)
+        uploaded = upload_pdf_with_utf8_name(
+            store_id, "pdftest", "中文谱例.pdf", data
+        )
+        cn_doc = uploaded.get("doc_id")
+        assert cn_doc, uploaded
+        req = urllib.request.Request(
+            BASE + "/docs/%s/pdf%s" % (cn_doc, q),
+            headers={"authorization": "Bearer " + TOKEN},
+        )
+        with urllib.request.urlopen(req, timeout=30) as res:
+            status, body, headers = res.status, res.read(), res.headers
+        assert status == 200, status
+        disposition = headers.get("Content-Disposition") or ""
+        assert "filename*=UTF-8''" in disposition, disposition
+        encoded = urllib.parse.quote("中文谱例.pdf", safe="")
+        assert encoded in disposition, disposition
+        ascii_part = disposition.split("filename*=")[0]
+        assert "filename=" in ascii_part, disposition
+        assert all(ord(ch) < 128 for ch in ascii_part), disposition
+        assert body[:5] == b"%PDF-", body[:20]
+        return disposition
+
+    check(
+        "中文文件名 PDF 下载头（RFC 5987 + ASCII fallback）",
+        pdf_chinese_filename_header,
+    )
 
     def pdf_range():
         req = urllib.request.Request(
@@ -1074,7 +1222,7 @@ def call_unauth():
         with urllib.request.urlopen(req, timeout=5) as res:
             raise AssertionError(f"未带 token 也拿到了 HTTP {res.status}")
     except urllib.error.HTTPError as e:
-        assert e.code in (401, 403), f"未带 token 返回 {e.code}，期望 401/403"
+        assert e.code == 403, f"未带 token 返回 {e.code}，期望 403"
         return e.code
 
 

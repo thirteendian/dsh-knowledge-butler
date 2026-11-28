@@ -239,6 +239,11 @@ def test_quota_usage_and_prune():
               str(usage))
 
         dry = quota.prune(store, keep_ocr=False, dry_run=True)
+        check(
+            "prune 返回结构 = freed_bytes/removed/dry_run",
+            set(dry) == {"freed_bytes", "removed", "dry_run"},
+            sorted(dry),
+        )
         check("dry_run 只预览不删除",
               dry["dry_run"] is True
               and dry["freed_bytes"] > 0
@@ -420,6 +425,447 @@ def test_db_model_fingerprint():
         db3.close()
 
 
+def test_db_commit_failure_raises():
+    """P1-D3：COMMIT 失败必须从 __exit__ 抛出去，不能 ROLLBACK+pass 后 API 200。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        db = CollectionDB(os.path.join(tmp, "index.sqlite"), "st_commit", "c1")
+        with db.connection():
+            pass
+        raised = None
+        try:
+            with db.tx() as conn:
+                conn.execute("INSERT INTO meta(k, v) VALUES('commit_probe', '1')")
+                # 提前提交：__exit__ 里的 COMMIT 必然失败（no transaction is active）
+                conn.execute("COMMIT")
+        except sqlite3.Error as exc:
+            raised = exc
+        check("D3 COMMIT 失败会抛出", raised is not None, repr(raised))
+        check(
+            "D3 COMMIT 失败后连接仍可用",
+            db.meta().get("commit_probe") == "1",
+            str(db.meta()),
+        )
+        db.close()
+
+
+def test_registry_high_version_guard():
+    """P1-D4：registry.json 版本不认识时，save()/create_store 都不能覆盖它。"""
+    from kb.errors import KBError
+    from kb import service as service_mod
+    from kb.registry import Registry
+
+    with tempfile.TemporaryDirectory() as tmp:
+        rt = os.path.join(tmp, "rt")
+        os.makedirs(rt, exist_ok=True)
+        path = os.path.join(rt, "registry.json")
+        payload = {"version": 2, "default_store": None, "stores": []}
+        util.atomic_write_json(path, payload, mode=0o600)
+        with open(path, "rb") as handle:
+            before = handle.read()
+        reg = Registry(rt)
+        check(
+            "D4 高版本 registry 标记 invalid",
+            reg.invalid is True and reg.invalid_version == 2,
+            {"invalid": reg.invalid, "version": reg.invalid_version},
+        )
+        code = None
+        try:
+            reg.save()
+        except KBError as exc:
+            code = exc.code
+        check("D4 save() 拒绝降级覆盖", code == "invalid_store", code)
+        with open(path, "rb") as handle:
+            check("D4 registry.json 字节未变", handle.read() == before)
+
+        svc = service_mod.Service(rt)
+        try:
+            code = None
+            try:
+                svc.create_store(os.path.join(tmp, "kb"), name="x")
+            except KBError as exc:
+                code = exc.code
+            check("D4 create_store 拒绝高版本 registry", code == "invalid_store", code)
+            check(
+                "D4 失败前不创建仓库目录",
+                not os.path.exists(os.path.join(tmp, "kb")),
+            )
+        finally:
+            svc.close()
+
+
+def test_error_code_contract():
+    """P2-12：错误码以 server/kb/errors.py 的 CODE_STATUS 为准（文档待同步）。"""
+    from kb.errors import CODE_STATUS
+
+    expected = {
+        "missing_credentials": 403,
+        "provider_error": 503,
+        "stale_index": 409,
+        "interrupted": 409,
+        "db_busy": 503,
+        "no_match": 200,
+        "not_found": 404,
+        "conflict": 409,
+        "too_large": 413,
+        "unsupported_type": 415,
+        "unsupported_filter": 400,
+        "invalid_store": 400,
+        "invalid_collection": 400,
+        "path_escape": 400,
+        "bad_request": 400,
+        "internal": 500,
+    }
+    check(
+        "P2-12 错误码表与 errors.py 一致",
+        all(CODE_STATUS.get(code) == status for code, status in expected.items()),
+        {code: CODE_STATUS.get(code) for code in expected},
+    )
+
+
+def test_p2_11_daemon_helpers():
+    """P2-11：frontmatter 引号不误转、heading 预建索引、butlerd 读 KB_TOKEN。"""
+    from kb import chunking, frontmatter
+
+    meta, _body, _raw = frontmatter.parse(
+        '---\nnum: "123"\nnil: "null"\nreal_num: 123\nreal_nil: null\n---\n正文\n'
+    )
+    check("P2-11 frontmatter 引号数字保持字符串", meta.get("num") == "123", meta)
+    check("P2-11 frontmatter 引号 null 保持字符串", meta.get("nil") == "null", meta)
+    check("P2-11 frontmatter 裸数字仍是 int", meta.get("real_num") == 123, meta)
+    check("P2-11 frontmatter 裸 null 仍是 None", meta.get("real_nil") is None, meta)
+    headings = [(0, 0, "a"), (10, 0, "b")]
+    check(
+        "P2-11 _heading_before 命中前一个标题",
+        chunking._heading_before(headings, 10) == "b"
+        and chunking._heading_before(headings, 5) == "a",
+        [chunking._heading_before(headings, n) for n in (5, 10)],
+    )
+
+    import butlerd
+
+    old = os.environ.get("KB_TOKEN")
+    try:
+        os.environ["KB_TOKEN"] = "env-token"
+        env_args = butlerd.parse_args(["--token", "cli-token"])
+        check("P2-11 KB_TOKEN 环境变量优先", env_args.token == "env-token", env_args.token)
+        del os.environ["KB_TOKEN"]
+        cli_args = butlerd.parse_args(["--token", "cli-token"])
+        check("P2-11 --token 兼容仍可用", cli_args.token == "cli-token", cli_args.token)
+    finally:
+        if old is None:
+            os.environ.pop("KB_TOKEN", None)
+        else:
+            os.environ["KB_TOKEN"] = old
+
+
+def test_job_error_has_no_traceback():
+    """P2-11：job.error 只给类型，traceback 只进日志。"""
+    import json as json_mod
+
+    with tempfile.TemporaryDirectory() as tmp:
+        jm = jobs.JobManager(state_dir=tmp)
+
+        def boom(handle):
+            raise ValueError("炸了 unique-job-err-771")
+
+        job_id = jm.submit("reindex", boom)
+        deadline = time.time() + 5
+        job = {}
+        while time.time() < deadline:
+            time.sleep(0.05)
+            job = jm.get(job_id) or {}
+            if job.get("state") in ("done", "failed"):
+                break
+        dumped = json_mod.dumps(job.get("error") or {}, ensure_ascii=False)
+        check("P2-11 job.error 不泄漏 traceback", "Traceback" not in dumped, dumped)
+        check("P2-11 job.error 不泄漏文件行号", 'File "' not in dumped, dumped)
+        check(
+            "P2-11 job.error 保留异常类型",
+            "ValueError" in dumped,
+            dumped,
+        )
+        jm.cancel_all()
+
+
+def test_embed_cache_prune():
+    """P2-10：embed_cache 按时间/条数清理，但不能碰仍在用的 vec。"""
+    with tempfile.TemporaryDirectory() as tmp:
+        db = CollectionDB(os.path.join(tmp, "index.sqlite"), "st_cache", "c1")
+        with db.connection():
+            pass
+        db.embed_cache_put("m", "old", 2, b"\x00" * 8)
+        db.embed_cache_put("m", "new", 2, b"\x00" * 8)
+        with db.tx() as conn:
+            conn.execute(
+                "UPDATE embed_cache SET created_at=? WHERE hash='old'",
+                (time.time() - 10 * 86400,),
+            )
+        removed = db.embed_cache_prune(max_age_s=86400)
+        check("P2-10 过期缓存被清理", removed == 1, removed)
+        check("P2-10 过期项真的没了", db.embed_cache_get("m", "old") is None)
+        check("P2-10 新缓存保留", db.embed_cache_get("m", "new") is not None)
+
+        for i in range(4):
+            db.embed_cache_put("m", "h%d" % i, 2, b"\x00" * 8)
+            with db.tx() as conn:
+                conn.execute(
+                    "UPDATE embed_cache SET created_at=? WHERE hash=?",
+                    (time.time() + i, "h%d" % i),
+                )
+        removed = db.embed_cache_prune(model="m", max_rows=2)
+        check("P2-10 条数上限生效", removed == 3, removed)
+        with db.connection() as conn:
+            hashes = [
+                row["hash"]
+                for row in conn.execute(
+                    "SELECT hash FROM embed_cache ORDER BY created_at DESC"
+                )
+            ]
+        check(
+            "P2-10 保留最新两条",
+            set(hashes) == {"h3", "h2"},
+            hashes,
+        )
+        _seed(db)
+        with db.tx() as conn:
+            db.put_vec(1, 2, b"v1", conn, model="m")
+            db.put_vec(2, 2, b"v2", conn, model="m")
+        db.embed_cache_prune(model="m", max_rows=1)
+        stats = db.vector_stats(current_model="m", expected_dim=2)
+        check("P2-10 清理缓存不删向量", stats["count"] == 2, stats)
+        db.close()
+
+
+def test_trash_ttl_follows_delete_time():
+    """P2-09：trash TTL 按「删除时间」算，新删的大目录不能因内部文件旧而立刻过期。"""
+    from kb import service as service_mod
+
+    with tempfile.TemporaryDirectory() as tmp:
+        store, col = _make_store(tmp)
+        col.db.close()
+        trash = os.path.join(store.butler_dir, "trash")
+        moved = os.path.join(trash, "20260101-000000-1-collection-c1")
+        write_file(
+            os.path.join(moved, "catalogue", "old.json"),
+            40,
+            mtime=time.time() - 15 * 86400,
+        )
+        os.utime(moved, None)
+        first = quota.prune(store, keep_ocr=True)
+        check(
+            "P2-09 新删除目录不立即过期",
+            os.path.isdir(moved) and first["freed_bytes"] == 0,
+            first,
+        )
+        old = time.time() - 15 * 86400
+        os.utime(moved, (old, old))
+        second = quota.prune(store, keep_ocr=True)
+        check(
+            "P2-09 目录删除时间到期后清理",
+            not os.path.exists(moved) and second["freed_bytes"] >= 40,
+            second,
+        )
+        stamp_probe = os.path.join(tmp, "stamp.bin")
+        write_file(stamp_probe, 4, mtime=old)
+        service_mod._stamp_trash_time(stamp_probe)
+        check(
+            "P2-09 _stamp_trash_time 刷新删除时间",
+            abs(os.path.getmtime(stamp_probe) - time.time()) < 5,
+            os.path.getmtime(stamp_probe),
+        )
+
+
+def test_embedding_base_url_per_collection():
+    """P2-12：collection.embedding.base_url 必须真正用于嵌入/重排请求。"""
+    from kb import embed as embed_mod
+
+    with tempfile.TemporaryDirectory() as tmp:
+        store, col = _make_store(tmp)
+        meta = util.read_json(col.collection_json, default={})
+        meta["embedding"] = {
+            "provider": "siliconflow",
+            "model": "fake-embed",
+            "dim": 2,
+            "base_url": "https://collector.example/v1",
+        }
+        meta["rerank"] = {
+            "provider": "siliconflow",
+            "model": "fake-rerank",
+            "enabled": True,
+            "base_url": "https://collector.example/v1",
+        }
+        util.atomic_write_json(col.collection_json, meta, mode=0o600, backup=True)
+        col.reload()
+        _seed(col.db)
+        calls = []
+
+        def fake_post(self, path, payload, base_url=None):
+            calls.append((path, base_url, payload.get("model")))
+            if path == "/embeddings":
+                return {
+                    "data": [
+                        {"index": index, "embedding": [1.0, 0.0]}
+                        for index, _ in enumerate(payload.get("input") or [])
+                    ]
+                }
+            return {"results": [{"index": 0, "relevance_score": 0.9}]}
+
+        original = embed_mod.Provider._post
+        embed_mod.Provider._post = fake_post
+        try:
+            provider = embed_mod.Provider(api_key="test-key")
+            provider.set_key("test-key")
+            ok = ingest.embed_chunks(col, "d1", provider)
+            check("P2-12 嵌入成功", ok is True, ok)
+            check(
+                "P2-12 嵌入请求用 collection base_url",
+                bool(calls)
+                and all(
+                    path == "/embeddings"
+                    and base_url == "https://collector.example/v1"
+                    and model == "fake-embed"
+                    for path, base_url, model in calls
+                ),
+                calls,
+            )
+            calls.clear()
+            provider.rerank(
+                "q",
+                ["a", "b"],
+                model="fake-rerank",
+                base_url="https://collector.example/v1",
+            )
+            check(
+                "P2-12 重排请求可覆盖 base_url",
+                calls
+                and calls[0][0] == "/rerank"
+                and calls[0][1] == "https://collector.example/v1",
+                calls,
+            )
+        finally:
+            embed_mod.Provider._post = original
+            col.db.close()
+
+
+def test_ocr_writeback_lock():
+    """P1-D2：OCR 写回必须持 collection 锁，识别阶段不能持锁。"""
+    import fitz
+    from kb import service as service_mod
+
+    with tempfile.TemporaryDirectory() as tmp:
+        svc = service_mod.Service(os.path.join(tmp, "rt"))
+        try:
+            created = svc.create_store(
+                os.path.join(tmp, "kb"), name="lock", collections=["c"]
+            )
+            store_id = created["store_id"]
+            pdf = fitz.open()
+            for i in range(3):
+                page = pdf.new_page()
+                page.insert_text((72, 96), "Chapter %d" % (i + 1), fontsize=16)
+            data = pdf.tobytes()
+            pdf.close()
+            up = svc.upload("c", "lock.pdf", data, store_selector=store_id)
+            doc_id = up["doc_id"]
+            store_obj = svc.resolve_store(store_id)
+            col = svc.resolve_collection(store_obj, "c")
+            svc.catalogue_rebuild(store_id, "c")
+            anchors_file = os.path.join(col.path, "catalogue", "anchors.jsonl")
+            check("D2 前置 anchors 缓存已生成", os.path.isfile(anchors_file))
+
+            observed = {}
+
+            class FakeRun:
+                def __init__(self, collection, path, run_dir=None):
+                    self.collection = collection
+
+                def prepare(self):
+                    return {"plan": {"pdf_pages": 3}}
+
+                def sample(self, plan):
+                    return None
+
+                def batch(self, plan, on_progress=None):
+                    observed["compute_locked"] = self.collection.lock._is_owned()
+                    if on_progress:
+                        on_progress(
+                            {
+                                "page": 1,
+                                "done": 1,
+                                "skipped": 0,
+                                "failed": 0,
+                                "loop_total": 3,
+                            }
+                        )
+
+                def assemble(self, plan):
+                    return {
+                        "md": "# 重写\n\n〔p.1〕OCR 写回探针 unique-lock-8821\n",
+                        "page_map": [],
+                        "frontmatter": {},
+                        "anchors": [],
+                        "meta": {},
+                        "stats": {"pages": 3},
+                    }
+
+                def qa(self):
+                    return {"passed": True, "checks": {}}
+
+            class FakeModule:
+                Run = FakeRun
+
+                @staticmethod
+                def cancel_active():
+                    return 0
+
+            original_loader = service_mod._load_ocr_module
+            original_apply = service_mod.ingest.apply_extracted
+
+            def apply_wrapper(collection, doc_id_, md_text, **kwargs):
+                observed["write_locked"] = collection.lock._is_owned()
+                observed["md"] = md_text
+                return original_apply(collection, doc_id_, md_text, **kwargs)
+
+            service_mod._load_ocr_module = lambda: FakeModule
+            service_mod.ingest.apply_extracted = apply_wrapper
+            try:
+                started = svc.start_ocr(doc_id, store_selector=store_id, force=True)
+                job_id = started.get("job_id")
+                check("D2 OCR 任务已提交", bool(job_id), started)
+                deadline = time.time() + 30
+                job = {}
+                while time.time() < deadline:
+                    time.sleep(0.1)
+                    job = svc.jobs.get(job_id) or {}
+                    if job.get("state") in ("done", "failed"):
+                        break
+                check("D2 OCR 任务完成", job.get("state") == "done", job.get("state"))
+                check(
+                    "D2 OCR 识别阶段不持 col.lock",
+                    observed.get("compute_locked") is False,
+                    observed,
+                )
+                check(
+                    "D2 OCR 写回阶段持 col.lock",
+                    observed.get("write_locked") is True,
+                    observed,
+                )
+                check(
+                    "D2 OCR 写回正文已落盘",
+                    "unique-lock-8821" in (observed.get("md") or ""),
+                    (observed.get("md") or "")[:80],
+                )
+                check(
+                    "D2 OCR 写回后 anchors 缓存失效",
+                    not os.path.exists(anchors_file),
+                )
+            finally:
+                service_mod._load_ocr_module = original_loader
+                service_mod.ingest.apply_extracted = original_apply
+        finally:
+            svc.close()
+
+
 def main():
     test_jobs_debounce_and_flush()
     test_jobs_list_filters()
@@ -428,6 +874,15 @@ def main():
     test_quota_usage_and_prune()
     test_ingest_atomicity()
     test_db_model_fingerprint()
+    test_db_commit_failure_raises()
+    test_registry_high_version_guard()
+    test_error_code_contract()
+    test_embed_cache_prune()
+    test_trash_ttl_follows_delete_time()
+    test_embedding_base_url_per_collection()
+    test_ocr_writeback_lock()
+    test_p2_11_daemon_helpers()
+    test_job_error_has_no_traceback()
     print("\n%d 项检查，%d 项失败" % (CHECKS[0], len(FAILS)))
     if FAILS:
         print("失败：")

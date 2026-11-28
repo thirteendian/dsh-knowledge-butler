@@ -164,7 +164,7 @@ def prune(store, keep_ocr=False, max_bytes=None, dry_run=False):
     freed = [0]
     removed = []
     if not _wanted(total, max_bytes):
-        return {"freed_bytes": 0, "removed": []}
+        return {"freed_bytes": 0, "removed": [], "dry_run": bool(dry_run)}
 
     def _remove(path, root):
         size = _delete_file(path, root, store.path, freed, dry_run=dry_run)
@@ -173,12 +173,20 @@ def prune(store, keep_ocr=False, max_bytes=None, dry_run=False):
             return size
         return 0
 
-    # 1) trash：只清超过 14 天的文件
+    # 1) trash：只清超过 14 天的条目。顶层条目可能是单文件，也可能是整个被删
+    #    的资料库目录；TTL 一律看顶层条目的 mtime（删除时由 service 写成删除
+    #    时刻），不能看目录内部文件的旧 mtime，否则旧书一进回收站就被清掉。
     trash_root = os.path.join(store.butler_dir, "trash")
     if _is_dir(trash_root):
         deadline = time.time() - TRASH_MAX_AGE_S
         victims = []
-        for path, _size in _walk_files(trash_root):
+        try:
+            entries = [
+                os.path.join(trash_root, name) for name in os.listdir(trash_root)
+            ]
+        except OSError:
+            entries = []
+        for path in entries:
             try:
                 if os.path.getmtime(path) < deadline:
                     victims.append(path)
@@ -188,11 +196,35 @@ def prune(store, keep_ocr=False, max_bytes=None, dry_run=False):
         for path in victims:
             if not _wanted(total, max_bytes):
                 break
-            total -= _remove(path, trash_root)
+            if os.path.isdir(path) and not os.path.islink(path):
+                for full, _size in _walk_files(path):
+                    if not _wanted(total, max_bytes):
+                        break
+                    size = _delete_file(
+                        full, trash_root, store.path, freed, dry_run=dry_run
+                    )
+                    if size:
+                        total -= size
+                        removed.append(os.path.relpath(full, store.path))
+                if not dry_run:
+                    _trim_empty_dirs(path)
+                    try:
+                        os.rmdir(path)
+                    except OSError:
+                        pass
+            else:
+                total -= _remove(path, trash_root)
         if not dry_run:
             _trim_empty_dirs(trash_root)
 
-    # 2) OCR 页图、3) OCR 页中间产物
+    # 2) 嵌入缓存：按年龄/行数上限清理（不动 vec，见 db.embed_cache_prune）
+    for collection in store.collections():
+        try:
+            collection.db.embed_cache_prune(dry_run=dry_run)
+        except Exception:  # noqa: BLE001 - 清缓存失败不该挡住空间回收
+            continue
+
+    # 3) OCR 页图、4) OCR 页中间产物
     if not keep_ocr:
         for root in _ocr_roots(store):
             # 先图片（大），后 pages/*.json.gz；md/json/manifest 留着

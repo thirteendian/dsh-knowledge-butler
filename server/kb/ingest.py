@@ -260,8 +260,10 @@ def embed_chunks(collection, doc_id, provider, handle=None, chunk_progress=None)
     rows = collection.db.chunks_for_doc(doc_id)
     if not rows:
         return True
-    model = (collection.embedding or {}).get("model") or "BAAI/bge-m3"
-    dim = int((collection.embedding or {}).get("dim") or 1024)
+    emb = collection.embedding or {}
+    model = emb.get("model") or "BAAI/bge-m3"
+    dim = int(emb.get("dim") or 1024)
+    base_url = emb.get("base_url")
     if chunk_progress is None:
         _Progress(handle).update(message="计算向量")
     try:
@@ -298,7 +300,9 @@ def embed_chunks(collection, doc_id, provider, handle=None, chunk_progress=None)
         if missing:
             try:
                 fresh = provider.embed(
-                    [batch[i]["text"] for i in missing], model=model
+                    [batch[i]["text"] for i in missing],
+                    model=model,
+                    base_url=base_url,
                 )
             except Exception:
                 return stored > 0 or False
@@ -814,7 +818,16 @@ def reindex_collection(collection, provider=None, handle=None, include_notes=Tru
             "result": "ok",
         }
     )
+    _prune_embed_cache(collection)
     return {"docs": total, "rebuilt": rebuilt, "failed": failed}
+
+
+def _prune_embed_cache(collection):
+    """重建后顺手清理旧嵌入缓存；失败不影响重建结果（P2-10）。"""
+    try:
+        collection.db.embed_cache_prune()
+    except Exception:  # noqa: BLE001 - 缓存清理失败不该让 reindex 失败
+        pass
 
 
 def _mark_doc_status(collection, doc_id, status):
@@ -888,6 +901,7 @@ def backfill_vectors(collection, provider=None, handle=None):
             "result": "ok",
         }
     )
+    _prune_embed_cache(collection)
     return {
         "mode": "vectors",
         "docs": total,

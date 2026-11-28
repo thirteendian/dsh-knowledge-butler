@@ -9,11 +9,17 @@ import os
 import sqlite3
 import sys
 import threading
+import time
 
 from . import util
 from .errors import db_busy, internal
 
 SCHEMA_VERSION = 1
+
+# embed_cache 只增不减会吃满磁盘：按「每模型保留行数 + 最大年龄」清理。
+# 清 cache 不会动 vec 表，正在用的向量不受影响，最多下次重算一次嵌入。
+EMBED_CACHE_MAX_ROWS = 50000
+EMBED_CACHE_MAX_AGE_S = 180 * 24 * 3600
 
 # 连接池上限（每个 collection 最多缓存多少条连接）
 _POOL_MAX = 6
@@ -217,6 +223,7 @@ class CollectionDB:
               hash  TEXT NOT NULL,
               dim   INTEGER NOT NULL,
               v     BLOB NOT NULL,
+              created_at REAL NOT NULL DEFAULT 0,
               PRIMARY KEY (model, hash)
             );
 
@@ -261,6 +268,7 @@ class CollectionDB:
             self._trigram_ok = trigram_ok
         self._migrate_vec_model(conn)
         self._migrate_note_dedupe(conn)
+        self._migrate_embed_cache_time(conn)
         self._meta_set(conn, "trigram", "1" if trigram_ok else "0")
         self._meta_set(conn, "schema_version", str(SCHEMA_VERSION))
         self._meta_set(conn, "store_id", self.store_id)
@@ -301,6 +309,14 @@ class CollectionDB:
                 "[db] note.dedupe_key 迁移失败，去重降级为查后写：%s: %s"
                 % (type(exc).__name__, exc),
                 file=sys.stderr,
+            )
+
+    def _migrate_embed_cache_time(self, conn):
+        """旧库补 embed_cache.created_at（幂等），用于按时间清理缓存。"""
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(embed_cache)")}
+        if "created_at" not in columns:
+            conn.execute(
+                "ALTER TABLE embed_cache ADD COLUMN created_at REAL NOT NULL DEFAULT 0"
             )
 
     @property
@@ -624,14 +640,79 @@ class CollectionDB:
             ).fetchone()
             return bytes(row["v"]) if row is not None else None
 
+    def embed_cache_prune(
+        self, model=None, max_rows=None, max_age_s=None, dry_run=False, conn=None
+    ):
+        """清理换不回来的嵌入缓存：按年龄 + 每模型行数上限，返回将删/已删行数。
+
+        只删 ``embed_cache``，不碰 ``vec``：缓存删了最坏是下次重新嵌入，不会
+        让已有向量失效。``max_rows=None`` 用模块默认值；传 0 表示不限行数。
+        """
+        if max_rows is None:
+            max_rows = EMBED_CACHE_MAX_ROWS
+        if max_age_s is None:
+            max_age_s = EMBED_CACHE_MAX_AGE_S
+        if conn is None:
+            with self.tx() as c:
+                return self.embed_cache_prune(
+                    model=model,
+                    max_rows=max_rows,
+                    max_age_s=max_age_s,
+                    dry_run=dry_run,
+                    conn=c,
+                )
+        removed = 0
+        if max_age_s and max_age_s > 0:
+            cutoff = time.time() - max_age_s
+            sql = "DELETE FROM embed_cache WHERE created_at > 0 AND created_at < ?"
+            params = [cutoff]
+            if model is not None:
+                sql += " AND model=?"
+                params.append(model)
+            if dry_run:
+                count_sql = sql.replace("DELETE FROM", "SELECT COUNT(*) FROM", 1)
+                removed += int(conn.execute(count_sql, params).fetchone()[0] or 0)
+            else:
+                cursor = conn.execute(sql, params)
+                removed += max(0, int(cursor.rowcount or 0))
+        if max_rows and max_rows > 0:
+            models = [model] if model is not None else [
+                row[0]
+                for row in conn.execute(
+                    "SELECT DISTINCT model FROM embed_cache"
+                ).fetchall()
+            ]
+            for name in models:
+                keep_sub = (
+                    "SELECT rowid FROM embed_cache WHERE model=? "
+                    "ORDER BY created_at DESC, rowid DESC LIMIT ?"
+                )
+                extra = (
+                    "SELECT COUNT(*) FROM embed_cache WHERE model=? AND rowid NOT IN (%s)"
+                    % keep_sub
+                )
+                if dry_run:
+                    removed += int(
+                        conn.execute(extra, (name, name, max_rows)).fetchone()[0] or 0
+                    )
+                else:
+                    cursor = conn.execute(
+                        "DELETE FROM embed_cache WHERE model=? AND rowid NOT IN (%s)"
+                        % keep_sub,
+                        (name, name, max_rows),
+                    )
+                    removed += max(0, int(cursor.rowcount or 0))
+        return removed
+
     def embed_cache_put(self, model, text_hash, dim, blob, conn=None):
         if conn is None:
             with self.tx() as c:
                 return self.embed_cache_put(model, text_hash, dim, blob, c)
         conn.execute(
-            "INSERT INTO embed_cache(model, hash, dim, v) VALUES (?,?,?,?) "
+            "INSERT INTO embed_cache(model, hash, dim, v, created_at) "
+            "VALUES (?,?,?,?,?) "
             "ON CONFLICT(model, hash) DO UPDATE SET dim=excluded.dim, v=excluded.v",
-            (model, text_hash, dim, blob),
+            (model, text_hash, dim, blob, time.time()),
         )
 
 
@@ -672,14 +753,21 @@ class _Tx:
             return False
         try:
             if exc_type is None:
-                conn.execute("COMMIT")
+                try:
+                    conn.execute("COMMIT")
+                except sqlite3.Error:
+                    # COMMIT 失败必须让调用方看到异常：静默 ROLLBACK 后返回会让
+                    # API 误以为写入成功（P1-D3）。回滚本身失败也不再覆盖原因。
+                    try:
+                        conn.execute("ROLLBACK")
+                    except sqlite3.Error:
+                        pass
+                    raise
             else:
-                conn.execute("ROLLBACK")
-        except sqlite3.Error:
-            try:
-                conn.execute("ROLLBACK")
-            except sqlite3.Error:
-                pass
+                try:
+                    conn.execute("ROLLBACK")
+                except sqlite3.Error:
+                    pass
         finally:
             self.db._give_back(conn)
         return False

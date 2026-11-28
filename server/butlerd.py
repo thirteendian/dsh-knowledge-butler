@@ -78,6 +78,10 @@ def parse_args(argv):
         help="日志级别（默认 INFO）",
     )
     args = parser.parse_args(argv)
+    # Host（批次 C）通过环境变量传 token：env 优先，--token 保留兼容。
+    env_token = (os.environ.get("KB_TOKEN") or "").strip()
+    if env_token:
+        args.token = env_token
     if not 0 <= args.port <= 65535:
         parser.error("--port 必须在 0..65535 之间")
     return args

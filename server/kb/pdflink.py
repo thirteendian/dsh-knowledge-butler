@@ -19,10 +19,11 @@
 import json
 import os
 import re
+import tempfile
 import unicodedata
 
 from . import util
-from .errors import bad_request, internal, not_found, unsupported_type
+from .errors import bad_request, internal, not_found, path_escape, unsupported_type
 
 ORIGINALS_DIRNAME = "originals"
 
@@ -36,6 +37,14 @@ _BOOK_PDF_DELTA_RE = re.compile(
 )
 _BOOK_PDF_PLAIN_RE = re.compile(
     r"book\s*=\s*pdf(?!\s*[+-])",
+    re.IGNORECASE,
+)
+# 分段式 page_offset：`pdf 5-53: book = 2 × pdf - 8；pdf 54-78: ...`。
+# 老语料的扫描件常这样标：每段一个线性公式，段之间是页码跳变。
+_PDF_SEGMENT_RE = re.compile(r"pdf\s*(\d+)\s*[-~]\s*(\d+)\s*[:：]?", re.IGNORECASE)
+_SEGMENT_FORMULA_RE = re.compile(
+    r"book\s*=\s*(?:(\d+)\s*[×*xX·]\s*)?pdf"
+    r"(?:\s*([+-])\s*(\d+))?",
     re.IGNORECASE,
 )
 _SPREAD_WORDS = (
@@ -616,8 +625,19 @@ def doc_pdf_info(collection, doc_row):
     # （source_path，老语料补关联用，不复制 1.6GB）。
     source_path = pdf_meta_block.get("source_path")
     if source_path:
-        rel_path = str(pdf_meta_block.get("name") or os.path.basename(str(source_path)))
-        abspath = str(source_path)
+        if not isinstance(source_path, str) or not source_path.strip():
+            raise bad_request("外部 PDF 路径为空", {"doc_id": _field(doc_row, "doc_id")})
+        if "\x00" in source_path:
+            raise path_escape("外部 PDF 路径包含非法字符", {"source_path": source_path})
+        # 外部引用允许在仓库外，但必须是绝对路径：曾经直接把 meta 里的字符串
+        # 当路径用，相对路径会随 daemon 的 cwd 漂移（P2-11）。
+        expanded = os.path.expanduser(source_path.strip())
+        if not os.path.isabs(expanded):
+            raise path_escape(
+                "外部 PDF 路径必须是绝对路径", {"source_path": source_path}
+            )
+        abspath = os.path.normpath(expanded)
+        rel_path = str(pdf_meta_block.get("name") or os.path.basename(abspath))
         external = True
     else:
         rel_path = pdf_meta_block.get("rel_path") or _field(doc_row, "rel_path")
@@ -681,6 +701,71 @@ def doc_pdf_info(collection, doc_row):
     }
 
 
+def parse_segment_formulas(raw):
+    """把 ``pdf 5-53: book = 2 × pdf - 8；...`` 解析成 [(pdf_first, pdf_last, a, b)]。
+
+    只接受 ``book = [a ×] pdf [+/- b]`` 这一种线性式；解析不了的段直接跳过。
+    """
+    text = "" if raw is None else str(raw)
+    if not text.strip():
+        return []
+    # 省略号表示原始分段被截断（例如「共 16 段，逐页见 index/page_map.csv」），
+    # 只剩一两段时按公式推其余页就是猜，直接放弃兜底。
+    if "…" in text or "..." in text or "逐页见" in text:
+        return []
+    normalized = (
+        unicodedata.normalize("NFKC", text)
+        .replace("−", "-")
+        .replace("–", "-")
+        .replace("—", "-")
+    )
+    starts = list(_PDF_SEGMENT_RE.finditer(normalized))
+    segments = []
+    for index, match in enumerate(starts):
+        end = starts[index + 1].start() if index + 1 < len(starts) else len(normalized)
+        formula = _SEGMENT_FORMULA_RE.search(normalized[match.end() : end])
+        if formula is None:
+            continue
+        if formula.group(1) is None:
+            factor = 1
+        else:
+            factor = int(formula.group(1))
+        if factor <= 0:
+            continue
+        if formula.group(2) is None:
+            delta = 0
+        else:
+            delta = int(formula.group(3))
+            if formula.group(2) == "-":
+                delta = -delta
+        first, last = int(match.group(1)), int(match.group(2))
+        if first > last:
+            first, last = last, first
+        segments.append((first, last, factor, delta))
+    return segments
+
+
+def _pdf_from_segment_formula(raw, book_page):
+    """按分段公式求 PDF 页：``pdf = floor((book - b) / a)``，并校验落在该段内。
+
+    跨页扫描里一页 PDF 含原书左右两页，两个书页算出同一个 PDF 页是正常的。
+    段按原文顺序匹配，取第一个同时覆盖「书页区间」与 ``pdf a-b`` 的段：只查
+    pdf 范围会把段边界上的下一段书页错算进本段（P1-R4 review）。book 区间
+    按公式端点 ``a*first+b .. a*last+b`` 计算。
+    """
+    for first, last, factor, delta in parse_segment_formulas(raw):
+        book_first = factor * first + delta
+        book_last = factor * last + delta
+        if book_first > book_last:
+            book_first, book_last = book_last, book_first
+        if not book_first <= book_page <= book_last:
+            continue
+        pdf_page = (book_page - delta) // factor
+        if first <= pdf_page <= last:
+            return pdf_page
+    return None
+
+
 def book_page_to_pdf(info, book_page):
     """按 ``info`` 里的映射把书页换成 PDF 页；无法确定返回 ``None``。"""
     if not isinstance(info, dict):
@@ -716,7 +801,12 @@ def book_page_to_pdf(info, book_page):
     pages = util.int_or(info.get("pages"), 0)
 
     if kind == "unknown":
-        return None
+        # 老语料的分段公式（kind=unknown）仍可能逐段解析出 ``book = a*pdf + b``；
+        # 只在逐页映射未命中时兜底，解析不出/越界都返回 None，绝不猜。
+        pdf_page = _pdf_from_segment_formula(offset.get("raw"), number)
+        if pdf_page is None:
+            return None
+        return pdf_page if pdf_page <= pages or pages <= 0 else None
 
     if spread:
         book_range = _book_range(info.get("book_pages"))
@@ -792,6 +882,62 @@ def _validate_pdf_bytes(data, filename):
     if pages <= 0:
         raise bad_request("PDF 没有页面", {"filename": filename})
     return pages
+
+
+def _validate_pdf_path(path, filename):
+    """按路径校验 PDF（fitz 直接打开文件，不把整本读进 Python 内存）。"""
+    fitz = _fitz()
+    try:
+        document = fitz.open(path)
+    except Exception as exc:
+        raise bad_request(
+            "PDF 无法解析",
+            {"filename": filename, "error": str(exc)[:300]},
+        ) from exc
+    try:
+        pages = int(document.page_count)
+    except Exception as exc:
+        raise bad_request(
+            "PDF 页数无法读取",
+            {"filename": filename, "error": str(exc)[:300]},
+        ) from exc
+    finally:
+        try:
+            document.close()
+        except Exception:
+            pass
+    if pages <= 0:
+        raise bad_request("PDF 没有页面", {"filename": filename})
+    return pages
+
+
+def _stream_copy(source_path, target_path, chunk=1024 * 1024):
+    """按块复制到同目录临时文件，fsync 后原子替换；内存不随文件大小增长。"""
+    directory = os.path.dirname(os.path.abspath(target_path)) or "."
+    util.ensure_dir(directory, 0o700)
+    fd, tmp_path = tempfile.mkstemp(
+        prefix=".tmp-pdf-", suffix=".part", dir=directory
+    )
+    try:
+        os.fchmod(fd, 0o600)
+        with open(source_path, "rb") as source, os.fdopen(fd, "wb") as target:
+            while True:
+                block = source.read(chunk)
+                if not block:
+                    break
+                target.write(block)
+            target.flush()
+            os.fsync(target.fileno())
+        os.replace(tmp_path, target_path)
+        util.chmod_file(target_path, 0o600)
+        util._fsync_dir(directory)
+    except BaseException:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+    return target_path
 
 
 def _existing_doc(collection, sha256):
@@ -933,6 +1079,56 @@ def ingest_pdf(collection, filename, data):
     }
 
 
+def _ingest_pdf_from_path(collection, filename, source_path):
+    """``ingest_pdf`` 的流式版本：从路径按块复制，不把整本 PDF 读进内存。"""
+    if collection is None:
+        raise bad_request("缺少 collection")
+    if not os.path.isfile(source_path):
+        raise not_found("找不到这个 PDF 文件", {"path": source_path})
+    name = _pdf_filename(filename)
+    size = os.path.getsize(source_path)
+    if size <= 0:
+        raise bad_request("PDF 内容为空")
+    sha256 = util.sha256_file(source_path)
+    pages = _validate_pdf_path(source_path, name)
+
+    existing_doc = _existing_doc(collection, sha256)
+    if existing_doc is not None:
+        result = _result_from_doc(collection, existing_doc, sha256)
+        if result is not None:
+            return result
+
+    existing_file = _existing_file(collection, sha256, size)
+    if existing_file is not None:
+        return existing_file
+
+    originals_dir = util.ensure_dir(
+        os.path.join(collection.path, ORIGINALS_DIRNAME), 0o700
+    )
+    stem = os.path.splitext(name)[0]
+    safe_stem = util.sanitize_name(stem, fallback="document", max_len=80)
+    path = util.unique_path(os.path.join(originals_dir, safe_stem + ".pdf"))
+    _stream_copy(source_path, path)
+    final_name = os.path.basename(path)
+    rel_path = "%s/%s" % (ORIGINALS_DIRNAME, final_name)
+
+    spread = False
+    try:
+        spread = bool(detect_spread(path).get("spread"))
+    except Exception:
+        spread = False
+    return {
+        "rel_path": rel_path,
+        "name": final_name,
+        "sha256": sha256,
+        "size": size,
+        "pages": pages,
+        "pdf": _pdf_block(pages, spread),
+        "duplicate": False,
+        "doc_id": None,
+    }
+
+
 # 关联外部 PDF 的体积上限：语料里最大单本约 90MB，留出余量。
 MAX_LINK_BYTES = 512 * 1024 * 1024
 
@@ -1004,10 +1200,9 @@ def attach_pdf(collection, doc_row, source_path, *, copy=False, page_offset=None
 
     raw = None
     if copy:
-        with open(path, "rb") as handle:
-            raw = handle.read(MAX_LINK_BYTES + 1)
-        pages = _validate_pdf_bytes(raw, os.path.basename(path))
-        kept = ingest_pdf(collection, os.path.basename(path), raw)
+        # 流式复制：512MB 的 PDF 也不该在 Python 里出现一份完整 bytes 副本。
+        kept = _ingest_pdf_from_path(collection, os.path.basename(path), path)
+        pages = int(kept.get("pages") or 0)
         if kept.get("doc_id") and kept["doc_id"] != _field(doc_row, "doc_id"):
             # 同名 PDF 已经作为另一份资料入过库：仍然按文件关联，避免重复入库。
             pass

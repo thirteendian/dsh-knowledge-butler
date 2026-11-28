@@ -12,7 +12,6 @@ import logging
 import os
 import threading
 import time
-import traceback
 
 from . import util
 from .errors import KBError, internal
@@ -327,11 +326,13 @@ class JobManager:
         except KBError as exc:
             self.fail(job_id, exc.code, exc.message, exc.detail)
         except Exception as exc:  # noqa: BLE001 - 后台任务必须兜底
+            # traceback 只进日志；job.error 会暴露给前端，不夹带内部栈。
+            log.error("任务 %s 执行失败", job_id, exc_info=True)
             self.fail(
                 job_id,
                 "internal",
                 "任务执行失败：%s" % exc,
-                {"traceback": traceback.format_exc(limit=6)},
+                {"error": type(exc).__name__},
             )
         else:
             payload = result if isinstance(result, dict) else None

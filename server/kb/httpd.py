@@ -13,6 +13,8 @@ import json
 import logging
 import mimetypes
 import os
+import re
+import socket
 import threading
 import time
 import traceback
@@ -23,8 +25,24 @@ from .errors import KBError, bad_request, not_found, path_escape, too_large
 
 MAX_JSON_BODY = 4 * 1024 * 1024
 MAX_UPLOAD_BODY = 200 * 1024 * 1024
+# 单机 daemon 的并发上限：超过就直接 503，避免慢连接把线程数拖爆。
+MAX_CONCURRENT_REQUESTS = 64
+# 单连接读写超时（秒）：慢客户端不能无限占着线程。
+REQUEST_TIMEOUT_S = 30
 
 log = logging.getLogger("kb.http")
+
+_CHUNK_SIZE_RE = re.compile(rb"[0-9A-Fa-f]{1,16}")
+
+
+def _latin1_header(value):
+    """HTTP 头必须是 latin-1：无法编码时替换而不是在发 200 之后抛异常。"""
+    text = str(value)
+    try:
+        text.encode("latin-1")
+    except UnicodeEncodeError:
+        return text.encode("latin-1", "replace").decode("latin-1")
+    return text
 
 
 class RawResponse(object):
@@ -50,7 +68,46 @@ class KBServer(ThreadingHTTPServer):
         self.token = token or ""
         self._stopping = False
         self._stop_lock = threading.Lock()
+        self._request_slots = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
         super().__init__(address, handler)
+
+    def process_request(self, request, client_address):
+        if not self._request_slots.acquire(blocking=False):
+            body = json.dumps(
+                {
+                    "ok": False,
+                    "error": {
+                        "code": "db_busy",
+                        "message": "daemon 并发过高，请稍后重试",
+                    },
+                },
+                ensure_ascii=False,
+            ).encode("utf-8")
+            head = (
+                "HTTP/1.1 503 Service Unavailable\r\n"
+                "Content-Type: application/json; charset=utf-8\r\n"
+                "Connection: close\r\n"
+                "Retry-After: 1\r\n"
+                "Content-Length: %d\r\n\r\n" % len(body)
+            ).encode("ascii")
+            try:
+                request.sendall(head + body)
+            except OSError:
+                pass
+            finally:
+                self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._request_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._request_slots.release()
 
     @property
     def port(self):
@@ -68,6 +125,7 @@ class KBServer(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "KnowledgeButler/0.1"
+    timeout = REQUEST_TIMEOUT_S
     sys_version = ""
     protocol_version = "HTTP/1.1"
 
@@ -205,7 +263,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             for name, value in response.headers.items():
-                self.send_header(name, value)
+                self.send_header(name, _latin1_header(value))
             self.end_headers()
             if count <= 0:
                 return
@@ -281,10 +339,11 @@ class Handler(BaseHTTPRequestHandler):
             if not line:
                 raise bad_request("chunked 请求体不完整")
             size_text = line.split(b";", 1)[0].strip()
-            try:
-                size = int(size_text, 16)
-            except ValueError:
+            # 只收 RFC 9112 的十六进制长度：`-1`/`+1`/`0x10` 都会被 int(...,16)
+            # 放进来，负值会绕过 total 检查并让 read(-1) 读到 EOF。
+            if not _CHUNK_SIZE_RE.fullmatch(size_text):
                 raise bad_request("chunked 分块长度非法")
+            size = int(size_text, 16)
             if size == 0:
                 # 丢掉 trailer，读到空行为止
                 while True:
@@ -301,7 +360,8 @@ class Handler(BaseHTTPRequestHandler):
             if len(data) != size:
                 raise bad_request("chunked 请求体不完整")
             chunks.append(data)
-            self.rfile.read(2)  # 每个分块后面的 CRLF
+            if self.rfile.read(2) != b"\r\n":
+                raise bad_request("chunked 分块缺少 CRLF")
         return b"".join(chunks)
 
     def _json_body(self):
@@ -364,6 +424,11 @@ class Handler(BaseHTTPRequestHandler):
         except KBError as exc:
             self._fail(exc)
         except (BrokenPipeError, ConnectionResetError):
+            return
+        except socket.timeout:
+            # 慢客户端读/写超时：别再尝试写 500（socket 已经不可用），直接断开。
+            log.debug("连接超时 %s %s", method, self.path)
+            self.close_connection = True
             return
         except Exception as exc:  # noqa: BLE001
             log.error(

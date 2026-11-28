@@ -788,6 +788,24 @@ def _load_cached_anchors(collection):
     return rows
 
 
+def invalidate_anchors(collection):
+    """资料上传/删除/OCR 写回后让 anchors 缓存失效（下次查询按当前 docs 重算）。
+
+    不在这里整本重建：anchors.jsonl 只是缓存，重建应由 POST /catalogue 显式触发；
+    删除缓存足以保证「上传后 anchors 立即可见」。
+    """
+    if collection is None:
+        return False
+    path = os.path.join(collection.path, CATALOGUE_DIRNAME, ANCHORS_NAME)
+    try:
+        os.unlink(path)
+        return True
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return False
+
+
 def _matches(anchor, query):
     parts = [
         anchor.get("kind"),

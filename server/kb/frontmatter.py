@@ -114,10 +114,14 @@ def _split_list(body):
 
 def _scalar(value):
     value = value.strip()
+    # 带引号的值一律按字符串处理：`"123"` 不该变成 int，`"null"` 也不该变成
+    # None（用户显式写了引号就是在声明「这是字符串」）。
+    if _is_quoted(value):
+        return _unquote(value)
     if value == "" or value in ("null", "~", "Null", "NULL"):
         return None
     if len(value) >= 2 and value[0] == "[" and value[-1] == "]":
-        return [_scalar(_unquote(item)) for item in _split_list(value[1:-1])]
+        return [_scalar(item) for item in _split_list(value[1:-1])]
     lowered = value.lower()
     if lowered in _TRUE:
         return True
@@ -128,6 +132,15 @@ def _scalar(value):
     if re.fullmatch(r"-?\d+\.\d+", value):
         return float(value)
     return _unquote(value)
+
+
+def _is_quoted(value):
+    """值是否被成对的单/双引号整体包住。"""
+    if len(value) < 2:
+        return False
+    if value[0] == '"' and value[-1] == '"':
+        return True
+    return value[0] == "'" and value[-1] == "'"
 
 
 def parse_block(block):
@@ -155,7 +168,7 @@ def parse_block(block):
                 item = _ITEM_RE.match(lines[index])
                 if not item:
                     break
-                items.append(_scalar(_unquote(_strip_comment(item.group(2)))))
+                items.append(_scalar(_strip_comment(item.group(2))))
                 index += 1
             meta[key] = items if items else None
             continue

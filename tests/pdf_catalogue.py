@@ -15,6 +15,7 @@ import os
 import shutil
 import sys
 import tempfile
+import tracemalloc
 import traceback
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -232,6 +233,12 @@ def main():
         copied_info = pdflink.doc_pdf_info(col, col.db.doc(doc_b))
         eq("attach 复制后 external", copied_info.get("external"), False)
         eq("attach 复制后 rel_path", copied_info.get("rel_path"), copied.get("rel_path"))
+        copied_meta = pdflink.doc_meta(col.db.doc(doc_b))
+        eq(
+            "attach 复制后 meta.pdf.rel_path 指向新副本",
+            (copied_meta.get("pdf") or {}).get("rel_path"),
+            copied.get("rel_path"),
+        )
 
         # 同一份字节再走一次去重：行 sha256 命中 doc_b，必须返回 originals/ 下的
         # 规范路径（曾经因为 doc_pdf_info 的外部分支返回裸文件名，把 meta 写成
@@ -334,6 +341,106 @@ def main():
             None,
         )
         eq("book_page_to_pdf 非数字", pdflink.book_page_to_pdf(same_info, "x"), None)
+
+        # ---- P1-R4：老书 page_offset.raw 分段公式兜底 ----------------------
+        bach_raw = (
+            "pdf 5-53: book = 2 × pdf - 8；"
+            "pdf 54-78: book = 2 × pdf - 10；"
+            "pdf 79-164: book = 2 × pdf + 116"
+        )
+        bach_info = {
+            "pages": 164,
+            "spread": True,
+            "book_pages": [2, 444],
+            "page_offset": pdflink.normalize_page_offset(bach_raw),
+        }
+        eq("R4 公式 kind=unknown", bach_info["page_offset"]["kind"], "unknown")
+        for book_page, pdf_page in (
+            (48, 28),
+            (49, 28),
+            (50, 29),
+            (51, 29),
+            (96, 52),
+            (97, 52),
+            (98, 53),
+            (99, 54),
+            (100, 55),
+            (146, 78),
+            (444, 164),
+        ):
+            eq(
+                "R4 分段公式 p%d→pdf%d" % (book_page, pdf_page),
+                pdflink.book_page_to_pdf(bach_info, book_page),
+                pdf_page,
+            )
+        eq("R4 公式范围外不猜", pdflink.book_page_to_pdf(bach_info, 446), None)
+        eq("R4 公式负页不猜", pdflink.book_page_to_pdf(bach_info, 1), None)
+        mapped = dict(bach_info)
+        mapped["book_to_pdf"] = {"99": 99}
+        eq("R4 映射命中优先于公式", pdflink.book_page_to_pdf(mapped, 99), 99)
+        truncated_raw = (
+            "pdf 8-18: book = pdf - 7；……；"
+            "pdf 381-404: book = pdf + 4（共 16 段，逐页见 index/page_map.csv）"
+        )
+        truncated_info = {
+            "pages": 406,
+            "spread": True,
+            "book_pages": [1, 406],
+            "page_offset": pdflink.normalize_page_offset(truncated_raw),
+        }
+        eq("R4 截断 raw 不猜 p8", pdflink.book_page_to_pdf(truncated_info, 8), None)
+        eq("R4 截断 raw 不猜 p400", pdflink.book_page_to_pdf(truncated_info, 400), None)
+        precepts_info = {
+            "pages": 71,
+            "spread": True,
+            "book_pages": [1, 71],
+            "page_offset": pdflink.normalize_page_offset(
+                "book = pdf（跨页扫描：一页含原书左右两页，正文先左页后右页）"
+            ),
+        }
+        eq("R4 不回退 bach_precepts_1994 p48", pdflink.book_page_to_pdf(precepts_info, 48), 48)
+        eq("R4 不回退 bach_precepts_1994 p51", pdflink.book_page_to_pdf(precepts_info, 51), 51)
+
+        # ---- P1-D5：copy=true 走流式复制，内存不随文件线性增长 --------------
+        big_src = os.path.join(tmp, "big-stream.bin")
+        with open(big_src, "wb") as handle:
+            block = b"0123456789abcdef" * 65536  # 1MiB
+            for _ in range(32):
+                handle.write(block)
+        big_dst = os.path.join(tmp, "big-stream-copy.bin")
+        tracemalloc.start()
+        try:
+            pdflink._stream_copy(big_src, big_dst)
+            _current, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        eq("D5 流式复制大小一致", os.path.getsize(big_dst), 32 * 1024 * 1024)
+        eq(
+            "D5 流式复制内容一致",
+            util.sha256_file(big_dst),
+            util.sha256_file(big_src),
+        )
+        check(
+            "D5 流式复制峰值内存与文件大小无关",
+            peak < 8 * 1024 * 1024,
+            {"peak": peak},
+        )
+        expect_error(
+            "D5 非 PDF 路径校验报 bad_request",
+            lambda: pdflink._validate_pdf_path(big_src, "big-stream.pdf"),
+            "bad_request",
+        )
+        kept = pdflink._ingest_pdf_from_path(col, "streamed.pdf", src_b)
+        eq("D5 路径入库新文件 doc_id 为 None", kept.get("doc_id"), None)
+        check(
+            "D5 路径入库落到 originals/",
+            str(kept.get("rel_path") or "").startswith("originals/"),
+            kept.get("rel_path"),
+        )
+        try:
+            os.remove(util.safe_join(col.path, kept["rel_path"]))
+        except OSError:
+            pass
 
         # 纯 markdown 书：锚点回退解析正文 🎼 行。
         doc_b = util.new_id("doc", 8)
