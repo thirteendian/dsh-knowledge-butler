@@ -42,12 +42,12 @@
 ```json
 {"ok": true, "data": { ... }}
 ```
-失败：HTTP 400/403/404/409/413/415/500/503，body：
+失败：HTTP 400/403/404/405/409/413/415/500/501/502/503，body：
 ```json
 {"ok": false, "error": {"code": "not_found", "message": "人类可读一句", "detail": {}}}
 ```
 
-错误码（固定集合）：`missing_credentials, provider_error, stale_index, no_match, not_found, conflict, too_large, unsupported_type, unsupported_filter, invalid_store, invalid_collection, path_escape, db_busy, interrupted, bad_request, internal`。
+错误码（daemon 固定集合，真源是 `server/kb/errors.py` 的 `CODE_STATUS`）：`missing_credentials, provider_error, stale_index, no_match, not_found, conflict, too_large, unsupported_type, unsupported_filter, invalid_store, invalid_collection, path_escape, db_busy, interrupted, bad_request, internal`。
 
 HTTP 状态码与错误码的对应（客户端按 `error.code` 分支，不只看 status）：
 
@@ -55,15 +55,20 @@ HTTP 状态码与错误码的对应（客户端按 `error.code` 分支，不只�
 |---|---|
 | `not_found` | 404 |
 | `conflict` | 409 |
+| `stale_index` | 409（结果里带 `degraded`；索引过期不算服务失败） |
+| `interrupted` | 409（任务被中断/取消） |
 | `too_large` | 413 |
 | `unsupported_type` | 415 |
 | `invalid_store` / `invalid_collection` / `path_escape` / `bad_request` / `unsupported_filter` | 400 |
-| `missing_credentials` | 400 |
-| `provider_error` | 502 |
-| `daemon_down` | 503 |
-| `db_busy` / `interrupted` | 503 |
+| `missing_credentials` | 403（没 key 时检索降级，不是 400；消息里带降级说明） |
+| `provider_error` | 503（provider 网络/鉴权/上游错误） |
+| `db_busy` | 503（SQLite 忙，可重试） |
 | `internal` | 500 |
-| `stale_index` / `no_match` | 200（结果里带 `degraded`，不算失败） |
+| `no_match` | 200（`results: []` 且 `degraded` 含 `no_match`，不算失败） |
+
+`daemon_down` **不是 daemon 错误码**（不在上面的固定集合里）：Host 代理在 daemon 起不来、runtime.json 缺失或传输层失败时返回 `503 daemon_down`；代理内部非传输错误另有一条 `502 daemon_down` 分支。面板按 `code` 处理成「启动中/服务未就绪」，不要只看 status。
+
+Host 写接口还会返回几个自己造的 code（不属于 daemon 契约）：`forbidden_origin` 403（跨源写请求）、`method` 405（方法不允许）、`cancelled` 409（目录选择框取消）、`picker_unavailable` 501（系统不支持/选择框异常）、`unsupported` 501（DSH 版本不支持该操作）。
 
 `store` 与 `collection` 在 query/body 里用 **名称或 id** 都行：`store` 省略 = registry 的 `default_store`；`collection` 省略 = 该 store 的第一个 collection。
 
@@ -116,6 +121,11 @@ HTTP 状态码与错误码的对应（客户端按 `error.code` 分支，不只�
 `needs_embedding` 就是 `status in (empty, partial, dim_mismatch)`，面板据此显示「补算向量」入口。
 | POST | `/collections` | `{store?, name, description?}` | `{collection_id,name,description}` |
 | PATCH | `/collections/{id}` | `{store?, name?, description?, embedding?: {model, dim, base_url}, rerank?: {model, enabled}}` | collection 摘要（含 `embedding{model,dim}`、`rerank{model,enabled}`）+ `rebuild_required`（改了 embedding 的 model/dim 时索引标 stale 并清空 `vec`，需要重建）。**换 embedding 模型时可以只传 `model`**：daemon 会向 provider 探一次真实维度再写盘；无 key 时这一步报 `missing_credentials`（消息里带「需要确认维度」） |
+
+> **`embedding.base_url`（P2-12）**：PATCH 会校验它是 http(s) URL 并写进 collection 元数据
+> （`store.embedding()` 会给缺省值）；嵌入与查询请求会使用该 collection 的 `base_url`，
+> 未配置时回落到内置 `https://api.siliconflow.cn/v1`。`embed_cache` 的键包含规范化后的
+> base_url，换地址不会复用到旧地址的向量。
 
 **正文放哪看「来源」，不看格式**：`sources/` 放用户交进来的文本原件（`.md`/`.markdown`/`.txt`），`extracted/` 放从二进制原件里派生出来的正文（`.pdf` 的文本层抽取或 OCR 产物，带 `〔p.N〕` 页标、文件名同 `<slug>.md`），`originals/` 放二进制原件本体（`.pdf`，只用于核对与跳页）。同一份资料可以同时在 `originals/`（底片）与 `sources/` 或 `extracted/`（正文）里。覆盖写正文时会在旁边留一份 `<slug>.md.bak`（覆盖保护，不是新目录）。
 
@@ -229,10 +239,11 @@ agent 侧 `kb_note_create` 也可以传 `dedupe_key`。键只存在 note 表的�
 | page_offset.kind | 书页 → PDF 页 |
 |---|---|
 | `same` | 相同 |
-| `offset` | `book + delta` |
+| `offset` | `pdf = book - delta`（`delta` 的约定是「书页 − PDF 页」） |
 | `spread` | 一页扫了两页：`ceil(book/2)`（`pdf_pages ≈ book_pages×2` 时）；若 PDF 页数与书页跨度一致则按 `same` |
+| `unknown` | 常量算不出：服务端会再尝试解析 `page_offset.raw` 里的分段公式（`book = a × pdf + b`），命中时返回换算后的 PDF 页；仍确定不了则 `/pdfinfo?page=` 返回 `pdf_page: null`。客户端**不解析 raw**，`unknown` 时返回 `null`，绝不把书页直接当 PDF 页 |
 
-`meta.pdf.book_to_pdf` 存在时**优先**用它：这本书是分段偏移（`pdf 8-18: book = pdf - 7; pdf 19-...: book = pdf - 9`）时没有常数可算，只能逐页映射。OCR 跑完也会写这张表——`server/ocr/run.py` 对全书做「步长 + 截距」的贪心分段拟合（跨页扫描 step=2），`page_offset` 形如 `pdf 5-53: book = 2 × pdf - 8；pdf 54-78: book = 2 × pdf - 10；…`。OCR 完成后这份资料的 `format` 会变成 `md`（正文 = `extracted/<slug>.md`），原件仍在 `originals/` 下、`meta.pdf.rel_path` 指向它——与另外 41 本书同构。同一份 PDF（sha256 相同）重跑 OCR 会复用上次的 run 目录（页缓存），只重新组装与索引。`book_to_pdf` 来自 `kb/index/page_map.csv`（`{书页: PDF页}`），`scripts/link-originals.mjs` 关联时一并写入；查不到该页就返回 `pdf_page: null`，不猜。
+`meta.pdf.book_to_pdf` 存在时**优先**用它：这本书是分段偏移（`pdf 8-18: book = pdf - 7; pdf 19-...: book = pdf - 9`）时没有常数可算，只能逐页映射。映射表 miss 时，服务端再用 `page_offset.raw` 的分段公式兜底（例如 `pdf 79-164: book = 2 × pdf + 116`）；raw 含省略号/`逐页见` 时不做猜测。OCR 跑完也会写这张表——`server/ocr/run.py` 对全书做「步长 + 截距」的贪心分段拟合（跨页扫描 step=2），`page_offset` 形如 `pdf 5-53: book = 2 × pdf - 8；pdf 54-78: book = 2 × pdf - 10；…`。OCR 完成后这份资料的 `format` 会变成 `md`（正文 = `extracted/<slug>.md`），原件仍在 `originals/` 下、`meta.pdf.rel_path` 指向它——与另外 41 本书同构。同一份 PDF（sha256 相同）重跑 OCR 会复用上次的 run 目录（页缓存），只重新组装与索引。`book_to_pdf` 来自 `kb/index/page_map.csv`（`{书页: PDF页}`），`scripts/link-originals.mjs` 关联时一并写入；查不到该页就返回 `pdf_page: null`，不猜。
 
 | 方法 | 路径 | 入参 | 返回 |
 |---|---|---|---|
@@ -251,16 +262,16 @@ Host 代理透传 `Range`/`If-Range` 与 `Accept-Ranges`/`Content-Range`/`Conten
 
 | 方法 | 路径 | 入参 | 返回 |
 |---|---|---|---|
-| GET | `/collections/{c}/catalogue` | `?store=&name=00_INDEX.md` | 纯 Markdown（`text/markdown; charset=utf-8`），形如 `# baroque · 资料总索引` + 书目表 + 谱例锚点索引 |
+| GET | `/collections/{c}/catalogue` | `?store=&file=00_INDEX.md` | 读 `catalogue/` 下的文件，按扩展名给 `text/markdown` / `application/json` / `application/x-ndjson` / `text/csv`。`file` 只接受 `00_INDEX.md`（默认）、`sources.json`、`anchors.jsonl`、`page_map.csv`（可带 `catalogue/` 前缀）；其它名字 → `not_found`，越层路径 → `path_escape` |
 | POST | `/collections/{c}/catalogue` | `{store?}` | `{counts:{sources,anchors,pages}, files:{index,sources,anchors,page_map}, indexed:{doc_id,slug,chunks}}`——生成 `catalogue/{00_INDEX.md,sources.json,anchors.jsonl,page_map.csv}`，并把 `00_INDEX.md` 注册成 slug=`catalogue` 的资料参与检索（否则总索引搜不到） |
-| GET | 任一 | `/anchors?store=&collection=&doc=&q=` | `{anchors:[...],total}`：谱例锚点（`🎼` 行）跨书检索 |
+| GET | `/collections/{c}/anchors` 或顶层 `/anchors` | `?store=&collection=&doc_id=&q=` | `{anchors:[{doc_id,slug,kind,label,title,book_page,pdf_page}]}`：谱例锚点（`🎼` 行）。`doc_id` 精确过滤、`q` 关键词过滤，都省略则返回该库全部；无 `total` 字段 |
 
 ### 3.10 存储与维护
 
 | 方法 | 路径 | 入参 | 返回 |
 |---|---|---|---|
 | GET | `/storage` | `?store=` | `{originals,sources,notes,progress,catalogue,index,ocr,trash,total}`（字节） |
-| POST | `/storage/prune` | `{store?, keep_ocr?: bool, dry_run?: bool}` | `{removed:[{path,bytes,reason}], freed, kept}`；顺序是 `trash` 超 14 天 → OCR 中间图 → 逐页渲染缓存。**绝不删** `originals/`、`sources/`、`notes/`、`index.sqlite` |
+| POST | `/storage/prune` | `{store?, keep_ocr?: bool, dry_run?: bool, max_bytes?: int}` | `{freed_bytes, removed:[相对 store 的路径字符串], dry_run}`（字段真源是 `server/kb/quota.py:prune`）。`keep_ocr=true` 只清 trash；`max_bytes` 给了就删到 `total<=max_bytes` 为止。顺序是 `trash` 超 14 天 → OCR 页图 → OCR `pages/*.json.gz`。**绝不删** `originals/`、`sources/`、`notes/`、`index.sqlite`。实现细节：没有可清理项时提前返回 `{freed_bytes:0, removed:[]}`，此时没有 `dry_run` 字段，客户端按可选处理 |
 | DELETE | `/collections/{id}` | `?store=` | `{collection_id, trashed_to, remaining}`；整个库目录移入 `.kb-butler/trash/`，同时摘掉 `collection.json` 里的登记。最后一个库不许删（400 `bad_request`） |
 
 ## 4. 前端 → Host 路径对照
@@ -272,10 +283,20 @@ Host 额外提供几个只在 Host 侧完成的端点：
 - `POST /api/knowledge-butler/admin/key` — host 用 `ctx.credentials.resolve()` 重读 key，再带头发给 daemon；不接收 body，不回显 key。
 - `GET|POST|DELETE /api/knowledge-butler/credential` — 读/写/删 `SILICONFLOW_API_KEY`。GET 只回 `{configured, masked}`（掩码形如 `sk-••••t7aw`），永不回明文。写走 `ctx.credentials.set`，随后 `POST /admin/key` 推给 daemon。
 - `POST /api/knowledge-butler/pick-dir` `{prompt?}` → `{path}` — 调系统目录选择框（macOS 用 `osascript` 的 `choose folder`）。面板拿不到网页文件选择框的绝对路径，所以新建/加入/重新定位仓库都由 Host 代选。用户取消 → `409 cancelled`；系统不支持 → `501 picker_unavailable`（前端改为手输路径）。
-- `GET  /api/knowledge-butler/ping` — 插件版本、运行时目录、python 路径、daemon `{port,pid,version,started_at,ours}` 与 `alive`。只允许 GET（其它方法 405）。
-- `GET|POST /api/knowledge-butler/settings` — agent 集成开关，落在 `<runtime>/settings.json`（0600）：`{agentTools, agentPrompt, agentAutoAttach, noteSuggest}`。POST 只接受这四个布尔键（其它键忽略，全空 → 400）。这是**全局**开关：关掉 `agentTools` 后所有会话都不再注册 `kb_*` 工具，关掉 `agentPrompt` 则不再往系统提示里插知识库段落。
+- `GET  /api/knowledge-butler/ping` — `{plugin, runtime_dir, python, python_error, mcp, daemon:{port,pid,version,started_at,ours}|null, alive}`。`python_error` 是 Host 找不到可用 Python 3.10+ 时的原因（`null` = 正常）。`mcp` 是**配置就绪**信息，不是实时连接状态：`{configured, ready, script, python, venv, venv_exists, error, transport:"stdio", tools:[15 个工具名]}`；`ready` 只表示脚本、Python 与 `server/.venv` 都在位，面板据此显示设置页的 MCP 工具源状态。只允许 GET（其它方法 405）。
+- `GET|POST /api/knowledge-butler/settings` — agent 集成 / 对话页开关，落在 `<runtime>/settings.json`（0600），共 **7 个布尔键**（真源 `src/host/settings.js` 的 `DEFAULTS`）：`{agentTools, agentPrompt, agentAutoAttach, noteSuggest, dockBar, saveAction, turnSuggest}`。
+  - GET 只回这 7 个键（旧文件少键/脏数据按默认值投影）；
+  - POST 只接受这 7 个布尔键：**未知键 → 400 `bad_request`（不是静默忽略）**，空 body → 400，非布尔值 → 400；
+  - 这是**全局**开关：关掉 `agentTools` 后所有会话都不再注册 `kb_*` 工具，关掉 `agentPrompt` 则不再往系统提示里插知识库段落；`dockBar`/`saveAction`/`turnSuggest` 分别对应对话页三个面。
 
-要点：`credentials` 必须出现在 Host 插件的 `inject` 里（`export const inject = ['webServer','credentials']`）。Cordis 的服务代理对未声明的服务直接抛 `cannot get property "credentials" without inject`，会让设置页整块 500。
+要点：Host 插件入口（`index.js`）的 `inject` 是 **4 项**：
+
+```js
+export const inject = ['webServer', 'credentials', 'tools', 'systemPrompt'];
+```
+
+缺任何一项，Cordis 的服务代理会直接抛 `cannot get property "credentials" without inject` 一类错误，让设置页整块 500。
+另有 `package.json` 里的 **`dsh.client.inject`（5 个 UI 包，给 bundle 加载客户端用）**：`@deepseek-ai/dsh-api-remotes`、`@deepseek-ai/dsh-client-connection`、`@deepseek-ai/dsh-client-locale`、`@deepseek-ai/dsh-client-ui-conversation`、`@deepseek-ai/dsh-client-ui-settings`。两者不是一回事：前者是 Host 服务注入，后者是客户端 bundle 依赖。
 
 ## 5. MCP 工具 → daemon 映射
 
@@ -304,6 +325,12 @@ Host 额外提供几个只在 Host 侧完成的端点：
 - `kb_capture` 写 `type=answer` 而不是 `speculation`：计划 §7.1/§7.3 把「整理一次问答」定义为 answer，草稿表里的 speculation 是笔误。
 - `kb_note_create` / `kb_capture` / `kb_session_log` 的 `sources` 不在 `POST /collections/{id}/notes` 契约字段里，写工具会把它们落到正文末尾的「## 引用」小节，并原样回显。
 - 资料 `status` 取值以 daemon 为准：`queued | indexing | done | needs_ocr | error | missing`。
+- `kb_progress_update` 是 daemon 裸 PATCH 之上的**增量层**：`mastered_add` / `open_add` 按 `topic` / `question`（或 `note_id`）合并去重，`mastered_remove` / `open_remove` 按同样键精确删除，`next_actions` 整体替换（元素可为 `{action,due}` 或字符串）。MCP 先校验全部元素再发 PATCH；脏数据返回 `isError` + `bad_request` 且不落盘。daemon 侧收到 `{set:[...]}` 时会去重（`sessions` 除外）。
+- `kb_note_list` 的 `limit/offset/tag` 与 `kb_note_sample` 的 `n/seed/tag/exclude_tags/before` 是 MCP 进程内分页/过滤，不是 daemon 查询参数。
+- `kb_search` 的 `all_collections` 由 MCP 按 store 逐个 collection 查询后按 `score` 合并；单库 `no_match` 被跳过，全失败时如实报错。daemon 层 `no_match` 是 HTTP 200 + `results:[]`（不算失败），MCP 层把它转成 `isError` + `code=no_match`。
+- `kb_get` 不带 `page` 返回整段文档，citation 是 `[[slug]]`；带 `page` 才是 `[[slug#pN]]`。缺页返回 `isError` + `page_not_found`，不产生 citation。
+- `kb_line_create` 创建后若带 `current` / `milestones`，再发一次 `PATCH /lines/{id}` 补写；补写失败只记 warning，不回滚已创建的 line。
+- 协议协商只支持 `2025-06-18` / `2025-03-26` / `2024-11-05`；其它版本回退 `2024-11-05` 并在 `serverInfo` 标 `protocolFallback=true`。不支持 batch 数组，未知方法带 id 返回 `-32601`。
 
 ## 6. 时间与编码
 

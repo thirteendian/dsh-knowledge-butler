@@ -5,7 +5,10 @@ DeepSeek Harness 插件：一个本地知识库，**人翻得顺，agent 也查�
 - **资料**：书目/文档按领域（collection）入库，md / txt / pdf 自动切块建索引，读的时候能按页码跳。
 - **笔记**：Markdown 书写，阅读器按 GitHub / VSCode 的样子渲染；稳定的 `note_id`，改名不断链。
 - **学习线**：一条线记「学到哪、会了什么、还悬着什么、下一步做什么、什么该复习」，按 `rev` 写不互相覆盖。
-- **核对原文**：正文里的 `[[slug#p49]]` 点一下，内嵌阅读器直接打开那本书的 PDF 第 49 页（浏览器自带 PDF 引擎，整本可翻、可选中、可搜索）；书页与 PDF 页的换算按每本书的 `book_to_pdf` 逐页表（来自 `kb/index/page_map.csv`）与 `page_offset` 自动处理，分段偏移、扫成一页两页的都认。已有的 md 资料用 `node scripts/link-originals.mjs` 关联原始 PDF：`--copy` 把原件搬进仓库的 `originals/`（推荐，源文件挪走也不会断）；不加 `--copy` 则只记原处的绝对路径。
+- **核对原文**：正文里的 `[[slug#p49]]` 是**书页**引用；点一下，内嵌阅读器按这本书的 `book_to_pdf` 逐页表（来自 `kb/index/page_map.csv`）和 `page_offset` 换算成 PDF 页再打开（浏览器自带 PDF 引擎，整本可翻、可选中、可搜索）。分段偏移、扫成一页两页的都认。换算表里查不到这一页时，`GET /docs/{id}/pdfinfo?page=49` 的 `pdf_page` 是 `null`（不猜）；阅读器对 `unknown` 映射同样返回 `null` 并提示切到逐页，**不会把书页号硬当 PDF 页**，精确跳页依赖 `page_map` / `book_to_pdf`。
+  - **旧库（升级前 OCR 的）跳页不必重导入**：新版本给 `page_offset.raw` 的解析加了兜底，重启 daemon 后 `[[C011#p49]]` 能换算到 PDF 28/29 —— 书页→PDF 页是读时换算，不依赖索引里有没有记这一页。
+  - **但「按 p49 取正文」仍取决于页标**：`GET /docs/{id}?page=49`、`kb_get page=49` 要 OCR chunk 里有 p49 的页标；旧库跨页扫描只记了偶数书页（左页），所以按右页**引用正文**仍需重导入/重建索引。步骤：先保留旧 OCR run 目录（回滚用）→ 设置页对这本书「重新识别」或 `POST /docs/{id}/ocr {force:true}` → 确认新 run 的 p49/p51 都能查到 → 再删旧 run。
+  - 已有的 md 资料用 `node scripts/link-originals.mjs` 关联原始 PDF：`--copy` 把原件搬进仓库的 `originals/`（推荐，源文件挪走也不会断）；不加 `--copy` 则只记原处的绝对路径。
 - **OCR**：上传扫描版 PDF 会走 `partimento_kb/docs/OCR_TO_MD_SOP.md` 那套流水线（清点 → 抽页 → 逐页识别 → 页码映射 → 组稿 → QA），产出带 `〔p.N〕` 页标与 `🎼` 谱例锚点的 md，并自动挂回索引。任务在 daemon 里跑，切页面、关面板都不中断。
 - **对话页**：开启后，每个会话的输入框上方有一条状态条（当前资料库、索引/向量状态、学习线「掌握 / 待解」、笔记数、本轮检索次数），旁边是「搜索 / 存笔记 / 面板」；每条回答下面有「存笔记」，同一段回答重复点也只存一份（`dedupe_key` 幂等）；一轮里查过资料或引用过原文时，末尾会提示「值得留成一条笔记吗」。三个面各自可以在「设置 → Agent 集成」里单独关掉。
 - **agent**：装好后多出 15 个 `mcp__kb__*` 工具（`kb_search` / `kb_get` / `kb_note_create` / `kb_progress_update` …），与面板共用同一个 daemon、同一条写路径。另外在**每个会话**里还会注册 `kb_search / kb_get / kb_jump / kb_note_save` 四个直接工具，并往系统提示里插一段「碰到书目、术语、谱例先查库」的提醒——这两项在「设置 → Agent 集成」里可以分别关掉。
@@ -15,7 +18,7 @@ DeepSeek Harness 插件：一个本地知识库，**人翻得顺，agent 也查�
 ## 安装
 
 ```bash
-cd /Users/yuxuan/Project/dsh-knowledge-butler
+cd <本仓库目录>              # 例：~/Project/dsh-knowledge-butler，路径随你放，不要有空格
 bash scripts/setup.sh        # 建 server/.venv、检查 SQLite/PyMuPDF、写入绝对路径、跑自检
 ```
 
@@ -25,6 +28,18 @@ bash scripts/setup.sh        # 建 server/.venv、检查 SQLite/PyMuPDF、写入
 - 或者让 agent 执行 `plugin_manager install_bundle { target: "<本目录绝对路径>" }`。
 
 装完重载 DSH：左侧出现书本图标，点开即「知识管家」。
+
+### 换机 / 改仓库目录名
+
+DSH 的 MCP 配置要求绝对路径，profile 里还可能记着 `link:`，所以只把仓库搬走、不重装会表现为「插件还在，但 `kb_*` 工具没了」。正确顺序：
+
+1. 在新位置重新装包（界面「本地安装」选新目录，或 `plugin_manager install_bundle { target: "<新路径>" }`；旧的先卸）；
+2. `bash scripts/setup.sh`（会建/复用 venv，并调用 `npm run paths` 把这个仓库的绝对路径写进 `cordis.patch.yml`）；
+3. `npm run paths:check` —— 应输出「路径检查通过」；若列出旧路径，重跑 `npm run paths` 再检查；
+4. 重启 DSH（或重载插件）；
+5. 设置页看 MCP 状态：`/ping` 的 `python_error` 应为 `null`、`daemon` 应为 ready；「设置 → 检查服务」能看到 `kb_*` 工具才算起来了。
+
+`cordis.patch.yml` 里 `failOnStartupError: false` 是**故意**的：Python / venv 没准备好时只让 MCP 工具缺席，不能把整个 DSH 的启动拖死。所以「面板能用、agent 查不了库」先看设置页与 `/ping`；这属于可恢复状态，不是插件损坏。
 
 ## 首次使用
 
@@ -63,18 +78,21 @@ bash scripts/setup.sh          # 环境准备（幂等，可重跑；最后跑�
 bash scripts/selftest.sh       # 自检：临时目录里建库/入库/检索/写笔记 + MCP 桥
 node scripts/import.mjs        # 把现有书目/笔记导入仓库（--dry-run 先看清单）
 npm run build                  # 从 client/src/*.js 重新生成 client/index.js
-npm run paths                  # 仓库挪位置后重写 cordis.patch.yml 里的绝对路径
+npm run paths                  # 仓库挪位置后重写 cordis.patch.yml 里所有绝对路径（原子写）
+npm run paths:check            # 校验 patch 里没有旧仓库路径 / 字段都对得上
+npm run pack:check             # 发布门禁：npm pack → 解包 → import + bash -n + 缺 tests 的 setup 冒烟
 ```
 
-测试（都是零依赖，直接 `node` / `python3` 跑）：
+测试（Python 用例统一用 setup 建好的 `server/.venv/bin/python`；Node 用例零依赖）：
 
 | 测试 | 覆盖 |
 | --- | --- |
-| `python3 tests/e2e.py` | daemon 端到端 70 项：建库、上传、切块、检索、按页取正文、资料库隔离、仓库迁移、模型列表/探测、向量补算与任务列表、笔记/学习线 rev 与 409、回收站、鉴权、PDF 阅读器（Range/逐页出图）、attach-pdf 外部关联与书页换算、catalogue、OCR 写回、笔记 dedupe_key 幂等、keep-alive |
-| `python3 server/mcp_server.py --selftest` | MCP 桥 5 项：握手、15 个工具、kb_list/kb_search/kb_stats |
-| `node tests/host.mjs` | Host 层 28 项：代理与 Range 透传、/ping、/credential 掩码、/admin/key、/settings 七键白名单、/session/{id}/state 与 /message、agent 层注册（提示段同步返回）与撤销、上传、断开只停自己 |
-| `node tests/client.mjs` | 客户端装配 6 项：ModuleLoader 装载、插槽注册（面板 + 阅读器 + 对话页三面）、图标、样式只注入一次 |
-| `node tests/reader.mjs` | 阅读器跳页 6 项：沙箱里跑真实的 `client/src/45-reader.js`，断言 iframe 的 `#page=` 用 PDF 页而不是书页号、逐页映射到手后自动重渲染并重建 iframe、逐页模式仍按书页号取 `page.png`、关最后一个标签不再渲染 |
+| `npm run e2e` | daemon 端到端 80 项：建库、上传、切块、检索、按页取正文、资料库隔离、仓库迁移、模型列表/探测、向量补算与任务列表、笔记/学习线 rev 与 409、回收站、鉴权、PDF 阅读器（Range/逐页出图）、attach-pdf 外部关联与书页换算、catalogue、OCR 写回、笔记 dedupe_key 幂等、keep-alive。**必须用 setup 建好的 venv**：缺 `server/.venv/bin/python` 直接报错退出 1，不会退回系统 python3 静默跳过 PDF（那样会假绿） |
+| `server/.venv/bin/python server/mcp_server.py --selftest` | MCP 桥 8 项：协议回退、15 个工具、kb_list、kb_search 探针、kb_get 整段/单页/缺页、kb_stats |
+| `server/.venv/bin/python tests/mcp_selftest.py` | MCP stdio 桥 18 项：协议边界、15 工具成功/失败路径、progress 增量与 409、本机代理绕过 |
+| `node tests/host.mjs` | Host 层 35 项：代理与 Range 透传、/ping、/credential 掩码、/admin/key、/settings 七键白名单、/session/{id}/state 与 /message、agent 层注册（提示段同步返回）与撤销、上传、断开只停自己 |
+| `node tests/client.mjs` | 客户端装配 14 项：ModuleLoader 装载、插槽注册（面板 + 阅读器 + 对话页三面）、图标、样式只注入一次 |
+| `node tests/reader.mjs` | 阅读器跳页/失败态 13 项：沙箱里跑真实的 `client/src/45-reader.js`，断言 iframe 的 `#page=` 用 PDF 页而不是书页号、404/断网失败态与「切到逐页」、`invalidate()` 后重新请求 `pdfinfo`、`page_offset` 回退不猜、逐页模式仍按书页号取 `page.png`、关最后一个标签不再渲染 |
 | `node scripts/check-pdf-jump.mjs` | 真库实测打开/跳页：以 `page_map.csv` 为 oracle，逐本抽首/中/末三页核对 `pdfinfo` 的书页→PDF 页换算、`/pdf` 的 Range 206、`page.png` 的 `x-kb-page`/`x-kb-pdf-page` 头与 PNG 魔数、越界页 404 |
 | `server/.venv/bin/python tests/eval_search.py` | 检索评测：45 条 golden 查询的 recall@8 / MRR@8 / p50 / p95 + 5 条 no-match（`--no-key` 可离线跑） |
 
@@ -84,6 +102,16 @@ npm run paths                  # 仓库挪位置后重写 cordis.patch.yml 里�
 npm run build
 node scripts/dev/preview.mjs          # http://127.0.0.1:7788/ 面板，/md 只渲染 Markdown
 ```
+
+预览台需要 React 18 的 UMD 与一份样例 PDF，按需用环境变量指定（缺省分别找仓库根的 `node_modules/` 与 `originals/`）：
+
+```bash
+KB_PREVIEW_REACT=/path/to/node_modules \
+KB_PREVIEW_ORIGINAL=/path/to/书.pdf \
+  node scripts/dev/preview.mjs
+```
+
+完全没有 React 时会直接报错并给出安装提示；没有样例 PDF 只警告，阅读器页签显示空态。
 
 文档：
 

@@ -27,6 +27,7 @@
 
 1. `bash scripts/setup.sh` —— 建 venv、检查 SQLite / PyMuPDF、把绝对路径写进 `cordis.patch.yml`、跑自检。
 2. 重载 DSH（或重启），左侧出现书本图标，点开就是「知识管家」。
+   没跑 setup（没有 `server/.venv`）时面板仍能打开，只是 `kb_*` 工具缺席、设置页会说明原因（`failOnStartupError: false`，不让知识库拖垮 DSH 启动）；补跑 setup 即可。
 3. 设置页里新建或加入一个仓库；想开语义检索就在同一页填密钥。
 4. 资料页上传第一份文档，等索引进度到「完成」，然后在搜索里试一句只有原文里才有的话。
 

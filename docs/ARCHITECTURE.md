@@ -66,7 +66,7 @@ MCP server 是 stdio 子进程，随 DSH 起落，生命周期短且可能被多
 | 情况 | 表现 |
 | --- | --- |
 | 没有 `SILICONFLOW_API_KEY` | 一切照常可用，只是检索降级成关键词（FTS + trigram），搜索结果里 `degraded: ["no-embedding"]`，面板会明确标注「未配置密钥 · 关键词模式」 |
-| 没建 `server/.venv` | Host 会退到系统 `python3` 起 daemon（通常能跑）；MCP 那一批工具缺席，面板设置页说明原因 |
+| 没建 `server/.venv` / 仓库被搬动 | Host 会退到系统 `python3` 起 daemon（通常能跑）；MCP 那条 `failOnStartupError: false`，那批工具只是缺席、不会拖垮 DSH 启动。`/ping` 的 `python_error` 与设置页说明原因；换机后先 `npm run paths` → `npm run paths:check`，再看 MCP 状态 |
 | 没有 PyMuPDF | md/txt 正常入库，PDF 上传返回 `unsupported_type` 并提示装 PyMuPDF |
 | daemon 崩溃 | Host 每 10 秒探活并自动重拉；期间面板返回 `daemon_down`，不吞错误 |
 | 换 embedding 模型/维度 | 该 collection 的索引标记 `stale`，检索返回 `stale_index`，面板给「重建索引」按钮 |

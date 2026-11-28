@@ -404,7 +404,7 @@ text: typeof section.text === "function" ? section.text(context) : section.text
 - title ×1.25 / heading ×1.15 加权放在 Python 侧，不改 schema、不重建 FTS。
 - `tests/eval_search.py` + `tests/golden/`（6 篇自造语料 + 45 行查询，24 英 / 8 中 / 8 术语 / 5 条 no-match）+ `docs/EVAL.md`。
 
-**数字（同一台机器，41 本书真实库）**
+**数字 A：41 本书真实库（性能；同一台机器）**
 
 | 指标 | 改造前 | 改造后 |
 |---|---|---|
@@ -412,10 +412,17 @@ text: typeof section.text === "function" ? section.text(context) : section.text
 | 端到端 keyword（HTTP） | 19–20ms | 22–28ms |
 | 端到端 hybrid（HTTP） | 1380–1476ms | **710–830ms** |
 | 端到端 vector（HTTP） | 1323–1755ms | **647–1044ms** |
-| eval recall@8 / MRR@8 | 1.000 / 0.892 | 1.000 / **0.917** |
-| eval p95（keyword，wall） | — | **2.2ms** |
 
 端到端剩余时间里 ≈440ms 是远端 rerank 网络、≈300ms 是查询向量化；**p95 ≤150ms 的目标只对本地检索段成立**，关掉 rerank 才能压到端到端 150ms 量级——这属于新需求，未做。
+
+**数字 B：合成语料 eval（召回质量；不是真实库）**
+
+| 指标 | 改造前 | 改造后 |
+|---|---|---|
+| recall@8 / MRR@8 | 1.000 / 0.892 | 1.000 / **0.917** |
+| p95（keyword，wall） | — | **2.2ms** |
+
+口径：`tests/eval_search.py` 打的是 `tests/golden/` 里的 **6 篇自造示例语料（每篇 3 页、共 18 chunks）与 45 条查询**（24 英 / 8 中 / 8 术语 / 5 条 no-match），语料正文自带「示例数据」字样；`docs/EVAL.md` 明确写了它**不代表真实资料库的检索质量**。recall@8/MRR@8 只在这套合成语料上可比，不能与上表的真实库性能混读。
 
 **中文与截断的实测**
 - 「这个时期意大利的装饰音」keyword：改造前 no_match 0 条 → 改造后 12 条；「巴洛克时期的装饰音」候选 15 → 40（`lost=0`）。
@@ -436,6 +443,59 @@ text: typeof section.text === "function" ? section.text(context) : section.text
 **验证**
 - `node tests/reader.mjs` 6/6；`node scripts/check-pdf-jump.mjs` 164/164；`python3 tests/pdf_catalogue.py` 138/138；`node tests/host.mjs` 28/28；`node tests/client.mjs` 6/6；`bash scripts/selftest.sh` 全绿（e2e 70 项 + MCP 5/5）。
 - 构建：`node scripts/build-client.mjs` → 394.7 KB（7 JS / 5 CSS），`--check` 通过。
+
+## 2026-11-28 · P1/P2 修复（批次 D：发布 / 安装 / 文档）
+
+审计与计划见 `docs/AUDIT-2026-11-28.md` §4.4/§5、`docs/PLAN-P1P2-2026-11-28.md` §2.D/§3.D；逐项报告见 `docs/P1P2-D.md`。
+
+**做**
+- **P1-R1 打包 setup**：`package.json` 的 `files` 加 `tests/*.py`、`tests/*.mjs`、`tests/golden`（`tests/` 共 520K，去掉 `__pycache__` 后更小）；`scripts/setup.sh` 在缺 `tests/e2e.py` 时提示「跳过端到端自检」并继续，不失败；`scripts/selftest.sh` 同口径（显式 `--daemon` 仍报错）；`scripts/check-pack.mjs` 解包后加 `bash -n scripts/setup.sh`/`selftest.sh`、`tests/` 存在断言，并用假 python 跑一遍「删掉 tests 的包」，确认 setup 走跳过分支而不是失败。
+- **P1-R2 换机路径**：`scripts/sync-paths.mjs` 从 patch 里已有的 `…/server/.venv/bin/python`、`…/server/mcp_server.py` 反推旧仓库根目录并整段替换（覆盖 command/args/cwd/env 及以后新增字段），再按字段兜底，写盘改为原子（同目录临时文件 + rename）；新增 `scripts/check-paths.mjs`（`npm run paths:check`）检查旧路径残留、字段一致性、运行目录不在仓库内；`cordis.patch.yml` 注释补 `paths:check` 与 `failOnStartupError:false` 的语义（保持 false，Python 未装不应阻塞 DSH 启动）。
+- **P1-R3 API 参数**：`docs/API.md` 的 catalogue 改为 `?file=`（只接受 `00_INDEX.md`/`sources.json`/`anchors.jsonl`/`page_map.csv`，可带 `catalogue/` 前缀；未知 404、越层 `path_escape`），anchors 改为 `?doc_id=`（collection 级与顶层 `/anchors` 两处），与 `server/kb/httpd.py` 的实现一致；两个示例可直接执行。
+- **P1-R4 引用边界**：README 把「引用定位（书页→PDF 页）」与「按书页取正文」拆成两层 —— 旧库不重导入也能把 `[[C011#p49]]` 换算到 PDF 28/29（读时换算）；但 `GET /docs/{id}?page=49` / `kb_get page=49` 仍取决于 OCR chunk 页标，按 p49 引用正文仍需重导入/重建索引，并给出「保留旧 run → 重新识别 → 验证 → 删旧 run」回滚步骤。`docs/API.md` 的 `page_offset.kind` 补 `unknown`（`pdf_page:null`，不猜）。
+- **P2-13 文档漂移**：settings 从 4 键改为实际的 **7 键**（`agentTools/agentPrompt/agentAutoAttach/noteSuggest/dockBar/saveAction/turnSuggest`），POST 未知键 400（不是忽略）；Host `inject` 写成实际 4 项（`webServer/credentials/tools/systemPrompt`），并把 `dsh.client.inject`（5 个 UI 包）单独说明；`/ping` 补 `python_error`；错误码以 `server/kb/errors.py` 的 `CODE_STATUS` 为准（`missing_credentials` 403、`provider_error` 503、`stale_index`/`interrupted` 409、`db_busy` 503），`daemon_down` 标成 Host 网关层 503（另有一条 502 分支，不是 daemon 契约 code）；`server/README` Python 依赖改 **3.10+**。
+- **P2-15 eval 口径**：BUILDLOG P18 的「数字」拆成两张表 —— 「41 本真实库（性能）」与「6 篇自造语料 eval（召回）」；后者注明 recall@8/MRR@8 来自 `tests/golden/`（6 篇 × 3 页 = 18 chunks + 45 条查询），**不代表真实库检索质量**，不能与性能数字混读。
+- **P2-16 预览台**：`scripts/dev/preview.mjs` 去掉 `/tmp/kb-dev-react/node_modules` 与 `/Users/yuxuan/Documents/Books/partimento_kb/original` 两个硬编码；改 `KB_PREVIEW_REACT` / `KB_PREVIEW_ORIGINAL`（兼容旧 `KB_DEV_REACT`/`KB_DEV_PDF`）+ 仓库根 `node_modules/`、`originals/` fallback；缺 React 直接报错并给安装命令，缺样例 PDF 只警告。
+- **P2-17 e2e 假绿**：`package.json` 的 `e2e` 改走新增的 `scripts/run-e2e.mjs`：缺 `server/.venv/bin/python` 直接报错退出 1，存在则用 venv 执行 `tests/e2e.py` 并透传参数/退出码，不再退回系统 python3 静默跳过 PDF。
+
+**验证**
+
+| 命令 | 结果 |
+|---|---|
+| `npm run pack:check` | ✓ `打包件可 import（92 个文件，约 601 KB）`；含「删掉 tests 后 setup 仍成功」的假 python 冒烟 |
+| `npm pack` 解包后 `bash -n scripts/setup.sh` | ✓ `setup.sh`、`selftest.sh` 均通过；`tests/e2e.py`、`tests/golden/queries.jsonl` 在包内（92 entries / 16 个 tests 文件 / 0 个 `__pycache__`） |
+| `node scripts/build-client.mjs --check` | ✓ `client/index.js 与源码一致（7 JS / 5 CSS，398.0 KB，sha256 0919e4209da7…）` |
+| `npm run paths:check` | ✓ `command / args / cwd / KB_RUNTIME_DIR 都指向当前仓库（扫描 4 处绝对路径）`；临时目录改名 + 残留旧路径两个反向用例均按预期 |
+| `npm run e2e`（venv） | ✓ `全部 76 项通过`（exit 0）；缺 venv 时临时目录实测 exit 1 并提示先跑 setup |
+| `node tests/host.mjs` / `client.mjs` / `reader.mjs` | ✓ 32 / 6 / 6 项全过 |
+
+文档抽验（与实现逐项对照）：`server/kb/httpd.py` 的 `file=`/`doc_id=`、`src/host/settings.js` 7 键、`index.js` 的 `inject` 4 项、`package.json` 的 `dsh.client.inject` 5 项。
+
+**仍待 A / C**
+- A：per-collection `embedding.base_url` 目前只校验并写 meta，Provider 仍用默认 endpoint；`prune` 无可清理项时返回缺 `dry_run` 字段；Host 代理的 502 `daemon_down` 分支是否保留由 lead 定。
+- C：client 消费 `/ping` 的 `python_error` 并在设置页显示 MCP 状态（本批未改 client）。
+- 非本批（写进报告）：`scripts/check-pdf-jump.mjs` 默认 `KB_ROOT` 仍是 `/Users/yuxuan/Documents/Books/partimento_kb`，真实库在 `~/KnowledgeButler`，需 `--kb-root` 或后续改默认。
+
+## 2026-11-28 · P1/P2 集成完成（A/B/C/D）
+
+四批合流后的最终回归（当前工作区实测）：
+
+| 命令 | 结果 |
+|---|---|
+| `server/.venv/bin/python tests/e2e.py` | **80/80** |
+| `node tests/host.mjs` | **35/35** |
+| `node tests/client.mjs` | **14/14** |
+| `node tests/reader.mjs` | **13/13** |
+| `server/.venv/bin/python tests/pdf_catalogue.py` | **164/164** |
+| `server/.venv/bin/python tests/jobs_quota.py` | **104/104** |
+| `server/.venv/bin/python tests/ocr_core.py` | **179/179** |
+| `server/.venv/bin/python tests/mcp_selftest.py` | **18 tests OK** |
+| `bash scripts/selftest.sh --mcp` | **8/8 PASS** |
+| `node scripts/build-client.mjs --check` | ✓ **440.2 KB**，sha256 `277bd420692a…` |
+| `node scripts/check-pack.mjs` | ✓ **664537 B / 95 个文件** |
+| `node scripts/check-paths.mjs` | ✓ 4 处 |
+
+跨批收尾：`embedding.base_url` 已真正进入 Provider 请求与缓存 key；`quota.prune` 空结果补 `dry_run`；client 设置页已消费 `/ping.mcp` 与 `python_error`；`/ping` 的 `mcp.tools` 是 Host 侧 15 工具清单（表示“已配置/缺依赖”，不是 MCP 进程存活）。MCP 本机 HTTP 客户端改为绕过系统代理（macOS 系统代理曾把 `127.0.0.1/health` 劫持成 503，已加回归用例 `test_daemon_client_bypasses_system_proxy`）。P2-11 的 token 路径以 `runtime.json` 0600 为准，daemon 仍兼容 `KB_TOKEN` 环境变量。
 
 ## 待办
 

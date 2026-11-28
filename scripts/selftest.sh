@@ -22,9 +22,17 @@ ONLY="${1:-all}"
 rc=0
 
 if [ "$ONLY" = "all" ] || [ "$ONLY" = "--daemon" ]; then
-  echo "→ daemon 端到端自检（临时仓库，跑完即删）"
-  "$PY" tests/e2e.py || rc=1
-  echo
+  if [ -f "$ROOT/tests/e2e.py" ]; then
+    echo "→ daemon 端到端自检（临时仓库，跑完即删）"
+    "$PY" tests/e2e.py || rc=1
+    echo
+  elif [ "$ONLY" = "--daemon" ]; then
+    echo "✗ 找不到 tests/e2e.py：完整源码树才有端到端用例" >&2
+    rc=1
+  else
+    echo "! 找不到 tests/e2e.py（精简安装包），跳过端到端自检"
+    echo
+  fi
 fi
 
 if [ "$ONLY" = "all" ] || [ "$ONLY" = "--mcp" ]; then

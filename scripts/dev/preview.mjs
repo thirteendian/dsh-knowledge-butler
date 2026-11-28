@@ -6,11 +6,15 @@
  *   GET /                          → 一个最小页面，加载 React，再用 __ModuleLoader__ 加载
  *                                    client/index.js，然后用假 ctx 挂载面板
  *   GET /client/index.js           → 构建产物
- *   GET /vendor/*                  → 本机 React 18 UMD（KB_DEV_REACT 指定 node_modules 目录）
+ *   GET /vendor/*                  → 本机 React 18 UMD（KB_PREVIEW_REACT 指定 node_modules 目录，
+ *                                    缺省找仓库根的 node_modules）
  *   /api/knowledge-butler/**       → 按 docs/API.md 返回固定假数据
  *
  * 用途：改完前端就能看渲染结果，尤其是 Markdown 阅读器与各种空/错状态。
- * 用法：node scripts/build-client.mjs && node scripts/dev/preview.mjs [端口]
+ * 用法：
+ *   node scripts/build-client.mjs && node scripts/dev/preview.mjs [端口]
+ *   KB_PREVIEW_REACT=/path/to/node_modules KB_PREVIEW_ORIGINAL=/path/to/书.pdf \
+ *     node scripts/dev/preview.mjs
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -21,8 +25,24 @@ import { execFileSync } from 'node:child_process';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PORT = Number(process.argv[2] || process.env.KB_PREVIEW_PORT || 7788);
-const REACT_DIR =
-  process.env.KB_DEV_REACT || '/tmp/kb-dev-react/node_modules';
+
+// React 18 UMD：优先 KB_PREVIEW_REACT（旧名 KB_DEV_REACT 兼容），其次仓库根的
+// node_modules。都没有就直接报错，别再让 /vendor/* 在页面里 404 成白屏。
+const REACT_CANDIDATES = [
+  process.env.KB_PREVIEW_REACT,
+  process.env.KB_DEV_REACT,
+  path.join(ROOT, 'node_modules'),
+].filter(Boolean);
+const REACT_DIR = REACT_CANDIDATES.find(
+  (dir) => fs.existsSync(path.join(dir, 'react', 'umd')) && fs.existsSync(path.join(dir, 'react-dom', 'umd'))
+);
+if (!REACT_DIR) {
+  console.error('✗ 预览台需要 React 18 的 UMD 构建（react/umd、react-dom/umd 两个目录）。');
+  for (const dir of REACT_CANDIDATES) console.error(`  试过：${dir}`);
+  console.error('  设置 KB_PREVIEW_REACT=<node_modules 目录>，或在仓库根执行：');
+  console.error('  npm install --no-save react react-dom');
+  process.exit(1);
+}
 
 const now = new Date();
 const iso = (minutesAgo) => new Date(now.getTime() - minutesAgo * 60000).toISOString();
@@ -63,23 +83,39 @@ function jobPayload(job) {
 }
 let lastReindexMode = 'full';
 
-// 内嵌阅读器要一份真 PDF 才看得出效果：默认拿本机 partimento_kb 的第一本原件。
+// 内嵌阅读器要一份真 PDF 才看得出效果：KB_PREVIEW_ORIGINAL 可给单个 PDF 或目录，
+// 缺省查仓库根的 originals/（README 推荐把原件 --copy 进这里）。找不到只警告，
+// 阅读器页签显示空态，不影响其他面板。
 const SAMPLE_PDF = (function () {
-  if (process.env.KB_DEV_PDF) return process.env.KB_DEV_PDF;
-  const dir = '/Users/yuxuan/Documents/Books/partimento_kb/original';
-  try {
-    const hit = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.pdf')).sort()[0];
-    return hit ? path.join(dir, hit) : null;
-  } catch {
-    return null;
+  const candidates = [
+    process.env.KB_PREVIEW_ORIGINAL,
+    process.env.KB_DEV_PDF,
+    path.join(ROOT, 'originals'),
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    try {
+      const stat = fs.statSync(candidate);
+      if (stat.isFile() && candidate.toLowerCase().endsWith('.pdf')) return candidate;
+      const dir = stat.isDirectory() ? candidate : path.dirname(candidate);
+      const hit = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.pdf')).sort()[0];
+      if (hit) return path.join(dir, hit);
+    } catch {
+      /* 下一个候选 */
+    }
   }
+  return null;
 })();
+if (!SAMPLE_PDF) {
+  console.warn('! 没找到样例 PDF：设置 KB_PREVIEW_ORIGINAL=<PDF 或目录>（缺省查 <repo>/originals/），阅读器页签会显示空态');
+}
 const SAMPLE_PDF_PAGES = (function () {
   if (!SAMPLE_PDF) return 0;
   // 页数只有 PyMuPDF 数得准（PDF 1.5 的对象流是压缩的），预览台为此起一次 python
+  const venvPython = path.join(ROOT, 'server', '.venv', 'bin', 'python');
+  const python = process.env.KB_DEV_PYTHON || (fs.existsSync(venvPython) ? venvPython : 'python3');
   try {
     const out = execFileSync(
-      process.env.KB_DEV_PYTHON || 'python3',
+      python,
       ['-c', 'import sys,fitz;d=fitz.open(sys.argv[1]);print(d.page_count)', SAMPLE_PDF],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 }
     );
@@ -319,7 +355,7 @@ function route(method, pathname, query, req, res) {
     });
   }
   if (method === 'GET' && (m = pathname.match(/^\/docs\/([^/]+)\/pdf$/))) {
-    if (!SAMPLE_PDF) return err(res, 404, 'not_found', '预览台没找到样例 PDF（可设置 KB_DEV_PDF 指定）');
+    if (!SAMPLE_PDF) return err(res, 404, 'not_found', '预览台没找到样例 PDF（设置 KB_PREVIEW_ORIGINAL 指定）');
     // 阅读器要的是浏览器原生 PDF 引擎：直接给整本 + Accept-Ranges（不做分段，够预览用）
     const buf = fs.readFileSync(SAMPLE_PDF);
     res.writeHead(200, {
@@ -854,7 +890,7 @@ const server = http.createServer(async (req, res) => {
         return res.end(await readFile(file));
       }
     }
-    res.writeHead(404).end(`找不到 ${name}（KB_DEV_REACT=${REACT_DIR}）`);
+    res.writeHead(404).end(`找不到 ${name}（KB_PREVIEW_REACT=${REACT_DIR}）`);
     return;
   }
 
@@ -878,4 +914,5 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`预览台：http://127.0.0.1:${PORT}/   (React: ${REACT_DIR})`);
+  console.log(`样例 PDF：${SAMPLE_PDF || '（无，设置 KB_PREVIEW_ORIGINAL）'}`);
 });

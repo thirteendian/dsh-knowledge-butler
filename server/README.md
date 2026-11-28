@@ -27,7 +27,7 @@ SIGTERM/SIGINT 会停止接收请求、关闭 SQLite、删除 `runtime.json` 并
 
 ## 依赖
 
-- Python 3.9+（本机验证 3.11.4），只用标准库，见 `requirements.txt`。
+- Python **3.10+**（本机验证 3.11.4；`scripts/setup.sh` 会拒绝更低版本），只用标准库，见 `requirements.txt`。
 - SQLite 需内置 FTS5；trigram tokenizer 可用时自动启用，不可用时退回
   `unicode61 + LIKE`。
 - PDF 文本层抽取使用系统 PyMuPDF（`import fitz`），惰性导入。

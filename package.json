@@ -28,6 +28,9 @@
     "locale",
     "docs",
     "scripts",
+    "tests/*.py",
+    "tests/*.mjs",
+    "tests/golden",
     "icon.svg",
     "cordis.patch.yml",
     "README.md",
@@ -40,9 +43,10 @@
     "selftest": "bash scripts/selftest.sh",
     "pack:check": "node scripts/check-pack.mjs",
     "paths": "node scripts/sync-paths.mjs",
+    "paths:check": "node scripts/check-paths.mjs",
     "import": "node scripts/import.mjs",
     "import:dry": "node scripts/import.mjs --dry-run",
-    "e2e": "python3 tests/e2e.py"
+    "e2e": "node scripts/run-e2e.mjs"
   },
   "dsh": {
     "bundle": {

@@ -6,8 +6,9 @@
 #      agent 侧看到的工具名是 mcp__kb__kb_search 这类。
 #
 # 注意：MCP 那一条依赖本包自己的 server/.venv。venv 还没建（npm run setup 之前）
-# 也不会拖垮启动，因为 failOnStartupError 为 false —— 只是那批 kb_* 工具暂时缺席，
-# 面板里「设置 → 检查服务」会说明原因。
+# 也不会拖垮启动，因为 failOnStartupError 为 false —— 只是那批 kb_* 工具暂时缺席。
+# 换机/改仓库名后必须重跑：npm run paths（写路径）→ npm run paths:check（确认无旧路径）→
+# 重启 DSH，再在设置页看 MCP 状态（检查服务 / python_error）。
 - insert:
     - id: knowledge-butler
       name: "@local/dsh-knowledge-butler"
@@ -16,8 +17,8 @@
       config:
         serverName: kb
         transport: stdio
-        # 路径由 scripts/sync-paths.mjs 在 npm install 后按本机实际位置改写；
-        # 首次安装请执行：npm run setup && npm run paths
+        # 路径由 scripts/sync-paths.mjs 在安装后按本机实际位置改写（原子写）；
+        # 首次安装：npm run setup（内部会调 paths）。之后挪仓库只需 npm run paths。
         command: "/Users/yuxuan/Project/dsh-knowledge-butler/server/.venv/bin/python"
         args:
           - "/Users/yuxuan/Project/dsh-knowledge-butler/server/mcp_server.py"

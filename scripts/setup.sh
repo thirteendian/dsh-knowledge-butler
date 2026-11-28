@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # 知识管家 · 一次性环境准备
 #
-# 做四件事：
+# 做这几件事：
 #   1. 建 server/.venv（--system-site-packages，好让 PyMuPDF / sqlite3 从系统继承，离线可用）；
 #   2. 检查 Python 的 SQLite 是否带 FTS5 + trigram（缺了检索会退化）；
 #   3. 检查 PyMuPDF（PDF 抽取用，没有也能跑，只是 PDF 不能入库）；
-#   4. 把本机绝对路径写进 cordis.patch.yml（DSH 的 MCP 配置要绝对路径）。
+#   4. 把本机绝对路径写进 cordis.patch.yml（DSH 的 MCP 配置要绝对路径）并校验没有旧路径残留；
+#   5. 跑一遍自检（发布包里带 tests/；精简安装缺 tests/ 时只提示、不算失败）。
 #
 # 用法：bash scripts/setup.sh
 set -euo pipefail
@@ -66,12 +67,21 @@ fi
 
 # ---------- 5. MCP 配置里的绝对路径 ----------
 if command -v node >/dev/null 2>&1; then
-  node "$ROOT/scripts/sync-paths.mjs"
+  node "$ROOT/scripts/sync-paths.mjs" || die "写入 cordis.patch.yml 绝对路径失败"
+  node "$ROOT/scripts/check-paths.mjs" \
+    || warn "cordis.patch.yml 里还有对不上的绝对路径，MCP 可能起不来；修好后重跑 npm run paths"
 else
   warn "没找到 node，跳过 cordis.patch.yml 路径同步；请手动把 command/args/cwd 改成 $ROOT 下的绝对路径"
 fi
 
 # ---------- 6. 自检 ----------
+# 发布包里有 tests/（package.json files）；如果用户只拷了运行文件，缺的只是测试，
+# 不该让整个环境准备失败——主程序仍然可用。
+if [ ! -f "$ROOT/tests/e2e.py" ]; then
+  warn "没有 tests/e2e.py（精简安装包），跳过端到端自检；主程序不受影响"
+  say "环境就绪。重载 DSH（或重启）后打开左侧图标「知识管家」。"
+  exit 0
+fi
 say "跑一遍自检…"
 if bash "$ROOT/scripts/selftest.sh"; then
   say "环境就绪。重载 DSH（或重启）后打开左侧图标「知识管家」。"
