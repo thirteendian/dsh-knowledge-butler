@@ -198,6 +198,36 @@ def _merge_appended(current, incoming, field):
     return base
 
 
+def _clean_items(items, field):
+    """校验数组元素并去重（sessions 除外），避免脏数据落盘。"""
+    if not isinstance(items, list):
+        raise bad_request("数组字段必须是数组", {"field": field})
+    result = []
+    seen = set()
+    for index, item in enumerate(items):
+        if isinstance(item, dict):
+            pass
+        elif isinstance(item, str):
+            if not item.strip():
+                raise bad_request(
+                    "数组元素不能是空字符串", {"field": field, "index": index}
+                )
+        else:
+            raise bad_request(
+                "数组元素必须是对象或字符串",
+                {"field": field, "index": index, "type": type(item).__name__},
+            )
+        if field == "sessions":
+            result.append(item)
+            continue
+        key = _item_key(item)
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append(item)
+    return result
+
+
 def apply_patch(data, patch):
     """在内存里应用 patch，返回新的 line dict（不改磁盘）。"""
     if not isinstance(patch, dict):
@@ -213,9 +243,11 @@ def apply_patch(data, patch):
                 replacement = value["set"]
                 if not isinstance(replacement, list):
                     raise bad_request("patch.set 必须是数组", {"field": key})
-                new[key] = list(replacement)
+                new[key] = _clean_items(replacement, key)
             elif isinstance(value, list):
-                new[key] = _merge_appended(new.get(key), value, key)
+                new[key] = _clean_items(
+                    _merge_appended(new.get(key), value, key), key
+                )
             else:
                 raise bad_request(
                     "数组字段只接受数组或 {\"set\": [...]}",

@@ -17,7 +17,7 @@ SQLite、也不读写仓库文件；真正的数据由 butlerd 提供（契约�
 
 用法：
     python3 server/mcp_server.py             # 作为 MCP stdio 服务器运行
-    python3 server/mcp_server.py --selftest  # 临时目录自检（5 项）
+    python3 server/mcp_server.py --selftest  # 临时目录自检（8 项）
 """
 
 from __future__ import annotations
@@ -51,12 +51,16 @@ from urllib import request as urlrequest
 SERVER_NAME = "kb"
 SERVER_VERSION = "0.1.0"
 PROTOCOL_FALLBACK = "2024-11-05"
+SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", PROTOCOL_FALLBACK)
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_RUNTIME_DIR = Path.home() / ".dsh" / "knowledge-butler"
 BUTLERD_ENTRY = PLUGIN_ROOT / "server" / "butlerd.py"
 
 HTTP_TIMEOUT = 60          # 普通请求超时（秒）
+
+# 本机 daemon 一律绕过系统代理：macOS 的系统代理会把 127.0.0.1 也劫持成 503。
+_NO_PROXY = urlrequest.build_opener(urlrequest.ProxyHandler({}))
 HTTP_SEARCH_TIMEOUT = 120  # kb_search / kb_get 允许更久（秒）
 SPAWN_TIMEOUT = 8          # 自动拉起 daemon 最多等待（秒）
 SELFTEST_SPAWN_TIMEOUT = 15
@@ -250,7 +254,7 @@ class DaemonClient:
             req.add_header("Content-Type", "application/json; charset=utf-8")
 
         try:
-            with urlrequest.urlopen(req, timeout=timeout) as resp:
+            with _NO_PROXY.open(req, timeout=timeout) as resp:
                 payload = resp.read().decode("utf-8", "replace")
         except urlerror.HTTPError as exc:
             payload = exc.read().decode("utf-8", "replace")
@@ -1647,6 +1651,288 @@ def _normalize_milestones(items):
     return result
 
 
+def _patch_list(patch, field):
+    value = patch.get(field)
+    if not isinstance(value, list):
+        raise ToolError(
+            "bad_request",
+            "patch.%s 必须是数组" % field,
+            {"field": field, "type": type(value).__name__},
+        )
+    return value
+
+
+def _patch_text(value, field, label, allow_empty=False):
+    if not isinstance(value, str):
+        raise ToolError("bad_request", "%s 必须是字符串" % label, {"field": field})
+    value = value.strip()
+    if not value and not allow_empty:
+        raise ToolError("bad_request", "%s 不能为空" % label, {"field": field})
+    return value
+
+
+def _normalize_add_items(patch, field, key_field, allowed_fields):
+    """校验 mastered_add/open_add；字符串元素规整成对象。"""
+    items = _patch_list(patch, field)
+    result = []
+    for index, item in enumerate(items):
+        label = "patch.%s[%d]" % (field, index)
+        if isinstance(item, str):
+            result.append({key_field: _patch_text(item, field, label)})
+            continue
+        if not isinstance(item, dict):
+            raise ToolError(
+                "bad_request",
+                "%s 必须是对象或非空字符串" % label,
+                {"field": field, "index": index, "type": type(item).__name__},
+            )
+        unknown = set(item) - set(allowed_fields)
+        if unknown:
+            raise ToolError(
+                "bad_request",
+                "%s 含未知字段：%s" % (label, "、".join(sorted(unknown))),
+                {"field": field, "index": index, "unknown": sorted(unknown)},
+            )
+        clean = {}
+        for key, value in item.items():
+            if value is None:
+                continue
+            clean[key] = _patch_text(value, field, "%s.%s" % (label, key))
+        if not clean.get(key_field) and not clean.get("note_id"):
+            raise ToolError(
+                "bad_request",
+                "%s 必须包含 %s 或 note_id" % (label, key_field),
+                {"field": field, "index": index},
+            )
+        result.append(clean)
+    return result
+
+
+def _normalize_remove_list(patch, field):
+    items = _patch_list(patch, field)
+    result = []
+    for index, item in enumerate(items):
+        label = "patch.%s[%d]" % (field, index)
+        if not isinstance(item, str):
+            raise ToolError(
+                "bad_request",
+                "%s 必须是非空字符串（按 topic/question/note_id 删除）" % label,
+                {"field": field, "index": index, "type": type(item).__name__},
+            )
+        result.append(_patch_text(item, field, label))
+    return result
+
+
+def _normalize_next_actions(patch):
+    """next_actions 仍是整体替换，但元素必须是 {action,due} 或字符串。"""
+    items = _patch_list(patch, "next_actions")
+    result = []
+    for index, item in enumerate(items):
+        label = "patch.next_actions[%d]" % index
+        if isinstance(item, str):
+            result.append({"action": _patch_text(item, "next_actions", label)})
+            continue
+        if not isinstance(item, dict):
+            raise ToolError(
+                "bad_request",
+                "%s 必须是 {action,due} 对象或非空字符串" % label,
+                {"field": "next_actions", "index": index},
+            )
+        unknown = set(item) - {"action", "due"}
+        if unknown:
+            raise ToolError(
+                "bad_request",
+                "%s 含未知字段：%s" % (label, "、".join(sorted(unknown))),
+                {"field": "next_actions", "index": index, "unknown": sorted(unknown)},
+            )
+        clean = {
+            "action": _patch_text(
+                item.get("action"), "next_actions", "%s.action" % label
+            )
+        }
+        if item.get("due") is not None:
+            clean["due"] = _patch_text(
+                item.get("due"), "next_actions", "%s.due" % label
+            )
+        result.append(clean)
+    return result
+
+
+def _normalize_review_queue(patch):
+    items = _patch_list(patch, "review_queue")
+    result = []
+    for index, item in enumerate(items):
+        label = "patch.review_queue[%d]" % index
+        if not isinstance(item, dict):
+            raise ToolError(
+                "bad_request",
+                "%s 必须是对象" % label,
+                {"field": "review_queue", "index": index},
+            )
+        unknown = set(item) - {"topic", "due", "source"}
+        if unknown:
+            raise ToolError(
+                "bad_request",
+                "%s 含未知字段：%s" % (label, "、".join(sorted(unknown))),
+                {"field": "review_queue", "index": index, "unknown": sorted(unknown)},
+            )
+        clean = {}
+        for key, value in item.items():
+            if value is not None:
+                clean[key] = _patch_text(
+                    value, "review_queue", "%s.%s" % (label, key)
+                )
+        if not clean.get("topic") and not clean.get("source"):
+            raise ToolError(
+                "bad_request",
+                "%s 必须包含 topic 或 source" % label,
+                {"field": "review_queue", "index": index},
+            )
+        result.append(clean)
+    return result
+
+
+def _normalize_milestone_items(patch):
+    items = _patch_list(patch, "milestones")
+    result = []
+    for index, item in enumerate(items):
+        label = "patch.milestones[%d]" % index
+        if isinstance(item, str):
+            result.append(
+                {"title": _patch_text(item, "milestones", label), "done": False}
+            )
+            continue
+        if not isinstance(item, dict):
+            raise ToolError(
+                "bad_request",
+                "%s 必须是 {title,done} 对象或非空字符串" % label,
+                {"field": "milestones", "index": index},
+            )
+        unknown = set(item) - {"title", "done"}
+        if unknown:
+            raise ToolError(
+                "bad_request",
+                "%s 含未知字段：%s" % (label, "、".join(sorted(unknown))),
+                {"field": "milestones", "index": index, "unknown": sorted(unknown)},
+            )
+        title = _patch_text(item.get("title"), "milestones", "%s.title" % label)
+        done = item.get("done", False)
+        if not isinstance(done, bool):
+            raise ToolError(
+                "bad_request",
+                "%s.done 必须是布尔值" % label,
+                {"field": "milestones", "index": index},
+            )
+        result.append({"title": title, "done": done})
+    return result
+
+
+def _normalize_current(patch):
+    value = patch.get("current")
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ToolError("bad_request", "patch.current 必须是对象或 null", {"field": "current"})
+    allowed = {"doc_id", "slug", "page", "heading"}
+    unknown = set(value) - allowed
+    if unknown:
+        raise ToolError(
+            "bad_request",
+            "patch.current 含未知字段：%s" % "、".join(sorted(unknown)),
+            {"field": "current", "unknown": sorted(unknown)},
+        )
+    clean = {}
+    for key, raw in value.items():
+        if raw is None:
+            continue
+        if key == "page":
+            if isinstance(raw, bool) or not isinstance(raw, int) or raw < 1:
+                raise ToolError(
+                    "bad_request",
+                    "patch.current.page 必须是 ≥1 的整数",
+                    {"field": "current", "key": "page"},
+                )
+            clean["page"] = raw
+            continue
+        clean[key] = _patch_text(raw, "current", "patch.current.%s" % key)
+    return clean
+
+
+def _item_identity(item, key_field):
+    """同一 topic/question 的对象与旧字符串都映射到同一个键。"""
+    if isinstance(item, dict):
+        for key in (key_field, "note_id"):
+            value = item.get(key)
+            if value not in (None, ""):
+                return "%s=%s" % (key, str(value).strip())
+        return None
+    if isinstance(item, str):
+        value = item.strip()
+        return "%s=%s" % (key_field, value) if value else None
+    return None
+
+
+def _dedupe_items(items, key_field):
+    seen = set()
+    result = []
+    for item in items or []:
+        key = _item_identity(item, key_field)
+        if key is not None and key in seen:
+            continue
+        if key is not None:
+            seen.add(key)
+        result.append(item)
+    return result
+
+
+def _merge_add_items(current, additions, key_field):
+    """按 topic/question（或 note_id）合并；重复 add 只更新字段，不新增。"""
+    merged = _dedupe_items(current, key_field)
+    index = {}
+    for pos, item in enumerate(merged):
+        key = _item_identity(item, key_field)
+        if key is not None:
+            index[key] = pos
+    for item in additions:
+        key = _item_identity(item, key_field)
+        if key is not None and key in index:
+            pos = index[key]
+            existing = merged[pos]
+            if isinstance(existing, dict):
+                updated = dict(existing)
+                for field, value in item.items():
+                    if value not in (None, ""):
+                        updated[field] = value
+                merged[pos] = updated
+            else:
+                merged[pos] = item
+            continue
+        merged.append(item)
+        if key is not None:
+            index[key] = len(merged) - 1
+    return merged
+
+
+def _remove_items(current, tokens, fields):
+    token_set = {str(token).strip() for token in tokens or []}
+    kept = []
+    for item in current or []:
+        if isinstance(item, dict):
+            values = {
+                str(item.get(field)).strip()
+                for field in fields
+                if item.get(field) not in (None, "")
+            }
+        elif isinstance(item, str):
+            values = {item.strip()}
+        else:
+            values = {str(item)}
+        if values & token_set:
+            continue
+        kept.append(item)
+    return kept
+
+
 def tool_kb_progress_update(args, client):
     store_obj, coll = resolve_collection(
         client, args.get("store"), args.get("collection")
@@ -1678,54 +1964,79 @@ def tool_kb_progress_update(args, client):
             "bad_request",
             "patch 含未知字段：%s" % "、".join(sorted(unknown_keys)),
         )
-    if "status" in patch and patch.get("status") not in ("active", "paused", "done"):
-        raise ToolError("bad_request", "patch.status 只能是 active/paused/done")
-    if "current" in patch and patch.get("current") is not None and not isinstance(
-        patch.get("current"), dict
-    ):
-        raise ToolError("bad_request", "patch.current 必须是对象")
+    # 先完成全部校验与规整，脏数据不会走到 PATCH（也就不会落盘）
+    normalized = {}
+    if "status" in patch:
+        if patch.get("status") not in ("active", "paused", "done"):
+            raise ToolError("bad_request", "patch.status 只能是 active/paused/done")
+        normalized["status"] = patch["status"]
+    if "goal" in patch:
+        if patch.get("goal") is None:
+            normalized["goal"] = None
+        else:
+            normalized["goal"] = _patch_text(
+                patch.get("goal"), "goal", "patch.goal", allow_empty=True
+            )
+    if "current" in patch:
+        normalized["current"] = _normalize_current(patch)
+
+    mastered_add = (
+        _normalize_add_items(
+            patch, "mastered_add", "topic", ("topic", "note_id", "date")
+        )
+        if "mastered_add" in patch
+        else None
+    )
+    mastered_remove = (
+        _normalize_remove_list(patch, "mastered_remove")
+        if "mastered_remove" in patch
+        else None
+    )
+    open_add = (
+        _normalize_add_items(
+            patch, "open_add", "question", ("question", "note_id", "since")
+        )
+        if "open_add" in patch
+        else None
+    )
+    open_remove = (
+        _normalize_remove_list(patch, "open_remove")
+        if "open_remove" in patch
+        else None
+    )
+    next_actions = (
+        _normalize_next_actions(patch) if "next_actions" in patch else None
+    )
+    review_queue = (
+        _normalize_review_queue(patch) if "review_queue" in patch else None
+    )
+    milestones = (
+        _normalize_milestone_items(patch) if "milestones" in patch else None
+    )
+
     line_obj = get_line(client, store_obj, coll, line_name)
     line_id = line_obj.get("line_id") or line_name
 
-    out = {}
-    for field in ("status", "goal", "current"):
-        if field in patch:
-            out[field] = patch[field]
-    if "next_actions" in patch:
-        out["next_actions"] = {"set": patch.get("next_actions") or []}
-    if "review_queue" in patch:
-        out["review_queue"] = patch.get("review_queue") or []
-    if "milestones" in patch:
-        out["milestones"] = _normalize_milestones(patch.get("milestones"))
-
-    def merge_remove(current_items, remove_tokens):
-        tokens = {str(token) for token in remove_tokens or []}
-        kept = []
-        for item in current_items or []:
-            if isinstance(item, dict):
-                keys = {
-                    str(item.get("topic")),
-                    str(item.get("question")),
-                    str(item.get("note_id")),
-                }
-                if keys & tokens:
-                    continue
-            elif str(item) in tokens:
-                continue
-            kept.append(item)
-        return kept
-
-    if "mastered_remove" in patch or "mastered_add" in patch:
+    out = dict(normalized)
+    if next_actions is not None:
+        out["next_actions"] = {"set": next_actions}
+    if review_queue is not None:
+        out["review_queue"] = review_queue
+    if milestones is not None:
+        out["milestones"] = milestones
+    if mastered_add is not None or mastered_remove is not None:
         current = list(line_obj.get("mastered") or [])
-        if "mastered_remove" in patch:
-            current = merge_remove(current, patch.get("mastered_remove"))
-        current.extend(patch.get("mastered_add") or [])
+        if mastered_remove is not None:
+            current = _remove_items(current, mastered_remove, ("topic", "note_id"))
+        if mastered_add is not None:
+            current = _merge_add_items(current, mastered_add, "topic")
         out["mastered"] = {"set": current}
-    if "open_remove" in patch or "open_add" in patch:
+    if open_add is not None or open_remove is not None:
         current = list(line_obj.get("open_questions") or [])
-        if "open_remove" in patch:
-            current = merge_remove(current, patch.get("open_remove"))
-        current.extend(patch.get("open_add") or [])
+        if open_remove is not None:
+            current = _remove_items(current, open_remove, ("question", "note_id"))
+        if open_add is not None:
+            current = _merge_add_items(current, open_add, "question")
         out["open_questions"] = {"set": current}
     if not out:
         raise ToolError("bad_request", "patch 中没有可识别的字段")
@@ -2233,8 +2544,8 @@ TOOLS = [
                         },
                         "mastered_add": {
                             "type": "array",
-                            "items": {"type": "object"},
-                            "description": "要标记为已掌握的主题 [{topic,note_id,date}]",
+                            "items": {"anyOf": [{"type": "object"}, {"type": "string"}]},
+                            "description": "要标记为已掌握的主题，字符串或 [{topic,note_id,date}]；按 topic 去重",
                         },
                         "mastered_remove": {
                             "type": "array",
@@ -2243,8 +2554,8 @@ TOOLS = [
                         },
                         "open_add": {
                             "type": "array",
-                            "items": {"type": "object"},
-                            "description": "新增待解决问题 [{question,since}]",
+                            "items": {"anyOf": [{"type": "object"}, {"type": "string"}]},
+                            "description": "新增待解决问题，字符串或 [{question,since}]；按 question 去重",
                         },
                         "open_remove": {
                             "type": "array",
@@ -2253,8 +2564,8 @@ TOOLS = [
                         },
                         "next_actions": {
                             "type": "array",
-                            "items": {"type": "object"},
-                            "description": "下一步动作 [{action,due}]；整体替换",
+                            "items": {"anyOf": [{"type": "object"}, {"type": "string"}]},
+                            "description": "下一步动作 [{action,due}] 或字符串；整体替换",
                         },
                         "review_queue": {
                             "type": "array",
@@ -2333,21 +2644,41 @@ def _tool_content(text, is_error=False):
     return payload
 
 
+def _valid_rpc_id(value):
+    """JSON-RPC 2.0 的 id 只能是字符串、数字（整数/浮点，不含 bool）或 null。"""
+    if value is None or isinstance(value, str):
+        return True
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
 def handle_message(message, client: DaemonClient):
     """处理一条 JSON-RPC 消息；通知返回 None（不回复）。"""
+    if isinstance(message, list):
+        # JSON-RPC 2.0 允许 batch，但本桥明确不支持：直接拒绝，不假装处理。
+        return _rpc_error(
+            None, -32600, "Invalid Request：本桥不支持 batch 数组，请逐条发送"
+        )
     if not isinstance(message, dict):
         return _rpc_error(None, -32600, "Invalid Request：消息必须是 JSON 对象")
 
-    is_notification = "id" not in message
-    if is_notification:
-        # 通知一律不回复（含 notifications/initialized）
-        return None
-
+    has_id = "id" in message
     msg_id = message.get("id")
+    if has_id and not _valid_rpc_id(msg_id):
+        return _rpc_error(
+            None, -32600, "Invalid Request：id 只能是字符串、数字或 null"
+        )
+    if message.get("jsonrpc") != "2.0":
+        if not has_id:
+            return None
+        return _rpc_error(msg_id, -32600, 'Invalid Request：jsonrpc 必须是 "2.0"')
+
     method = message.get("method")
     if not isinstance(method, str):
+        if not has_id:
+            return None
         return _rpc_error(msg_id, -32600, "Invalid Request：缺少 method")
-    if method.startswith("notifications/"):
+    if not has_id:
+        # 通知（含 notifications/* 与未知方法）：按 JSON-RPC 静默丢弃。
         return None
 
     params = message.get("params")
@@ -2360,12 +2691,28 @@ def handle_message(message, client: DaemonClient):
         requested = params.get("protocolVersion")
         if not isinstance(requested, str) or not requested:
             requested = PROTOCOL_FALLBACK
+        if requested in SUPPORTED_PROTOCOL_VERSIONS:
+            negotiated = requested
+        else:
+            # 只回显支持列表里的版本；不支持时回退并显式标注。
+            negotiated = PROTOCOL_FALLBACK
+        server_info = {"name": SERVER_NAME, "version": SERVER_VERSION}
+        capabilities = {"tools": {"listChanged": False}}
+        if negotiated != requested:
+            server_info["protocolFallback"] = True
+            server_info["requestedProtocolVersion"] = requested
+            capabilities["experimental"] = {
+                "protocolFallback": {
+                    "requested": requested,
+                    "negotiated": negotiated,
+                }
+            }
         return _rpc_result(
             msg_id,
             {
-                "protocolVersion": requested,
-                "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+                "protocolVersion": negotiated,
+                "capabilities": capabilities,
+                "serverInfo": server_info,
             },
         )
 
@@ -2454,14 +2801,25 @@ def serve_stdio(client: DaemonClient) -> int:
 
 
 # ---------------------------------------------------------------------------
-# --selftest：临时目录里的 5 项检查
+# --selftest：临时目录里的 8 项检查
 # ---------------------------------------------------------------------------
+
+SELFTEST_PROBE = "selftestprobe"
+SELFTEST_FILENAME = "selftest-probe.md"
+SELFTEST_PAGES = {
+    1: "第一页：cadence 的基本概念，探针词 %s。" % SELFTEST_PROBE,
+    2: "第二页：终止式的分类。",
+}
+SELFTEST_DOC_TEXT = "〔p.1〕%s\n\n〔p.2〕%s" % (
+    SELFTEST_PAGES[1],
+    SELFTEST_PAGES[2],
+)
 
 
 class _StubDaemon:
-    """自检兜底用的只读内存 daemon（当 server/butlerd.py 尚未就绪时）。
+    """自检兜底用的内存 daemon（当 server/butlerd.py 尚未就绪时）。
 
-    只实现 kb_list / kb_search / kb_stats 需要的端点；真实 butlerd 存在时不会
+    实现自检需要的 upload / docs / search 等端点；真实 butlerd 存在时不会
     使用它，从而避免“自测通过但真实 daemon 没验证”。
     """
 
@@ -2472,6 +2830,7 @@ class _StubDaemon:
         self.port = None
         self.httpd = None
         self.thread = None
+        self.docs = {}
 
     def start(self):
         stub = self
@@ -2503,6 +2862,10 @@ class _StubDaemon:
                     return False
                 return True
 
+            def _read_body(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                return self.rfile.read(length) if length > 0 else b""
+
             def do_GET(self):
                 if not self._auth():
                     return
@@ -2527,6 +2890,21 @@ class _StubDaemon:
                     "last_indexed_at": None,
                     "embedding": {"model": "stub", "dim": 0},
                 }
+                docs = [
+                    {
+                        "doc_id": doc_id,
+                        "kind": "source",
+                        "slug": doc["slug"],
+                        "title": doc["title"],
+                        "format": "md",
+                        "chars": len(doc["body"]),
+                        "pages": len(doc["pages"]),
+                        "status": "done",
+                        "line_id": None,
+                        "updated_at": now_iso(),
+                    }
+                    for doc_id, doc in stub.docs.items()
+                ]
                 if path == "/health":
                     self._send(
                         200,
@@ -2554,24 +2932,94 @@ class _StubDaemon:
                 elif path == "/collections/selftest/lines":
                     self._send(200, {"ok": True, "data": {"lines": []}})
                 elif path == "/collections/selftest/docs":
-                    self._send(200, {"ok": True, "data": {"docs": [], "total": 0}})
+                    self._send(
+                        200,
+                        {"ok": True, "data": {"docs": docs, "total": len(docs)}},
+                    )
                 elif path == "/collections/selftest/notes":
                     self._send(200, {"ok": True, "data": {"notes": [], "total": 0}})
                 elif path == "/collections/selftest/search":
+                    probe = (query.get("q") or [""])[0]
+                    hit = []
+                    degraded = ["no_match", "no-embedding"]
+                    if SELFTEST_PROBE in probe and docs:
+                        doc = docs[0]
+                        hit = [
+                            {
+                                "kind": "source",
+                                "doc_id": doc["doc_id"],
+                                "slug": doc["slug"],
+                                "title": doc["title"],
+                                "page": 1,
+                                "heading": "第一页",
+                                "score": 0.99,
+                                "snippet": SELFTEST_PAGES[1],
+                                "citation": "[[%s#p1]]" % doc["slug"],
+                                "truncated": False,
+                            }
+                        ]
+                        degraded = []
                     self._send(
                         200,
                         {
                             "ok": True,
                             "data": {
-                                "query": (query.get("q") or [""])[0],
+                                "query": probe,
                                 "store": "selftest",
                                 "collection": "selftest",
-                                "degraded": ["no_match", "no-embedding"],
+                                "degraded": degraded,
                                 "elapsed_ms": 1,
-                                "results": [],
+                                "results": hit,
                             },
                         },
                     )
+                elif path.startswith("/docs/"):
+                    doc_id = path[len("/docs/"):]
+                    doc = stub.docs.get(doc_id)
+                    if doc is None:
+                        self._send(
+                            404,
+                            {
+                                "ok": False,
+                                "error": {
+                                    "code": "not_found",
+                                    "message": "stub: doc not found",
+                                },
+                            },
+                        )
+                    else:
+                        page_raw = (query.get("page") or [None])[0]
+                        data = {
+                            "doc_id": doc_id,
+                            "slug": doc["slug"],
+                            "title": doc["title"],
+                            "format": "md",
+                            "chars": len(doc["body"]),
+                            "pages": len(doc["pages"]),
+                            "status": "done",
+                            "kind": "source",
+                            "truncated": False,
+                        }
+                        if page_raw is None:
+                            data["body"] = doc["body"]
+                        else:
+                            try:
+                                page = int(page_raw)
+                            except (TypeError, ValueError):
+                                page = 0
+                            available = page in doc["pages"]
+                            data.update(
+                                {
+                                    "page": page,
+                                    "span": 1,
+                                    "page_available": available,
+                                    "body": doc["pages"].get(page, ""),
+                                }
+                            )
+                            if not available:
+                                data["error"] = "page_not_found"
+                                data["available_pages"] = sorted(doc["pages"])
+                        self._send(200, {"ok": True, "data": data})
                 else:
                     self._send(
                         404,
@@ -2585,6 +3033,43 @@ class _StubDaemon:
                 if not self._auth():
                     return
                 path = urlparse.urlparse(self.path).path
+                if path == "/collections/selftest/upload":
+                    raw = self._read_body()
+                    text = raw.decode("utf-8", "replace")
+                    if not text.strip():
+                        self._send(
+                            400,
+                            {
+                                "ok": False,
+                                "error": {
+                                    "code": "bad_request",
+                                    "message": "stub: 空资料",
+                                },
+                            },
+                        )
+                        return
+                    doc_id = "doc_selftest"
+                    slug = Path(SELFTEST_FILENAME).stem
+                    stub.docs[doc_id] = {
+                        "doc_id": doc_id,
+                        "slug": slug,
+                        "title": "MCP 自检探针",
+                        "pages": dict(SELFTEST_PAGES),
+                        "body": SELFTEST_DOC_TEXT,
+                    }
+                    self._send(
+                        200,
+                        {
+                            "ok": True,
+                            "data": {
+                                "job_id": "job_selftest",
+                                "doc_id": doc_id,
+                                "slug": slug,
+                                "status": "done",
+                            },
+                        },
+                    )
+                    return
                 if path == "/shutdown":
                     self._send(200, {"ok": True, "data": {"stopping": True}})
                     threading.Thread(target=stub.httpd.shutdown, daemon=True).start()
@@ -2700,7 +3185,50 @@ def _ensure_selftest_store(client: DaemonClient, store_path: Path):
     return collections[0].get("name") or collections[0].get("collection_id")
 
 
-def _selftest_requests(collection_name):
+def _upload_selftest_doc(client: DaemonClient, collection_name):
+    """直接 POST 原始字节上传探针 md（DaemonClient._do 只支持 JSON body）。"""
+    runtime = client._read_runtime()
+    if runtime is None:
+        raise RuntimeError("runtime.json 不存在，无法上传自检资料")
+    store_obj = resolve_store(client, None)
+    store_id = store_obj.get("store_id")
+    body = SELFTEST_DOC_TEXT.encode("utf-8")
+    url = "http://127.0.0.1:%d/collections/%s/upload?store=%s" % (
+        runtime["port"],
+        urlparse.quote(str(collection_name), safe=""),
+        urlparse.quote(str(store_id), safe=""),
+    )
+    request = urlrequest.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": "Bearer %s" % runtime["token"],
+            "x-kb-filename": SELFTEST_FILENAME,
+            "Content-Type": "text/markdown; charset=utf-8",
+            "Content-Length": str(len(body)),
+        },
+    )
+    try:
+        with _NO_PROXY.open(request, timeout=HTTP_TIMEOUT) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except urlerror.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "replace")[:300]
+        raise RuntimeError("上传自检资料失败（HTTP %s）：%s" % (exc.code, detail))
+    except Exception as exc:
+        raise RuntimeError(
+            "上传自检资料失败：%s: %s" % (exc.__class__.__name__, exc)
+        )
+    if not payload.get("ok"):
+        raise RuntimeError("上传自检资料失败：%s" % str(payload)[:300])
+    data = payload.get("data") or {}
+    doc_id = data.get("doc_id")
+    if not doc_id:
+        raise RuntimeError("上传自检资料失败：响应缺少 doc_id")
+    return {"doc_id": doc_id, "slug": data.get("slug")}
+
+
+def _selftest_requests(collection_name, doc_id):
     initialize = {
         "jsonrpc": "2.0",
         "id": 1,
@@ -2726,19 +3254,53 @@ def _selftest_requests(collection_name):
         "params": {
             "name": "kb_search",
             "arguments": {
-                "query": "selftest",
+                "query": SELFTEST_PROBE,
                 "collection": collection_name,
                 "k": 3,
             },
         },
     }
-    call_stats = {
+    call_get_doc = {
         "jsonrpc": "2.0",
         "id": 5,
         "method": "tools/call",
+        "params": {"name": "kb_get", "arguments": {"doc_id": doc_id}},
+    }
+    call_get_page = {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tools/call",
+        "params": {
+            "name": "kb_get",
+            "arguments": {"doc_id": doc_id, "page": 1},
+        },
+    }
+    call_get_missing = {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+            "name": "kb_get",
+            "arguments": {"doc_id": doc_id, "page": 99},
+        },
+    }
+    call_stats = {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "method": "tools/call",
         "params": {"name": "kb_stats", "arguments": {}},
     }
-    messages = [initialize, initialized, tools_list, call_list, call_search, call_stats]
+    messages = [
+        initialize,
+        initialized,
+        tools_list,
+        call_list,
+        call_search,
+        call_get_doc,
+        call_get_page,
+        call_get_missing,
+        call_stats,
+    ]
     return "\n".join(json.dumps(item, ensure_ascii=False) for item in messages) + "\n"
 
 
@@ -2750,7 +3312,7 @@ def _parse_tool_text(response):
 
 
 def run_selftest() -> int:
-    """5 项检查；返回进程退出码（0=全过）。"""
+    """8 项检查；返回进程退出码（0=全过）。"""
     results = []  # [(ok, title, detail)]
 
     def add(ok, title, detail=""):
@@ -2792,6 +3354,23 @@ def run_selftest() -> int:
         print("  runtime：%s" % runtime_dir)
         print("")
 
+        try:
+            doc = _upload_selftest_doc(client, collection_name)
+        except Exception as exc:
+            add(
+                False,
+                "准备自检资料",
+                "%s: %s" % (exc.__class__.__name__, exc),
+            )
+            print("")
+            print(
+                "结果：%d/%d PASS"
+                % (sum(1 for item in results if item[0]), len(results))
+            )
+            return 1
+        print("  探针资料：doc_id=%s" % doc["doc_id"])
+        print("")
+
         # 通过真实子进程走 stdio，验证传输而不是直接调用内部函数
         env = dict(os.environ)
         env["KB_RUNTIME_DIR"] = str(runtime_dir)
@@ -2800,7 +3379,7 @@ def run_selftest() -> int:
         env["PYTHONUNBUFFERED"] = "1"
         proc = subprocess.run(
             [sys.executable, str(Path(__file__).resolve())],
-            input=_selftest_requests(collection_name),
+            input=_selftest_requests(collection_name, doc["doc_id"]),
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -2813,11 +3392,11 @@ def run_selftest() -> int:
             add(False, "MCP 子进程", "退出码 %s；stderr 尾部：%s" % (
                 proc.returncode, proc.stderr.strip()[-300:]))
             responses = {}
-        elif len(stdout_lines) != 5:
+        elif len(stdout_lines) != 8:
             add(
                 False,
                 "MCP 子进程",
-                "stdout 应有 5 条响应，实际 %d 条；stdout=%r；stderr=%r"
+                "stdout 应有 8 条响应，实际 %d 条；stdout=%r；stderr=%r"
                 % (len(stdout_lines), proc.stdout[:300], proc.stderr[-300:]),
             )
             responses = {}
@@ -2832,16 +3411,18 @@ def run_selftest() -> int:
                     break
                 if isinstance(item, dict) and "id" in item:
                     responses[item["id"]] = item
-            if not parse_ok or len(responses) != 5:
-                add(False, "MCP 子进程", "stdout 不是 5 条合法 JSON-RPC 响应")
+            if not parse_ok or len(responses) != 8:
+                add(False, "MCP 子进程", "stdout 不是 8 条合法 JSON-RPC 响应")
                 responses = {}
 
-        # ① initialize 握手
+        # ① initialize 握手：请求不支持的版本，必须回退并显式标注
         init = responses.get(1, {})
         result = init.get("result") or {}
         server_info = result.get("serverInfo") or {}
         ok = (
-            result.get("protocolVersion") == "2026-07-28"
+            result.get("protocolVersion") == PROTOCOL_FALLBACK
+            and server_info.get("protocolFallback") is True
+            and server_info.get("requestedProtocolVersion") == "2026-07-28"
             and (result.get("capabilities") or {})
             .get("tools", {})
             .get("listChanged")
@@ -2851,12 +3432,12 @@ def run_selftest() -> int:
         )
         add(
             ok,
-            "initialize 握手",
-            "protocolVersion=%s，serverInfo=%s/%s"
+            "initialize 协议回退",
+            "protocolVersion=%s，requested=%s，fallback=%s"
             % (
                 result.get("protocolVersion"),
-                server_info.get("name"),
-                server_info.get("version"),
+                server_info.get("requestedProtocolVersion"),
+                server_info.get("protocolFallback"),
             ),
         )
 
@@ -2900,41 +3481,102 @@ def run_selftest() -> int:
         )
         add(ok, "kb_list 返回仓库树", detail)
 
-        # ④ kb_search：命中或干净的 no_match（无 key 时走 FTS 降级）
+        # ④ kb_search：必须真的命中探针资料；no_match 不再算 PASS
         search_result = responses.get(4, {}).get("result") or {}
         payload = _parse_tool_text(responses.get(4, {}))
-        if not payload:
-            add(False, "kb_search 检索或 no_match", "响应不可解析")
+        if payload is None:
+            add(False, "kb_search 探针命中", "响应不可解析")
         elif search_result.get("isError"):
             error = payload.get("error") or {}
-            code = error.get("code")
-            ok = code == "no_match"
             add(
-                ok,
-                "kb_search 检索或 no_match",
+                False,
+                "kb_search 探针命中",
                 "isError=true，code=%s，message=%s"
-                % (code, str(error.get("message"))[:120]),
+                % (error.get("code"), str(error.get("message"))[:120]),
             )
         else:
-            data = payload or {}
-            hit = data.get("results") or []
-            degraded = data.get("degraded") or []
-            ok = bool(hit) or (not hit and "no_match" in degraded)
+            hits = payload.get("results") or []
+            matched = any(
+                str(item.get("doc_id")) == str(doc["doc_id"])
+                for item in hits
+                if isinstance(item, dict)
+            )
             add(
-                ok,
-                "kb_search 检索或 no_match",
-                "命中 %d 条%s"
+                bool(hits) and matched,
+                "kb_search 探针命中",
+                "命中 %d 条，doc_id 匹配=%s" % (len(hits), matched),
+            )
+
+        # ⑤ kb_get 整段（不带 page）：两页都在，带文档级 citation
+        get_doc_result = responses.get(5, {}).get("result") or {}
+        payload = _parse_tool_text(responses.get(5, {}))
+        if payload is None:
+            add(False, "kb_get 整段正文", "响应不可解析")
+        elif get_doc_result.get("isError"):
+            add(False, "kb_get 整段正文", "isError=true：%s" % str(payload)[:200])
+        else:
+            text = str(payload.get("text") or "")
+            citation = str(payload.get("citation") or "")
+            add(
+                "第一页" in text
+                and "第二页" in text
+                and citation.startswith("[["),
+                "kb_get 整段正文",
+                "含两页=%s，citation=%s"
+                % ("第一页" in text and "第二页" in text, citation or "无"),
+            )
+
+        # ⑥ kb_get 单页：只返回该页，citation 带页码
+        get_page_result = responses.get(6, {}).get("result") or {}
+        payload = _parse_tool_text(responses.get(6, {}))
+        if payload is None:
+            add(False, "kb_get 单页正文", "响应不可解析")
+        elif get_page_result.get("isError"):
+            add(False, "kb_get 单页正文", "isError=true：%s" % str(payload)[:200])
+        else:
+            text = str(payload.get("text") or "")
+            citation = str(payload.get("citation") or "")
+            add(
+                "第一页" in text
+                and "第二页" not in text
+                and "#p1" in citation
+                and payload.get("page_found") is True,
+                "kb_get 单页正文",
+                "只含第一页=%s，citation=%s，page_found=%s"
                 % (
-                    len(hit),
-                    "（干净的 no_match：%s）" % "、".join(map(str, degraded))
-                    if not hit
-                    else "",
+                    "第一页" in text and "第二页" not in text,
+                    citation or "无",
+                    payload.get("page_found"),
                 ),
             )
 
-        # ⑤ kb_stats
-        stats_result = responses.get(5, {}).get("result") or {}
-        payload = _parse_tool_text(responses.get(5, {}))
+        # ⑦ kb_get 缺页：明确 isError，且不生成任何 citation
+        missing_result = responses.get(7, {}).get("result") or {}
+        payload = _parse_tool_text(responses.get(7, {}))
+        error = (payload or {}).get("error") or {}
+        detail = error.get("detail") or {}
+        raw_text = json.dumps(payload, ensure_ascii=False) if payload else ""
+        ok = (
+            missing_result.get("isError") is True
+            and error.get("code") == "page_not_found"
+            and detail.get("page_found") is False
+            and "citation" not in raw_text
+            and "#p99" not in raw_text
+        )
+        add(
+            ok,
+            "kb_get 缺页不造假引用",
+            "code=%s，page_found=%s，citation 字段=%s"
+            % (
+                error.get("code"),
+                detail.get("page_found"),
+                "有" if "citation" in raw_text else "无",
+            ),
+        )
+
+        # ⑧ kb_stats
+        stats_result = responses.get(8, {}).get("result") or {}
+        payload = _parse_tool_text(responses.get(8, {}))
         stats_data = payload or {}
         ok = (
             payload is not None
@@ -2986,7 +3628,7 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--selftest",
         action="store_true",
-        help="在临时目录起临时 store，跑 5 项自检（initialize/tools-list/kb_list/kb_search/kb_stats）",
+        help="在临时目录起临时 store，跑 8 项自检（initialize/tools-list/kb_list/kb_search/kb_get 整段/单页/缺页/kb_stats）",
     )
     args = parser.parse_args(argv)
     if args.selftest:

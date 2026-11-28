@@ -11,12 +11,18 @@
 4. 业务错误的 isError 路径（no_match / invalid_collection）；
 5. daemon 不可用时的 daemon_unavailable 且进程不崩；
 6. SILICONFLOW_API_KEY 通过 x-kb-key 头转发、为空时不带该头；
-7. `mcp_server.py --selftest` 自身 5 项检查全过（强制 stub，无 key）。
+7. 协议协商回退、batch/id/jsonrpc 校验与通知语义；
+8. kb_progress_update 的增量 add/remove、去重与字段校验；
+9. `mcp_server.py --selftest` 自身 8 项检查全过（强制 stub，无 key），
+   并用一个故意查不到的探针证明失败路径确实会返回非 0。
 
 运行：python3 tests/mcp_selftest.py
 退出码：0=全部通过，1=有失败。
 """
 
+import contextlib
+import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -24,6 +30,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -270,7 +277,15 @@ class FakeDaemon:
                     elif path == "/docs/doc1":
                         page_raw = (query.get("page") or [None])[0]
                         page = int(page_raw) if page_raw not in (None, "") else None
-                        available = page is None or page in (1, 2)
+                        page_bodies = {
+                            1: "第一页：cadence 的基本概念",
+                            2: "第二页：终止式的分类",
+                        }
+                        available = page is None or page in page_bodies
+                        if page is None:
+                            body = daemon.doc_body
+                        else:
+                            body = page_bodies.get(page, "")
                         self._ok(
                             {
                                 "doc_id": "doc1",
@@ -279,7 +294,7 @@ class FakeDaemon:
                                 "format": "md",
                                 "page": page,
                                 "page_available": available,
-                                "body": daemon.doc_body if available else "",
+                                "body": body,
                                 "truncated": False,
                             }
                         )
@@ -649,7 +664,7 @@ class ProtocolTests(unittest.TestCase):
 
         updated = _text(responses[19])
         self.assertEqual(updated["goal"], "新目标")
-        self.assertEqual(updated["mastered"], ["cadence"])
+        self.assertEqual(updated["mastered"], [{"topic": "cadence"}])
         line = _text(responses[20])
         self.assertEqual(line["line_id"], "line2")
         self.assertEqual(line["rev"], 2)
@@ -707,7 +722,303 @@ class BuiltinSelftestTest(unittest.TestCase):
             cwd=str(ROOT),
         )
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("5/5 PASS", proc.stdout)
+        self.assertIn("8/8 PASS", proc.stdout)
+
+    def test_daemon_client_bypasses_system_proxy(self):
+        """macOS 的系统代理会把 127.0.0.1 也劫持成 503，本机请求必须绕过它。"""
+        spec = importlib.util.spec_from_file_location(
+            "kb_mcp_server_proxy", SERVER
+        )
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        self.assertFalse(
+            any(
+                getattr(handler, "proxies", None)
+                for handler in module._NO_PROXY.handlers
+            ),
+            "本机 daemon 的 opener 不应带任何代理",
+        )
+
+    def test_builtin_selftest_fails_when_probe_missing(self):
+        """故意把探针换成查不到的词，证明失败路径返回非 0 而不是恒过。"""
+        spec = importlib.util.spec_from_file_location("kb_mcp_server_selftest", SERVER)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+
+        original = module._selftest_requests
+
+        def broken_requests(collection_name, doc_id):
+            return original(collection_name, doc_id).replace(
+                module.SELFTEST_PROBE, "zzz-absent-token"
+            )
+
+        module._selftest_requests = broken_requests
+        env = dict(os.environ)
+        env.pop("SILICONFLOW_API_KEY", None)
+        env["KB_SELFTEST_DAEMON"] = "stub"
+        buffer = io.StringIO()
+        try:
+            with unittest.mock.patch.dict(os.environ, env, clear=True), \
+                    contextlib.redirect_stdout(buffer):
+                exit_code = module.run_selftest()
+        finally:
+            module._selftest_requests = original
+        output = buffer.getvalue()
+        self.assertEqual(exit_code, 1, output)
+        self.assertIn("[FAIL]", output)
+        self.assertIn("kb_search 探针命中", output)
+        self.assertIn("7/8 PASS", output)
+
+
+class ProtocolEdgeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="kb-mcp-proto-")
+        cls.runtime_dir = Path(cls.tmp.name) / "runtime"
+        cls.daemon = FakeDaemon(cls.runtime_dir)
+        cls.daemon.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.daemon.stop()
+        cls.tmp.cleanup()
+
+    def test_unsupported_protocol_version_falls_back_with_marker(self):
+        proc, responses = _run_bridge(
+            self.runtime_dir,
+            [
+                _initialize("2026-07-28"),
+                {"jsonrpc": "2.0", "method": "notifications/initialized"},
+                {"jsonrpc": "2.0", "id": 2, "method": "ping"},
+            ],
+        )
+        self.assertEqual(proc.returncode, 0)
+        # 通知不回复：3 条消息只应有 2 条响应。
+        self.assertEqual(len(responses), 2)
+        init = responses[1]["result"]
+        self.assertEqual(init["protocolVersion"], "2024-11-05")
+        info = init["serverInfo"]
+        self.assertEqual(info["name"], "kb")
+        self.assertEqual(info["version"], "0.1.0")
+        self.assertIs(info["protocolFallback"], True)
+        self.assertEqual(info["requestedProtocolVersion"], "2026-07-28")
+        fallback = init["capabilities"]["experimental"]["protocolFallback"]
+        self.assertEqual(fallback["requested"], "2026-07-28")
+        self.assertEqual(fallback["negotiated"], "2024-11-05")
+        self.assertEqual(responses[2]["result"], {})
+
+    def test_supported_protocol_version_is_echoed(self):
+        proc, responses = _run_bridge(
+            self.runtime_dir, [_initialize("2025-03-26")]
+        )
+        self.assertEqual(proc.returncode, 0)
+        init = responses[1]["result"]
+        self.assertEqual(init["protocolVersion"], "2025-03-26")
+        self.assertNotIn("protocolFallback", init["serverInfo"])
+
+    def test_bad_jsonrpc_is_rejected(self):
+        proc, responses = _run_bridge(
+            self.runtime_dir,
+            [{"jsonrpc": "1.0", "id": 1, "method": "ping"}],
+        )
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(responses[1]["error"]["code"], -32600)
+        self.assertIn("jsonrpc", responses[1]["error"]["message"])
+
+    def test_id_must_be_scalar_or_null(self):
+        proc, responses = _run_bridge(
+            self.runtime_dir,
+            [{"jsonrpc": "2.0", "id": {"nested": 1}, "method": "ping"}],
+        )
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(responses[None]["error"]["code"], -32600)
+        self.assertIn("id", responses[None]["error"]["message"])
+
+    def test_batch_array_is_rejected(self):
+        batch = [
+            {"jsonrpc": "2.0", "id": 1, "method": "ping"},
+            {"jsonrpc": "2.0", "id": 2, "method": "ping"},
+        ]
+        proc, responses = _run_bridge(self.runtime_dir, [batch])
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(len(responses), 1)
+        error = responses[None]["error"]
+        self.assertEqual(error["code"], -32600)
+        self.assertIn("batch", error["message"])
+
+    def test_unknown_method_notification_is_silent(self):
+        proc, responses = _run_bridge(
+            self.runtime_dir,
+            [
+                {"jsonrpc": "2.0", "method": "no/such/notification"},
+                {"jsonrpc": "2.0", "id": 2, "method": "no/such/method"},
+            ],
+        )
+        self.assertEqual(proc.returncode, 0)
+        self.assertEqual(len(responses), 1)
+        self.assertEqual(responses[2]["error"]["code"], -32601)
+        self.assertEqual(
+            len([line for line in proc.stdout.splitlines() if line.strip()]), 1
+        )
+
+    def test_kb_get_whole_document_has_document_citation(self):
+        proc, responses = _run_bridge(
+            self.runtime_dir,
+            [_initialize(), _call(2, "kb_get", {"doc_id": "doc1"})],
+        )
+        self.assertEqual(proc.returncode, 0)
+        doc = _text(responses[2])
+        self.assertFalse(responses[2]["result"].get("isError"))
+        self.assertIn("第一页", doc["text"])
+        self.assertIn("第二页", doc["text"])
+        self.assertEqual(doc["citation"], "[[C011]]")
+
+
+class ProgressUpdateTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="kb-mcp-progress-")
+        self.runtime_dir = Path(self.tmp.name) / "runtime"
+        self.daemon = FakeDaemon(self.runtime_dir)
+        self.daemon.start()
+
+    def tearDown(self):
+        self.daemon.stop()
+        self.tmp.cleanup()
+
+    def _update(self, rev, patch):
+        proc, responses = _run_bridge(
+            self.runtime_dir,
+            [
+                _initialize(),
+                _call(
+                    2,
+                    "kb_progress_update",
+                    {
+                        "collection": "test",
+                        "line": "line1",
+                        "rev": rev,
+                        "patch": patch,
+                    },
+                ),
+            ],
+        )
+        self.assertEqual(proc.returncode, 0)
+        return responses[2]
+
+    def test_add_is_incremental_and_deduplicated(self):
+        response = self._update(
+            1,
+            {
+                "mastered_add": [
+                    "cadence",
+                    "cadence",
+                    {"topic": "cadence", "note_id": "note-c"},
+                    {"topic": "partimento", "note_id": "note-p"},
+                ]
+            },
+        )
+        self.assertFalse(response["result"].get("isError"))
+        line = _text(response)
+        self.assertEqual(
+            line["mastered"],
+            [
+                {"topic": "cadence", "note_id": "note-c"},
+                {"topic": "partimento", "note_id": "note-p"},
+            ],
+        )
+        self.assertEqual(line["rev"], 2)
+
+        response = self._update(
+            2, {"mastered_add": [{"topic": "partimento", "date": "2026-02-01"}]}
+        )
+        line = _text(response)
+        self.assertEqual(len(line["mastered"]), 2)
+        by_topic = {item["topic"]: item for item in line["mastered"]}
+        self.assertEqual(by_topic["partimento"]["date"], "2026-02-01")
+        self.assertNotIn("cadence", [item["topic"] for item in line["mastered"][2:]])
+
+    def test_remove_matches_topic_or_note_id(self):
+        response = self._update(
+            1,
+            {
+                "mastered_add": [{"topic": "a"}, {"topic": "b", "note_id": "n-b"}],
+                "open_add": [{"question": "q1"}, {"question": "q2", "note_id": "n-q2"}],
+            },
+        )
+        self.assertFalse(response["result"].get("isError"))
+        response = self._update(
+            2, {"mastered_remove": ["b"], "open_remove": ["n-q2"]}
+        )
+        line = _text(response)
+        self.assertEqual(line["mastered"], [{"topic": "a"}])
+        self.assertEqual(line["open_questions"], [{"question": "q1"}])
+
+    def test_next_actions_replaced_and_strings_normalized(self):
+        response = self._update(
+            1,
+            {
+                "next_actions": [
+                    "先读第一章",
+                    {"action": "做练习", "due": "2026-02-01"},
+                ]
+            },
+        )
+        line = _text(response)
+        self.assertEqual(
+            line["next_actions"],
+            [{"action": "先读第一章"}, {"action": "做练习", "due": "2026-02-01"}],
+        )
+        response = self._update(
+            2, {"next_actions": [{"action": "复习", "due": "2026-03-01"}]}
+        )
+        self.assertEqual(
+            _text(response)["next_actions"],
+            [{"action": "复习", "due": "2026-03-01"}],
+        )
+
+    def test_invalid_patch_is_rejected_without_writing(self):
+        bad_patches = [
+            {"mastered_add": "topic"},
+            {"mastered_add": {"topic": "x"}},
+            {"mastered_add": [{"foo": "bar"}]},
+            {"mastered_add": [{"topic": ""}]},
+            {"mastered_add": [{"topic": "ok"}, 3]},
+            {"mastered_remove": [{"topic": "a"}]},
+            {"open_add": [{"topic": "wrong-key"}]},
+            {"next_actions": [{"due": "2026-01-01"}]},
+            {"next_actions": [{"action": "x", "extra": 1}]},
+            {"current": "page 3"},
+            {"current": {"page": 0}},
+            {"master_add": ["typo"]},
+        ]
+        for patch in bad_patches:
+            with self.subTest(patch=patch):
+                response = self._update(1, patch)
+                self.assertTrue(response["result"].get("isError"))
+                payload = _text(response)
+                self.assertEqual(payload["error"]["code"], "bad_request")
+
+        proc, responses = _run_bridge(
+            self.runtime_dir,
+            [
+                _initialize(),
+                _call(2, "kb_progress_get", {"collection": "test", "line": "line1"}),
+            ],
+        )
+        self.assertEqual(proc.returncode, 0)
+        line = _text(responses[2])
+        self.assertEqual(line["rev"], 1)
+        self.assertEqual(line["mastered"], [])
+        self.assertEqual(line["open_questions"], [])
+        self.assertEqual(line["next_actions"], [])
+
+    def test_rev_conflict_keeps_cas_semantics(self):
+        response = self._update(9, {"goal": "冲突目标"})
+        self.assertTrue(response["result"].get("isError"))
+        payload = _text(response)
+        self.assertEqual(payload["error"]["code"], "conflict")
 
 
 if __name__ == "__main__":
