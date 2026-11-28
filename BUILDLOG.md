@@ -492,7 +492,7 @@ text: typeof section.text === "function" ? section.text(context) : section.text
 | `server/.venv/bin/python tests/mcp_selftest.py` | **18 tests OK** |
 | `bash scripts/selftest.sh --mcp` | **8/8 PASS** |
 | `node scripts/build-client.mjs --check` | ✓ **440.2 KB**，sha256 `277bd420692a…` |
-| `node scripts/check-pack.mjs` | ✓ **664537 B / 95 个文件** |
+| `node scripts/check-pack.mjs` | ✓ **≈666 KB / 95 个文件** |
 | `node scripts/check-paths.mjs` | ✓ 4 处 |
 
 跨批收尾：`embedding.base_url` 已真正进入 Provider 请求与缓存 key；`quota.prune` 空结果补 `dry_run`；client 设置页已消费 `/ping.mcp` 与 `python_error`；`/ping` 的 `mcp.tools` 是 Host 侧 15 工具清单（表示“已配置/缺依赖”，不是 MCP 进程存活）。MCP 本机 HTTP 客户端改为绕过系统代理（macOS 系统代理曾把 `127.0.0.1/health` 劫持成 503，已加回归用例 `test_daemon_client_bypasses_system_proxy`）。P2-11 的 token 路径以 `runtime.json` 0600 为准，daemon 仍兼容 `KB_TOKEN` 环境变量。
