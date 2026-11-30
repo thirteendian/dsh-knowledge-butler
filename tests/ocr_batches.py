@@ -13,6 +13,7 @@
 退出码 0 = 全绿。
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -190,6 +191,8 @@ def main():
         uploaded = svc.upload("books", "book.pdf", data, store_selector=store_id)
         doc_id = uploaded.get("doc_id") or (uploaded.get("doc") or {}).get("doc_id")
         check("upload 得到 doc_id", bool(doc_id), uploaded)
+        original_pdf = os.path.join(store_path, "books", "originals", "book.pdf")
+        before_pdf_sha = hashlib.sha256(data).hexdigest()
 
         mgr = svc.batches
         batch = mgr.create([doc_id], store_selector=store_id,
@@ -341,6 +344,26 @@ def main():
                   body.count("〔p.1〕"))
 
             try:
+                mgr.rebuild_page_map(batch_id, doc_id, "bogus")
+                check("非法 numbering 被拒绝", False)
+            except Exception as exc:
+                check("非法 numbering 被拒绝", "numbering" in str(exc), str(exc))
+            remapped = mgr.rebuild_page_map(batch_id, doc_id, "synthetic")
+            rows = remapped.get("page_map") or []
+            check("page-map 重建后每页都有合成页号",
+                  bool(rows) and all(int(r.get("book_page") or 0) > 0 for r in rows),
+                  rows[:3])
+            check("page-map 重建重放已有 fix", remapped.get("applied") == 2, remapped)
+            with open(remapped["md_path"], encoding="utf-8") as handle:
+                body2 = handle.read()
+            check("page-map 重建后 fix 仍在正文",
+                  "Line 1 on page 1 (fixed)" in body2 and "Line 2 on page 1 (fixed)" in body2)
+            decided = mgr.duplicates_decision(
+                batch_id, doc_id, [{"a": 1, "b": 2}], "not_duplicate", "单元测试")
+            check("重复页判断入库", decided.get("count") == 1,
+                  decided)
+
+            try:
                 mgr.archive(batch_id, doc_id, force=True)
                 check("force 被批次策略拒绝", False)
             except Exception as exc:
@@ -354,12 +377,40 @@ def main():
             check("verify 通过", verified.get("ok") is True, verified)
             check("verify 页标数正确",
                   verified.get("markers") == verified.get("expected_pages"), verified)
+            annotated = mgr.annotate(batch_id, doc_id, [
+                {"pdf_page": 1, "kind": "caption",
+                 "bbox": [0.1, 0.2, 0.4, 0.08], "text": "Figure 1"},
+            ])
+            check("人工标注入库", annotated.get("added") == 1, annotated)
             archived = mgr.archive(batch_id, doc_id)
             check("archive 成功", archived.get("archived") is True, archived)
             col = svc.resolve_collection(svc.resolve_store(store_id), "books")
             doc = col.db.doc(doc_id)
             check("归档后 doc done", doc.get("status") == "done", doc.get("status"))
+            check("归档后仍能取页",
+                  mgr.page(batch_id, doc_id, pdf_page=1).get("pdf_page") == 1)
             check("归档后 format md", doc.get("format") == "md", doc.get("format"))
+            meta = json.loads(doc.get("meta_json") or "{}")
+            check("归档携带页级标注",
+                  len((meta.get("ocr") or {}).get("page_annotations") or []) >= 1,
+                  (meta.get("ocr") or {}).get("page_annotations"))
+            audit = svc.aux_audit(store_id, "books")
+            check("辅助 PDF 审计干净", audit.get("ok") is True, audit)
+            with open(original_pdf, "rb") as handle:
+                after_pdf_sha = hashlib.sha256(handle.read()).hexdigest()
+            check("原 PDF 字节不变", after_pdf_sha == before_pdf_sha)
+            book = mgr._book(mgr.get(batch_id), doc_id)
+            aux = os.path.join(book["run_dir"], "tmp_aux.pdf")
+            with open(aux, "wb") as handle:
+                handle.write(b"%PDF-1.4\n")
+            dirty = svc.aux_audit(store_id, "books")
+            check("审计发现运行目录临时 PDF",
+                  any(item.get("reason") == "temporary_pdf_in_run"
+                      for item in dirty.get("suspicious") or []), dirty)
+            cleaned = svc.aux_cleanup(store_id, "books")
+            check("清理临时 PDF", cleaned.get("removed_count") == 1, cleaned)
+            check("清理后审计干净",
+                  svc.aux_audit(store_id, "books").get("ok") is True)
 
             # 归档后再追加 fix：不能因为 status=archived 直接 already，
             # 也不能把 source_pdf 改写成 extracted/*.md。
@@ -383,6 +434,21 @@ def main():
             check("二次归档保留真实书名",
                   'book: "Batch Test Book"' in final_md,
                   final_md.split("---", 2)[1][:300])
+            mgr.annotate(batch_id, doc_id, [
+                {"pdf_page": 2, "kind": "figure", "bbox": [0.2, 0.3, 0.3, 0.2],
+                 "text": "Figure 2"},
+            ])
+            again = mgr.archive(batch_id, doc_id)
+            check("归档后补标注可再归档", again.get("already") is not True, again)
+            doc = col.db.doc(doc_id)
+            meta = json.loads(doc.get("meta_json") or "{}")
+            check("二次归档带上新标注",
+                  len((meta.get("ocr") or {}).get("page_annotations") or []) >= 2,
+                  (meta.get("ocr") or {}).get("page_annotations"))
+            anns = svc.doc_annotations(doc_id, store_id, "books", pdf_page=2)
+            check("已归档资料可取标注",
+                  any(row.get("source") == "manual"
+                      for row in anns.get("annotations") or []), anns)
 
             final = mgr.get(batch_id)
             check("批次 done", final.get("state") == "done", final.get("state"))
@@ -609,11 +675,16 @@ def main():
             seeded["books"][0]["status"] = "parked"
             seeded["books"][0]["verify"] = {"ok": False, "checked_at": "old"}
             seeded["books"][0]["release"] = {"waived": ["qa:noise_residue"]}
+            seeded["books"][0]["park_reason"] = "markers:missing 15 本结构硬项"
+            seeded["books"][0]["fixes"] = [{"page": 1, "find": "a", "replace": "b"}]
+            seeded["books"][0]["qa"] = {"passed": False, "summary": "4/6"}
             mgr._save(seeded)
             reopened = mgr.reopen_stage2(batch_id)
             rbook = (reopened.get("books") or [{}])[0]
             check("reopen 回 stage2", reopened.get("state") == "stage2",
                   reopened.get("state"))
+            check("reopen 轮次 +1", reopened.get("stage2_round") == 2,
+                  reopened.get("stage2_round"))
             check("reopen 清掉旧 session",
                   not reopened.get("stage2_session_id"),
                   reopened.get("stage2_session_id"))
@@ -622,8 +693,36 @@ def main():
                   {k: rbook.get(k) for k in ("verify", "release")})
             check("reopen 把 parked 改回 ocr_done",
                   rbook.get("status") == "ocr_done", rbook.get("status"))
+            previous = rbook.get("previous_round") or {}
+            check("reopen 保留上一轮 round",
+                  previous.get("round") == 1
+                  and rbook.get("reopened_round") == 2,
+                  {"previous": previous.get("round"),
+                   "reopened": rbook.get("reopened_round")})
+            check("reopen 保留上一轮结论",
+                  (previous.get("verify") or {}).get("ok") is False
+                  and (previous.get("release") or {}).get("waived")
+                  == ["qa:noise_residue"]
+                  and previous.get("park_reason")
+                  == "markers:missing 15 本结构硬项"
+                  and previous.get("fixes_count") == 1
+                  and (previous.get("qa") or {}).get("summary") == "4/6",
+                  previous)
+            review = mgr.review(batch_id, rbook.get("doc_id"))
+            check("reopen 后 review 能拿到上一轮",
+                  (review.get("previous_round") or {}).get("round") == 1
+                  and review.get("reopened_round") == 2,
+                  {"previous": (review.get("previous_round") or {}).get("round"),
+                   "reopened": review.get("reopened_round")})
             events = [e.get("event") for e in reopened.get("events") or []]
-            check("reopen 有事件", "stage2-reopen" in events, events)
+            check("reopen 有事件与轮次",
+                  "stage2-reopen" in events
+                  and [e for e in reopened.get("events") or []
+                       if e.get("event") == "stage2-reopen"][-1].get("round") == 2,
+                  events)
+            summary = [b for b in mgr.list()["batches"] if b.get("id") == batch_id][0]
+            check("reopen 列表带轮次", summary.get("stage2_round") == 2,
+                  summary.get("stage2_round"))
         else:
             check("reopen 前批次 done", False, reopen_src.get("state"))
 

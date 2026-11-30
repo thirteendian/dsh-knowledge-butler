@@ -240,16 +240,49 @@ PDF 上传时按「抽不抽得出文本」判决：抽得出就写 `extracted/<
 
 ### 3.4 笔记
 
+笔记是**跨 store 的全局资源**，不属于任何资料库：所有 store 共用
+`<runtime>/notes.sqlite` 与 `<runtime>/notes/*.md`。旧版按 collection 的
+`/collections/{id}/notes` 保留为兼容入口，但忽略 `id`，返回同一组全局笔记。
+
 | 方法 | 路径 | 入参 | 返回 |
 |---|---|---|---|
-| GET | `/collections/{id}/notes` | `?store=&line=&type=&q=` | `{notes: [{note_id,slug,title,line,type,tags,rev,dedupe_key,created_at,updated_at}], total}` |
-| GET | `/notes/{id}` | `?store=&collection=` | `{note_id,slug,title,body,frontmatter,rev,created_at,updated_at,path}` |
-| POST | `/collections/{id}/notes` | `{store?, title, body?, type?, line?, tags?, dedupe_key?}` | `{note_id,slug,title,rev,duplicate_of}` |
-| PATCH | `/notes/{id}` | `{store?, body, base_rev}` | `{note_id,rev}`；`base_rev` 不匹配 → 409 `conflict` |
+| GET | `/notes` | `?type=&q=&tag=&status=&include_superseded=1&limit=&offset=` | `{notes:[{note_id,slug,title,type,tags,status,rev,...}], total, scope:"global", index}` |
+| POST | `/notes` | `{title, body?, type?, tags?, sources?, status?, dedupe_key?}` | `{note_id,slug,title,rev,status,sources,duplicate_of}` |
+| GET | `/notes/{id}` | 无 collection | `{note_id,slug,title,body,frontmatter,rev,status,doc_status,read_error,sources,links,backlinks,claims}` |
+| GET | `/notes/by-slug/{slug}` | 无 collection | 同上；`kb_get` 按 slug 兜底 |
+| PATCH | `/notes/{id}` | `{base_rev, body?, title?, tags?, type?, sources?, status?}` | `{note_id,rev,title,status}`；`base_rev` 不匹配 → 409 `conflict` |
+| DELETE | `/notes/{id}` | `{base_rev?}`（可选） | `{deleted:true,note_id}`；md 移到 runtime 的 trash |
+| GET | `/notes/search` | `?q=&k=&mode=&debug=&status=&include_superseded=1&expand_links=1` | `{query,index:"notes",degraded,elapsed_ms,results}`；结果带 `chunk_uid` |
+| POST | `/notes/reset` | `{move_files?:true}` | `{ok:true}`；清空全局笔记 |
+| POST | `/notes/rebuild` | `{vectors?:false}` | `{notes:N,vectors}`；`vectors:false` 只重建投影，向量留待补算 |
+| GET | `/notes/trash` | `?limit=` | `{items:[{name,title,size,deleted_at,body_chars}]}` |
+| POST | `/notes/trash/{name}/restore` | 无 | 恢复后的笔记；同名 slug 自动加后缀 |
+| POST | `/notes/import` | `{path, dry_run?:true}` | `{seen,imported,conflicts,invalid,dedupe_conflicts}`；dry-run 只报告 |
+| GET | `/notes/resolve` | `?ref=[[slug]]` | `{kind:"note"|"source",note_id?,doc_id?,slug,title,citation}` |
+| GET | `/notes/by-source` | `?slug=&page=&limit=` | `{source:{slug,page},notes:[...]}` |
+| GET | `/notes/{id}/links` | 无 | `{note_id,outgoing,backlinks}` |
+
+笔记状态：`active/open/conjecture/refuted/superseded/archived`。列表与检索默认只出 active/open/conjecture；
+显式 `status=` 取某一状态，`include_superseded=1` 才带出废弃/归档/反驳。
+
+Claim 与链接：
+
+| 方法 | 路径 | 入参 | 返回 |
+|---|---|---|---|
+| GET | `/claims` | `?domain=&slot=&status=&q=&note_id=&limit=` | `{claims:[...]}` |
+| GET | `/claims/{id}` | 无 | claim + evidence |
+| GET | `/claims/contradictions` | `?domain=&limit=` | `{pairs:[{left_id,right_id,slot}]}` |
+| GET | `/claims/coverage` | `?domain=` | 每条笔记的 claim 数与无 claim 标记 |
+
+`GET /notes/search` 必须先于 `/notes/{id}` 匹配，否则 `search` 会被当成 note_id。
+旧 `GET/POST /collections/{id}/notes` 仍可用，参数/返回与 `/notes` 相同，`id` 被忽略。
+
+笔记响应固定三个状态键，不要复用：`status` 是生命周期（active/open/...），
+`doc_status` 是索引健康（ok/error），`read_error` 是 md 读盘失败原因。
 
 **`dedupe_key`（幂等键，可选）**：≤128 字符。同一个 key 重复 POST 不会写第二份笔记，直接返回
 `{note_id, duplicate_of: true, rev}`（第一次是 `duplicate_of: false`）。面板的「存笔记」按钮用
-`msg-<sessionId|messageId|collection 的 fnv 哈希>` 做键，所以同一段回答点两次也只有一条；
+`msg-<sessionId|messageId 的 fnv 哈希>` 做键，所以同一段回答点两次也只有一条；
 agent 侧 `kb_note_create` 也可以传 `dedupe_key`。键只存在 note 表的一列（唯一索引，NULL 不冲突）。
 
 ### 3.5 学习线
@@ -344,9 +377,11 @@ Host 代理透传 `Range`/`If-Range` 与 `Accept-Ranges`/`Content-Range`/`Conten
 
 批次是 OCR 的任务真源，落在 `<runtime>/ocr/batches/<batch_id>/batch.json`。状态机：`stage1`（等阶段 1 会话调规则）→ `running`（逐本跑 OCR）→ `stage2`（等阶段 2 会话复核归档）→ `done`；门禁不过/全失败 → `needs_human`；用户取消 → `cancelled`；daemon 重启时未完成的 → `interrupted`。一本书的状态：`pending | running | ocr_done | failed | archived | parked`。
 
+页号：`plan.numbering` 为 `auto|folio|synthetic`（默认 `auto`）。`auto` 在整本没有可靠印刷页码时退配合成页号（`book_page=pdf_page`，`page_source=synthetic`，frontmatter `numbering: synthetic-pdf`、`page_offset` 明确写合成）；`folio` 只用印刷页码，缺失保留 `p.??/pdf.N`；`synthetic` 显式按 PDF 页号编号。合成页号仍写 `book_to_pdf`，`verify`/`kb_jump` 与印刷页码同构，但引用时必须注明「合成页号」。
+
 | 方法 | 路径 | 入参 | 返回 |
 |---|---|---|---|
-| GET | `/ocr/batches` | `?active=1` / `?all=1` | `{batches:[{id,state,created_at,updated_at,stage1_session_id,stage2_session_id,count,counts,pending_count,progress,finished,current_book,books:[…],gate,error}]}`；`active=1` 只返回未完成批次；`all=1`（别名 `include_all=1`）返回全部，供「待处理」页显示已 `done` 但仍有 parked/pending 书的批次。列表里的 `progress`（0..100，按页数加权，失败的书也算跑到 100，别让进度条卡住）、`finished`（已跑完本数）、`current_book:{doc_id,slug,title,status,progress,page,total}`（正在跑的那本，用于「p.78/164」）是给前端进度条算的聚合，`books` 里的逐本细节仍以 `GET /ocr/batches/{id}` 为准 |
+| GET | `/ocr/batches` | `?active=1` / `?all=1` | `{batches:[{id,state,created_at,updated_at,stage1_session_id,stage2_session_id,stage2_round,count,counts,pending_count,progress,finished,current_book,gate_ok,error}]}`；`active=1` 只返回未完成批次；`all=1`（别名 `include_all=1`）返回全部，供「待处理」页显示已 `done` 但仍有 parked/pending 书的批次。列表里的 `progress`（0..100，按页数加权，失败的书也算跑到 100，别让进度条卡住）、`finished`（已跑完本数）、`current_book:{doc_id,slug,title,status,progress,page,total}`（正在跑的那本，用于「p.78/164」）是给前端进度条算的聚合；逐本细节用 `GET /ocr/batches/{id}` |
 | POST | `/ocr/batches` | `{doc_ids:[...], store?, collection?, force?}` | 新建批次（最多 50 本），状态 `stage1`，同时把 `server/ocr/*.py` 与 `tests/ocr_core.py` 快照到 `<batch>/snapshot/` |
 | GET | `/ocr/batches/{id}` | — | 单个批次详情 |
 | POST | `/ocr/batches/{id}/stage1/done` | `{test_timeout_s?}` | 阶段 1 验收门：git 白名单（只许 `server/ocr/` 与 `tests/ocr_core.py`；`.gitignore`/`README.md`/`BUILDLOG.md`/`docs/` 的维护性改动忽略）→ `compileall` → `tests/ocr_core.py`；通过则 `running` 并开始逐本 OCR，不通过写 `gate`、转 `needs_human`、返回 409 `conflict` |
@@ -354,17 +389,23 @@ Host 代理透传 `Range`/`If-Range` 与 `Accept-Ranges`/`Content-Range`/`Conten
 | POST | `/ocr/batches/{id}/cancel` | — | 置取消标并 SIGTERM 当前 worker |
 | POST | `/ocr/batches/{id}/retry` | `{doc_ids?}` | 把 failed/pending/running/interrupted 的书重置为 pending 并重跑 |
 | POST | `/ocr/batches/{id}/restore-src` | — | 用快照还原阶段 1 改过的允许文件，状态回 `stage1` |
-| POST | `/ocr/batches/{id}/stage2/reopen` | — | 已 `done` 的批次把 parked 书改回 `ocr_done`，状态回 `stage2`；同时清 `stage2_session_id`、`error` 与每本的 `verify`/`release`，让插件新建阶段 2 会话（不会再被旧 session id 卡住） |
-| GET | `/ocr/batches/{id}/books/{doc}/review` | `?offset=0&limit=60000` | `{md,md_path,md_chars,offset,limit,next_offset,truncated,page_map,qa,verify,anchors,frontmatter,fixes,fixes_missed}`；读当前 `book.md`（reassemble 后的版本），长书用 offset 续读 |
+| POST | `/ocr/batches/{id}/stage2/reopen` | — | 已 `done` 的批次把 parked 书改回 `ocr_done`，状态回 `stage2`；批次 `stage2_round += 1`。重开的书把上一轮 `park_reason/verify/release/fixes_count/qa` 存进 `previous_round`，并标 `reopened_round`；当前 `verify/release` 清空、`stage2_session_id` 清空，让插件新建**带上一轮交接**的阶段 2 会话。`review`/`batch_info` 会返回这两个字段；新会话只处理 `reopened_round === stage2_round` 的书。 |
+| GET | `/ocr/batches/{id}/books/{doc}/review` | `?offset=0&limit=60000` | `{md,md_path,md_chars,offset,limit,next_offset,truncated,page_map,qa,verify,previous_round,reopened_round,anchors,frontmatter,fixes,fixes_missed}`；读当前 `book.md`（reassemble 后的版本），长书用 offset 续读 |
 | GET | `/ocr/batches/{id}/books/{doc}/sample` | `?pages=1,2` | 阶段 1 抽页：每页 `{page,engine,chars,confidence,text,image}`，并返回 `duplicates:[{a,b,distance,ink_a,ink_b}]`（aHash 整页重复对）；`text_layer` 没图时按 `page_map` 用 PyMuPDF 渲染到 `<run_dir>/images/` |
-| GET | `/ocr/batches/{id}/books/{doc}/pages/{n}` | — | 单页，`n` 是**书页码**；返回 `{page,book_page,pdf_page,book_page_mapped,image,text,chars,confidence,engine}` |
+| GET | `/ocr/batches/{id}/books/{doc}/pages/{n}` | — | 单页，`n` 是**书页码**；返回 `{page,book_page,pdf_page,book_page_mapped,image,text,chars,confidence,engine,annotations}`（`annotations` 是该 PDF 页的页级标注） |
 | GET | `/ocr/batches/{id}/books/{doc}/pages/pdf/{n}` | — | 单页，`n` 是 **PDF 页码**；按 `page_map` 找书页并返回同样的字段 |
+| POST | `/ocr/batches/{id}/books/{doc}/annotations` | `{annotations:[{pdf_page,kind,bbox?,text?}]}` | 阶段 2 人工补页级/区域标注（P2-2）：只写运行目录，不碰原 PDF；校验页码在 page_map、bbox 0..1；归档时进 `meta.ocr.page_annotations` |
+| POST | `/ocr/batches/{id}/books/{doc}/page-map` | `{numbering:"auto"\|"folio"\|"synthetic"}` | 用已有页缓存重新组稿，不重新 OCR、不改原 PDF：整本无印刷页码的旧 run 传 `synthetic`，`book_page=pdf_page`、`numbering=synthetic-pdf`；重放已有 fixes 并重跑 QA；重建后需重新 `verify` |
+| POST | `/ocr/batches/{id}/books/{doc}/duplicates` | `{pairs:[{a,b}], decision:"not_duplicate"\|"keep_both", reason?, by?}` | 登记重复页对的人工判断，解除同版式模板/连续规则页的 aHash 误报；只影响 `verify` 的 confirmed/suspected，不删页 |
 | POST | `/ocr/batches/{id}/books/{doc}/fix` | `{fixes:[{page,find,replace}\|{page,text}]}` | 追加修补，标记 `fixes_pending`；校验 page 存在、find 在本页唯一且不含页标、text 不含页标/不超长；不合法整批 400，不入库 |
 | POST | `/ocr/batches/{id}/books/{doc}/reassemble` | — | 按 `〔p.N〕` 分页应用修补到 `book.md`（原稿留 `book.raw.md`），再跑 QA |
 | GET | `/ocr/batches/{id}/books/{doc}/verify` | — | 归档前自检，返回 `{ok,md_sha256,fixes_count,fixes_missed,fixes_pending,expected_pages,markers,missing_pages,extra_pages,duplicate_markers,duplicate_pages,nul,qa_passed,qa_score,findings,blocking,waivable,duplicates:{pairs,confirmed,suspected,resolved}}`；`findings[]` 每项 `{id,kind,title,message,blocking,waivable,detail,reason}`，是实现「待处理 / 逐条放行」的稳定契约；先写进 `batch.json` 的 `book.verify` |
 | POST | `/ocr/batches/{id}/books/{doc}/release` | `{reason, waived:[finding_id], by?, override?, acknowledge?}` | 人工豁免单（`reason` 必填、留痕）：`waived` 必须覆盖当前 `verify` 的全部 blocking finding；软项可直接放行，结构硬项（缺页/页标数/NUL/确认重复/missed fix）必须同时传 `override:true` 与确认语 `acknowledge`。未覆盖时 409 `release_incomplete` 且不落单；硬项未 override 409 `release_not_waivable`；缺确认语 400 `release_ack_required`。放行单绑定 `md_sha256/fixes_count/verify_checked_at`，后续 `fix/reassemble/retry` 会清掉它；带硬项 override 的归档写 `meta.ocr.quality=incomplete`。放行不会自动归档 |
 | POST | `/ocr/batches/{id}/books/{doc}/archive` | `{}` | 有待应用修补先 reassemble；`fixes_missed` 非空 → 409；无 release 且 `verify.ok=false` → 409 `release_required`；release 与当前 md/fix 不符 → 409 `release_stale`/`release_incomplete`；通过则走 `apply_ocr_output(..., reviewed=True, quality=...)` 写回 `extracted/<slug>.md` 并重建索引；带结构硬项 override 的书写 `quality=incomplete`。`force` 只在批次创建时 `force=true` 才允许，阶段 2 不能自行强制 |
 | POST | `/ocr/batches/{id}/books/{doc}/park` | `{reason?}` | 标 `parked`，等人工；其余书继续 |
+| GET | `/docs/{id}/annotations` | `?pdf_page=` 或 `?book_page=` | 已归档资料的页级标注（P2-2/P2-3），阅读器逐页模式叠加 |
+| GET | `/ocr/aux-audit` | `?store=&collection=` | P2-4 审计：`originals/` 以外的 PDF、sidecar、运行目录临时 PDF 列为 suspicious；不自动删 |
+| POST | `/ocr/aux-cleanup` | `{store?,collection?}` | 只删 `.kb-butler/ocr/runs/` 下的临时 PDF；原件/正文不碰 |
 
 自带文本层/自带 OCR 的 PDF：`profile.classify` 抽样 6 页，文本层足够干净时 `kind=text_layer`、`engine=text_layer`，直接 `get_text` 取字，不渲染、不跑 OCR；若个别页空白、是扫描插页或文本层与页面几何不匹配，会**逐页回退**到 `vision`/`tesseract`（`ocr_engine`），并在记录里标 `source=text_layer|ocr` 与 `text_layer_rejected=short|layout`。`kb_ocr_sample`/`kb_ocr_page` 都返回 `source`，阶段 1/2 可据此区分“文本层问题”和“OCR 识别问题”。`engine=mixed` 则从第一页起就走逐页判断。
 
@@ -382,7 +423,7 @@ Host 额外提供几个只在 Host 侧完成的端点：
   免得插件重载/崩溃重启之后界面误报「没有可用的 API Key」把补算按钮拦住。
 - `GET|POST|DELETE /api/knowledge-butler/credential` — 读/写/删 `SILICONFLOW_API_KEY`。GET 只回 `{configured, masked}`（掩码形如 `sk-••••t7aw`），永不回明文。写走 `ctx.credentials.set`，随后 `POST /admin/key` 推给 daemon。
 - `POST /api/knowledge-butler/pick-dir` `{prompt?}` → `{path}` — 调系统目录选择框（macOS 用 `osascript` 的 `choose folder`）。面板拿不到网页文件选择框的绝对路径，所以新建/加入/重新定位仓库都由 Host 代选。用户取消 → `409 cancelled`；系统不支持 → `501 picker_unavailable`（前端改为手输路径）。
-- `GET  /api/knowledge-butler/ping` — `{plugin, runtime_dir, python, python_error, mcp, daemon:{port,pid,version,started_at,ours}|null, alive}`。`python_error` 是 Host 找不到可用 Python 3.10+ 时的原因（`null` = 正常）。`mcp` 是**配置就绪**信息，不是实时连接状态：`{configured, ready, script, python, venv, venv_exists, error, transport:"stdio", tools:[27 个工具名]}`；`ready` 只表示脚本、Python 与 `server/.venv` 都在位，面板据此显示设置页的 MCP 工具源状态。只允许 GET（其它方法 405）。
+- `GET  /api/knowledge-butler/ping` — `{plugin, runtime_dir, python, python_error, mcp, daemon:{port,pid,version,started_at,ours}|null, alive}`。`python_error` 是 Host 找不到可用 Python 3.10+ 时的原因（`null` = 正常）。`mcp` 是**配置就绪**信息，不是实时连接状态：`{configured, ready, script, python, venv, venv_exists, error, transport:"stdio", tools:[36 个工具名]}`；`ready` 只表示脚本、Python 与 `server/.venv` 都在位，面板据此显示设置页的 MCP 工具源状态。只允许 GET（其它方法 405）。
 - `GET|POST /api/knowledge-butler/settings` — agent 集成 / 对话页开关，落在 `<runtime>/settings.json`（0600），共 **16 个键**（7 布尔 + OCR 9）（真源 `src/host/settings.js` 的 `DEFAULTS`）：`{agentTools, agentPrompt, agentAutoAttach, noteSuggest, dockBar, saveAction, turnSuggest, ocrAgent, ocrPreset, ocrStage2Preset, ocrAutoOpen, ocrAllowCodeEdit, ocrTeam, ocrTestTimeoutS, ocrStage1TimeoutS, ocrStage2TimeoutS}`。
   - GET 回这 16 个键（旧文件少键/脏数据按默认值投影；非布尔键也走白名单/枚举/范围校验）；
   - POST 只接受这 7 个布尔键：**未知键 → 400 `bad_request`（不是静默忽略）**，空 body → 400，非布尔值 → 400；
@@ -403,24 +444,28 @@ export const inject = ['webServer', 'credentials', 'tools', 'systemPrompt'];
 |---|---|
 | `kb_list` | `GET /stores` + `GET /stores/{id}/collections` |
 | `kb_search` | `GET /collections/{id}/search` |
-| `kb_get` | `GET /docs/{doc_id}`（按 page/pages 截取；`chunk_id` 走 `/chunks/{id}`） |
+| `kb_get` | `GET /docs/{doc_id}`（资料）；笔记走 `GET /notes/by-slug/{slug}` 或 `GET /notes/{id}`；`chunk_id` 走 `/chunks/{id}`，全局笔记块由 daemon 兜底 |
 | `kb_outline` | `GET /collections/{id}/outline` |
-| `kb_note_list` | `GET /collections/{id}/notes` |
-| `kb_note_sample` | `GET /collections/{id}/notes?q=` |
+| `kb_note_list` | `GET /notes`（全局，无 store/collection） |
+| `kb_note_sample` | `GET /notes?type=&limit=`（全局） |
 | `kb_progress_list` | `GET /collections/{id}/lines` |
 | `kb_progress_get` | `GET /lines/{id}` |
-| `kb_stats` | `GET /stores` + collections 摘要 |
-| `kb_note_create` | `POST /collections/{id}/notes` |
+| `kb_stats` | `GET /stores` + collections 摘要 + `GET /notes`（全局笔记索引状态） |
+| `kb_note_create` | `POST /notes`（全局） |
 | `kb_note_append` | `GET /notes/{id}` + `PATCH /notes/{id}`（base_rev=读到的 rev） |
-| `kb_capture` | `POST /collections/{id}/notes`（type=answer，正文含问题/回答/引用/生成时间） |
-| `kb_session_log` | `POST /collections/{id}/notes`（type=session，line 必填） |
+| `kb_note_patch` | `GET /notes/{id}` + `PATCH /notes/{id}`（title/body/tags/type/sources/status） |
+| `kb_note_delete` | `DELETE /notes/{id}`（可带 base_rev） |
+| `kb_note_claims` | `GET /claims?note_id=` |
+| `kb_claim_contradictions` | `GET /claims/contradictions?domain=` |
+| `kb_capture` | `POST /notes`（type=answer，正文含问题/回答/引用/生成时间） |
+| `kb_session_log` | 笔记 `POST /notes`（type=session）；学习线进度仍用 collection/line |
 | `kb_progress_update` | `PATCH /lines/{id}` |
 | `kb_line_create` | `POST /collections/{id}/lines` |
 | `kb_ocr_batch_info` | `GET /ocr/batches/{id}`（另可 `?active=1` 列活跃批次） |
 | `kb_ocr_sample` | `GET /ocr/batches/{id}/books/{doc}/sample?pages=` |
 | `kb_ocr_stage1_done` | `POST /ocr/batches/{id}/stage1/done` |
 | `kb_ocr_review` | `GET /ocr/batches/{id}/books/{doc}/review?offset=&limit=` |
-| `kb_ocr_page` | `GET .../pages/{n}`（`page`=书页）或 `GET .../pages/pdf/{n}`（`pdf_page`=PDF 页） |
+| `kb_ocr_page` | `GET .../pages/{n}`（`page`=书页）或 `GET .../pages/pdf/{n}`（`pdf_page`=PDF 页）；返回含 `annotations` |
 | `kb_ocr_fix` | `POST /ocr/batches/{id}/books/{doc}/fix` |
 | `kb_ocr_reassemble` | `POST /ocr/batches/{id}/books/{doc}/reassemble` |
 | `kb_ocr_verify` | `GET /ocr/batches/{id}/books/{doc}/verify` |
@@ -428,18 +473,23 @@ export const inject = ['webServer', 'credentials', 'tools', 'systemPrompt'];
 | `kb_ocr_park` | `POST /ocr/batches/{id}/books/{doc}/park` |
 | `kb_ocr_release` | `POST /ocr/batches/{id}/books/{doc}/release` |
 | `kb_ocr_reopen` | `POST /ocr/batches/{id}/stage2/reopen` |
+| `kb_ocr_annotate` | `POST /ocr/batches/{id}/books/{doc}/annotations` |
+| `kb_ocr_page_map` | `POST /ocr/batches/{id}/books/{doc}/page-map` |
+| `kb_ocr_duplicates` | `POST /ocr/batches/{id}/books/{doc}/duplicates` |
+| `kb_ocr_aux_audit` | `GET /ocr/aux-audit` |
+| `kb_ocr_aux_cleanup` | `POST /ocr/aux-cleanup` |
 
 补充端点（MCP 需要）：`GET /chunks/{chunk_id}?store=&collection=`、`POST /collections/{id}/lines {store?, title, goal?, collection?, status?}`。
 
 实现注记（与计划 §7 对齐，覆盖此前草稿口径）：
 
 - `kb_capture` 写 `type=answer` 而不是 `speculation`：计划 §7.1/§7.3 把「整理一次问答」定义为 answer，草稿表里的 speculation 是笔误。
-- `kb_note_create` / `kb_capture` / `kb_session_log` 的 `sources` 不在 `POST /collections/{id}/notes` 契约字段里，写工具会把它们落到正文末尾的「## 引用」小节，并原样回显。
+- `kb_note_create` / `kb_capture` / `kb_session_log` 的 `sources` 直接作为 `POST /notes` 的 `sources` 字段，不再拼进正文；正文里手写的 `[[...]]` 也会被服务端合并进 sources。
 - 资料 `status` 取值以 daemon 为准：`queued | indexing | done | needs_ocr | error | missing`。
 - `kb_progress_update` 是 daemon 裸 PATCH 之上的**增量层**：`mastered_add` / `open_add` 按 `topic` / `question`（或 `note_id`）合并去重，`mastered_remove` / `open_remove` 按同样键精确删除，`next_actions` 整体替换（元素可为 `{action,due}` 或字符串）。MCP 先校验全部元素再发 PATCH；脏数据返回 `isError` + `bad_request` 且不落盘。daemon 侧收到 `{set:[...]}` 时会去重（`sessions` 除外）。
-- `kb_note_list` 的 `limit/offset/tag` 与 `kb_note_sample` 的 `n/seed/tag/exclude_tags/before` 是 MCP 进程内分页/过滤，不是 daemon 查询参数。
+- `kb_note_list` 的 `type/q/tag/limit/offset` 直接转给 `GET /notes`；`kb_note_sample` 的 `n/seed/tag/exclude_tags/before` 是 MCP 进程内抽样/过滤（先取一页候选）。
 - `kb_search` 的 `all_collections` 由 MCP 按 store 逐个 collection 查询后按 `score` 合并；单库 `no_match` 被跳过，全失败时如实报错。daemon 层 `no_match` 是 HTTP 200 + `results:[]`（不算失败），MCP 层把它转成 `isError` + `code=no_match`。
-- `kb_get` 不带 `page` 返回整段文档，citation 是 `[[slug]]`；带 `page` 才是 `[[slug#pN]]`。缺页返回 `isError` + `page_not_found`，不产生 citation。
+- `kb_get` 不带 `page` 返回整段文档，citation 是 `[[slug]]`；带 `page` 才是 `[[slug#pN]]`。缺页返回 `isError` + `page_not_found`，不产生 citation。`chunk_id` 现在也接受 `ck_` 稳定 uid（旧整数仍兼容）。
 - `kb_line_create` 创建后若带 `current` / `milestones`，再发一次 `PATCH /lines/{id}` 补写；补写失败只记 warning，不回滚已创建的 line。
 - 协议协商只支持 `2025-06-18` / `2025-03-26` / `2024-11-05`；其它版本回退 `2024-11-05` 并在 `serverInfo` 标 `protocolFallback=true`。不支持 batch 数组，未知方法带 id 返回 `-32601`。
 

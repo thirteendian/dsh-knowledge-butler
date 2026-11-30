@@ -539,12 +539,20 @@ var KBReader = (function () {
     var probe = probeHook[0];
     var setProbe = probeHook[1];
 
+    // P2-2：逐页模式的页级标注（页眉/页脚/题注/谱例/人工补的图注）。
+    var annosHook = React.useState([]);
+    var annos = annosHook[0];
+    var setAnnos = annosHook[1];
+
     var tab = activeTab();
     var hasTabs = tabs.length > 0;
     // 显式 PDF 页码也进 viewKey：同一书页重新 open({pdfPage}) 时要重置加载态并重建 iframe。
     var viewKey = tab
       ? String(tab.docId) + '|' + tab.page + '|' + tab.mode + '|p' + (tab.pdfPage || 0)
       : '';
+    var pagePdf = tab && tab.mode === 'page'
+      ? pdfPageOf(String(tab.docId), tab.page, tab.pdfPage)
+      : 0;
 
     React.useEffect(function () {
       return subscribe(function () {
@@ -557,6 +565,24 @@ var KBReader = (function () {
     React.useEffect(function () {
       if (UI && typeof UI.ensureStyles === 'function') UI.ensureStyles();
     }, []);
+
+    React.useEffect(function () {
+      setAnnos([]);
+      if (!tab || tab.mode !== 'page' || !pagePdf) return undefined;
+      var docId = String(tab.docId);
+      var cancelled = false;
+      KBApi.req('GET', '/docs/' + enc(docId) + '/annotations?pdf_page=' + encodeURIComponent(pagePdf))
+        .then(function (data) {
+          if (cancelled) return;
+          var rows = data && Array.isArray(data.annotations) ? data.annotations : [];
+          setAnnos(rows);
+        }, function () {
+          if (!cancelled) setAnnos([]);
+        });
+      return function () {
+        cancelled = true;
+      };
+    }, [tab && tab.docId, tab && tab.mode, pagePdf]);
 
     // 激活标签或翻页后，页码输入框回到当前页，同时重置加载态。
     React.useEffect(
@@ -889,19 +915,45 @@ var KBReader = (function () {
 
     var view;
     if (mode === 'page') {
+      function pct(value) {
+        var number = parseFloat(value);
+        return isFinite(number) ? Math.max(0, Math.min(1, number)) : 0;
+      }
+      var boxes = annos.map(function (anno, idx) {
+        var bbox = Array.isArray(anno.bbox) ? anno.bbox : null;
+        if (!bbox || bbox.length !== 4) return null;
+        return h('span', {
+          key: 'kbr-anno-' + (anno.id || idx),
+          className: 'kbr-anno kbr-anno-' + String(anno.kind || 'text').replace(/[^a-z0-9_-]/gi, ''),
+          style: {
+            left: (pct(bbox[0]) * 100) + '%',
+            top: (pct(bbox[1]) * 100) + '%',
+            width: (pct(bbox[2]) * 100) + '%',
+            height: (pct(bbox[3]) * 100) + '%'
+          },
+          title: anno.text || anno.kind || ''
+        });
+      });
       view = h(
         'div',
         { className: 'kbr-view kbr-view-page' },
         failed === key
           ? null
-          : h('img', {
-              key: 'kbr-img-' + elementKey,
-              className: 'kbr-page-img',
-              src: pageUrl(docId, page),
-              alt: '《' + title + '》第 ' + page + ' 页',
-              onLoad: markLoaded,
-              onError: markFailed
-            }),
+          : h(
+              'div',
+              { className: 'kbr-page-wrap' },
+              h('img', {
+                key: 'kbr-img-' + elementKey,
+                className: 'kbr-page-img',
+                src: pageUrl(docId, page),
+                alt: '《' + title + '》第 ' + page + ' 页',
+                onLoad: markLoaded,
+                onError: markFailed
+              }),
+              boxes.length
+                ? h('span', { className: 'kbr-anno-layer' }, boxes)
+                : null
+            ),
         loaded !== key && failed !== key
           ? h(
               'div',

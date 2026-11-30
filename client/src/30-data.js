@@ -2452,6 +2452,9 @@ var KBViews = (function () {
             var stateLabel = currentBook
               ? '识别中'
               : BATCH_STATE_LABEL[row.state] || row.state;
+            if (!currentBook && row.state === 'stage2' && Number(row.stage2_round) > 1) {
+              stateLabel = '阶段 2 · 第 ' + Number(row.stage2_round) + ' 轮复核';
+            }
             return h(
               'div',
               { key: row.id, className: 'kbx-batchrow' },
@@ -2819,7 +2822,6 @@ var KBViews = (function () {
   function NewNoteForm(props) {
     var [title, setTitle] = useState('');
     var [type, setType] = useState('concept');
-    var [line, setLine] = useState('');
     var [tags, setTags] = useState('');
     var [body, setBody] = useState('');
     var [saving, setSaving] = useState(false);
@@ -2831,14 +2833,12 @@ var KBViews = (function () {
       }
       setSaving(true);
       var payload = {
-        store: props.store,
         title: title.trim(),
         body: body,
         type: type,
-        line: line || undefined,
         tags: parseTags(tags)
       };
-      KBApi.req('POST', '/collections/' + enc(props.collection) + '/notes', payload).then(
+      KBApi.req('POST', '/notes', payload).then(
         function (res) {
           setSaving(false);
           props.onCreated(res);
@@ -2866,16 +2866,6 @@ var KBViews = (function () {
           { label: '类型' },
           h(KBUI.Select, { value: type, options: TYPE_OPTIONS.slice(1), onChange: setType })
         ),
-        h(
-          KBUI.Field,
-          { label: '学习线' },
-          h(KBUI.Select, {
-            value: line,
-            placeholder: '不归档到学习线',
-            options: props.lineOptions || [],
-            onChange: setLine
-          })
-        )
       ),
       h(
         KBUI.Field,
@@ -2903,8 +2893,8 @@ var KBViews = (function () {
 
     var [qInput, setQInput] = useState('');
     var [q, setQ] = useState('');
-    var [lineFilter, setLineFilter] = useState('');
     var [typeFilter, setTypeFilter] = useState('');
+    var [statusFilter, setStatusFilter] = useState('');
     var [selectedId, setSelectedId] = useState(null);
     var [detail, setDetail] = useState({ loading: false, error: null, data: null });
     var [mode, setMode] = useState('read');
@@ -2913,37 +2903,30 @@ var KBViews = (function () {
     var [saving, setSaving] = useState(false);
     var [conflict, setConflict] = useState(false);
     var [creating, setCreating] = useState(false);
+    var [clearing, setClearing] = useState(false);
+    var [clearBusy, setClearBusy] = useState(false);
+    var [deleteTarget, setDeleteTarget] = useState(null);
+    var [deleting, setDeleting] = useState(false);
     var [citePreview, setCitePreview] = useState(null);
 
     var alive = useAlive();
     var detailSeq = useRef(0);
 
     function notesPath() {
-      return (
-        '/collections/' +
-        enc(collection) +
-        '/notes' +
-        KBApi.qs({ store: store, line: lineFilter, type: typeFilter, q: q, limit: NOTE_PAGE_SIZE, offset: 0 })
-      );
+      return '/notes' + KBApi.qs({
+        type: typeFilter,
+        status: statusFilter,
+        q: q,
+        limit: NOTE_PAGE_SIZE,
+        offset: 0
+      });
     }
 
     var notesState = KBUI.useAsync(
       function () {
-        if (!collection) return Promise.resolve({ notes: [], total: 0 });
         return KBApi.req('GET', notesPath());
       },
-      [collection, store, lineFilter, typeFilter, q, refreshTick]
-    );
-
-    var linesState = KBUI.useAsync(
-      function () {
-        if (!collection) return Promise.resolve({ lines: [] });
-        return KBApi.req(
-          'GET',
-          '/collections/' + enc(collection) + '/lines' + KBApi.qs({ store: store, limit: LINE_PAGE_SIZE, offset: 0 })
-        );
-      },
-      [collection, store, refreshTick]
+      [typeFilter, statusFilter, q, refreshTick]
     );
 
     useEffect(function () {
@@ -2958,29 +2941,11 @@ var KBViews = (function () {
     // 搜索 / 引用记录的待打开笔记
     useEffect(function () {
       var p = pending.note;
-      if (!p || !collection) return;
+      if (!p) return;
       pending.note = null;
       if (p.noteId) loadNote(p.noteId);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
-
-    if (!collection) {
-      return h(KBUI.Empty, {
-        icon: 'folder',
-        title: '还没有选择 collection',
-        desc: '先在顶部选择一个 collection，再查看笔记。'
-      });
-    }
-
-    var lineList = (linesState.data && linesState.data.lines) || [];
-    var lineFilterOptions = [{ value: '', label: '全部学习线' }].concat(
-      lineList.map(function (l) {
-        return { value: l.line_id, label: l.title || l.line_id };
-      })
-    );
-    var lineFormOptions = lineList.map(function (l) {
-      return { value: l.line_id, label: l.title || l.line_id };
-    });
 
     function loadNote(noteId) {
       var seq = ++detailSeq.current;
@@ -2988,7 +2953,8 @@ var KBViews = (function () {
       setDetail({ loading: true, error: null, data: null });
       setMode('read');
       setConflict(false);
-      KBApi.req('GET', '/notes/' + enc(noteId) + KBApi.qs({ store: store, collection: collection })).then(
+      setDeleteTarget(null);
+      KBApi.req('GET', '/notes/' + enc(noteId)).then(
         function (data) {
           if (alive.current && seq === detailSeq.current) setDetail({ loading: false, error: null, data: data });
         },
@@ -3016,7 +2982,6 @@ var KBViews = (function () {
       setSaving(true);
       setConflict(false);
       KBApi.req('PATCH', '/notes/' + enc(detail.data.note_id), {
-        store: store,
         body: draft,
         base_rev: detail.data.rev
       }).then(
@@ -3041,7 +3006,7 @@ var KBViews = (function () {
     function refreshAfterConflict() {
       if (!detail.data) return;
       var noteId = detail.data.note_id;
-      KBApi.req('GET', '/notes/' + enc(noteId) + KBApi.qs({ store: store, collection: collection })).then(
+      KBApi.req('GET', '/notes/' + enc(noteId)).then(
         function (data) {
           if (!alive.current) return;
           setDetail({ loading: false, error: null, data: data });
@@ -3055,18 +3020,55 @@ var KBViews = (function () {
       );
     }
 
+    function deleteNote() {
+      if (!deleteTarget || deleting) return;
+      var target = deleteTarget;
+      setDeleting(true);
+      KBApi.req('DELETE', '/notes/' + enc(target.note_id), { base_rev: target.rev }).then(
+        function () {
+          if (!alive.current) return;
+          setDeleting(false);
+          setDeleteTarget(null);
+          setSelectedId(null);
+          setDetail({ loading: false, error: null, data: null });
+          setMode('read');
+          toast('ok', '笔记已删除，文件在回收站');
+          notesState.reload();
+        },
+        function (err) {
+          if (!alive.current) return;
+          setDeleting(false);
+          if (isConflict(err)) {
+            setDeleteTarget(null);
+            toast('err', '这条笔记已被修改，请刷新后重试');
+            if (target.note_id) loadNote(target.note_id);
+          } else {
+            toast('err', errText(err));
+          }
+        }
+      );
+    }
+
     function onCiteClick(raw) {
       var cite = parseCite(raw);
       if (!cite) return;
       // 无页码、无标题锚点的 [[slug]] 优先当作笔记链接；找不到笔记再按资料 slug 查原文。
       if (!cite.page && !cite.heading && cite.slug) {
-        var list = (notesState.data && notesState.data.notes) || [];
-        for (var i = 0; i < list.length; i += 1) {
-          if (list[i].slug === cite.slug || list[i].note_id === cite.slug) {
-            loadNote(list[i].note_id);
-            return;
+        KBApi.req('GET', '/notes/resolve?ref=' + enc(cite.slug)).then(
+          function (data) {
+            if (!alive.current) return;
+            if (data && data.kind === 'note' && data.note_id) {
+              loadNote(data.note_id);
+            } else {
+              setCitePreview({ slug: cite.slug, page: cite.page, heading: cite.heading });
+            }
+          },
+          function () {
+            // 不是笔记：保持原来的资料引用预览，由点击弹层去读原文。
+            setCitePreview({ slug: cite.slug, page: cite.page, heading: cite.heading });
           }
-        }
+        );
+        return;
       }
       setCitePreview({ slug: cite.slug, page: cite.page, heading: cite.heading });
     }
@@ -3107,8 +3109,24 @@ var KBViews = (function () {
           }
         })
       ),
-      h('div', { className: 'kbx-tool kbx-tool-narrow' }, h(KBUI.Select, { value: lineFilter, options: lineFilterOptions, onChange: setLineFilter })),
       h('div', { className: 'kbx-tool kbx-tool-narrow' }, h(KBUI.Select, { value: typeFilter, options: TYPE_OPTIONS, onChange: setTypeFilter })),
+      h(
+        'div',
+        { className: 'kbx-tool kbx-tool-narrow' },
+        h(KBUI.Select, {
+          value: statusFilter,
+          options: [
+            { value: '', label: '默认（不含废弃）' },
+            { value: 'active', label: 'active' },
+            { value: 'open', label: 'open' },
+            { value: 'conjecture', label: 'conjecture' },
+            { value: 'refuted', label: 'refuted' },
+            { value: 'superseded', label: 'superseded' },
+            { value: 'archived', label: 'archived' }
+          ],
+          onChange: setStatusFilter
+        })
+      ),
       h(
         'div',
         { className: 'kbx-actions' },
@@ -3122,6 +3140,17 @@ var KBViews = (function () {
             }
           },
           '刷新'
+        ),
+        h(
+          KBUI.Btn,
+          {
+            size: 'sm',
+            icon: 'trash',
+            onClick: function () {
+              setClearing(true);
+            }
+          },
+          '清空'
         ),
         h(
           KBUI.Btn,
@@ -3145,7 +3174,7 @@ var KBViews = (function () {
       function () {
         setNoteShown(NOTE_PAGE_SIZE);
       },
-      [collection, store, lineFilter, typeFilter, q, refreshTick]
+      [typeFilter, statusFilter, q, refreshTick]
     );
     var shownNotes = allNotes.slice(0, noteShown);
     var listBody;
@@ -3156,13 +3185,13 @@ var KBViews = (function () {
     } else if (!allNotes.length) {
       listBody = h(KBUI.Empty, {
         icon: 'note',
-        title: q || lineFilter || typeFilter ? '没有匹配的笔记' : '还没有笔记',
+        title: q || typeFilter ? '没有匹配的笔记' : '还没有笔记',
         desc:
-          q || lineFilter || typeFilter
+          q || typeFilter
             ? '换个关键词，或把筛选条件清空。'
             : '可以点「新建笔记」手写一条，也可以让 agent 用 kb_note_create 写入。',
         action:
-          q || lineFilter || typeFilter
+          q || typeFilter
             ? null
             : h(
                 KBUI.Btn,
@@ -3203,7 +3232,6 @@ var KBViews = (function () {
             h(
               'div',
               { className: 'kbx-row-meta' },
-              n.line ? h('span', { className: 'kbx-mono' }, n.line) : null,
               h('span', null, typeLabel(n.type)),
               n.rev !== undefined ? h('span', null, 'rev ' + n.rev) : null,
               h('span', { className: 'kbx-row-time' }, fmtTime(n.updated_at))
@@ -3319,6 +3347,19 @@ var KBViews = (function () {
                 KBUI.Btn,
                 {
                   size: 'sm',
+                  kind: 'ghost',
+                  icon: 'trash',
+                  title: '删除这条笔记',
+                  onClick: function () {
+                    setDeleteTarget(note);
+                  }
+                },
+                '删除'
+              ),
+              h(
+                KBUI.Btn,
+                {
+                  size: 'sm',
                   icon: 'refresh',
                   onClick: function () {
                     loadNote(note.note_id);
@@ -3331,7 +3372,6 @@ var KBViews = (function () {
           h(
             'div',
             { className: 'kbx-meta-row' },
-            note.line || fm.line ? h('span', { className: 'kbx-meta-chip' }, '学习线 ' + (note.line || fm.line)) : null,
             h('span', { className: 'kbx-meta-chip' }, typeLabel(note.type || fm.type)),
             rev !== undefined ? h('span', { className: 'kbx-meta-chip' }, 'rev ' + rev) : null,
             h('span', { className: 'kbx-muted' }, '创建 ' + fmtTime(fm.created || note.created_at)),
@@ -3416,15 +3456,59 @@ var KBViews = (function () {
               }
             },
             h(NewNoteForm, {
-              collection: collection,
-              store: store,
-              lineOptions: lineFormOptions,
               onClose: function () {
                 setCreating(false);
               },
               onCreated: onCreated
             })
           )
+        : null,
+      clearing
+        ? h(KBUI.Confirm, {
+            title: '清空全部笔记',
+            desc:
+              '会清空全局笔记库（所有资料库共用），旧笔记文件移到运行目录的回收站。此操作不可撤销。',
+            danger: true,
+            okText: '清空',
+            loading: clearBusy,
+            onCancel: function () {
+              if (!clearBusy) setClearing(false);
+            },
+            onOk: function () {
+              if (clearBusy) return;
+              setClearBusy(true);
+              KBApi.req('POST', '/notes/reset', { move_files: true })
+                .then(function () {
+                  setClearing(false);
+                  setSelectedId(null);
+                  setDetail({ loading: false, error: null, data: null });
+                  toast('ok', '已清空全部笔记');
+                  notesState.reload();
+                })
+                .catch(function (err) {
+                  toast('err', (err && err.message) || '清空失败');
+                })
+                .then(function () {
+                  setClearBusy(false);
+                });
+            }
+          })
+        : null,
+      deleteTarget
+        ? h(KBUI.Confirm, {
+            title: '删除这条笔记',
+            desc:
+              '「' +
+              (deleteTarget.title || deleteTarget.slug || deleteTarget.note_id) +
+              '」会从列表、搜索索引和向量索引中移除；笔记文件移到运行目录的回收站。',
+            danger: true,
+            okText: '删除',
+            loading: deleting,
+            onCancel: function () {
+              if (!deleting) setDeleteTarget(null);
+            },
+            onOk: deleteNote
+          })
         : null,
       citePreview
         ? h(DocPreview, {
@@ -4091,18 +4175,19 @@ var KBViews = (function () {
         toast('warn', '请输入搜索词');
         return;
       }
-      if (!collection) return;
+      var wantNotes = (targetValue || 'all') === 'notes';
+      if (!collection && !wantNotes) return;
       var seq = ++reqSeq.current;
       lastQuery.current = text;
       setPreview({ loading: false, error: null, data: null, kind: null, meta: null });
       setState({ loading: true, error: null, data: null, term: text });
-      KBApi.req(
-        'GET',
-        '/collections/' +
+      var url = wantNotes
+        ? '/notes/search' + KBApi.qs({ q: text, k: 8 })
+        : '/collections/' +
           enc(collection) +
           '/search' +
-          KBApi.qs({ store: store, q: text, k: 8, target: targetValue || 'all' })
-      ).then(
+          KBApi.qs({ store: store, q: text, k: 8, target: targetValue || 'all' });
+      KBApi.req('GET', url).then(
         function (data) {
           if (!alive.current || seq !== reqSeq.current) return;
           setState({ loading: false, error: null, data: data, term: text });
@@ -4118,11 +4203,11 @@ var KBViews = (function () {
       );
     }
 
-    if (!collection) {
+    if (!collection && (target || 'all') !== 'notes') {
       return h(KBUI.Empty, {
         icon: 'folder',
         title: '还没有选择 collection',
-        desc: '先在顶部选择一个 collection，再搜索。'
+        desc: '资料检索需要先选择一个 collection；切到「笔记」可以直接搜全局笔记。'
       });
     }
 
@@ -4139,7 +4224,7 @@ var KBViews = (function () {
       setPreview({ loading: true, error: null, data: null, kind: result.kind, meta: result });
       KBApi.req(
         'GET',
-        (isNote ? '/notes/' : '/docs/') + enc(id) + KBApi.qs({ store: store, collection: collection })
+        (isNote ? '/notes/' : '/docs/') + enc(id) + (isNote ? '' : KBApi.qs({ store: store, collection: collection }))
       ).then(
         function (data) {
           if (!alive.current) return;

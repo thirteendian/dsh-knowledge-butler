@@ -537,9 +537,11 @@ export function installAgentLayer({ ctx, callDaemon, settings, log, scope = null
               k: { type: 'integer', description: '返回条数，1–12，默认 6' },
               target: { type: 'string', enum: ['all', 'sources', 'notes'], description: '只查资料或只查笔记' },
               mode: { type: 'string', enum: ['hybrid', 'keyword', 'vector'], description: '检索模式，默认 hybrid' },
-              line: { type: 'string', description: '只查某条学习线关联的笔记' },
               debug: { type: 'boolean', description: '返回召回/排序细节（排查用）' },
               all_collections: { type: 'boolean', description: '跨默认仓库的全部资料库检索并合并' },
+              include_superseded: { type: 'boolean', description: '笔记是否带出 superseded/archived/refuted' },
+              status: { type: 'string', description: '只取某个笔记生命周期状态' },
+              expand_links: { type: 'boolean', description: '按 [[slug]] 一跳扩展笔记结果' },
             },
             required: ['query'],
             additionalProperties: false,
@@ -551,15 +553,20 @@ export function installAgentLayer({ ctx, callDaemon, settings, log, scope = null
             const bound = pick.scope || { mode: 'all' };
             // 会话选「全部」且模型没点名某个库时，默认跨库合并——这正是需求里
             // 「一次查询同时拿到不同资料库结果」的路径。
-            const crossAll = !pick.locked && (Boolean(input.all_collections) || (bound.mode === 'all' && !input.collection));
+            const crossAll =
+              input.target !== 'notes' &&
+              !pick.locked &&
+              (Boolean(input.all_collections) || (bound.mode === 'all' && !input.collection));
             const rawK = input.k === undefined || input.k === null || input.k === '' ? 6 : Number(input.k);
             const k = Number.isFinite(rawK) ? Math.min(12, Math.max(1, rawK)) : 6;
             const params = new URLSearchParams({ q: String(input.query || ''), k: String(k) });
             if (pick.store) params.set('store', pick.store);
             if (input.target) params.set('target', input.target);
             if (input.mode) params.set('mode', input.mode);
-            if (input.line) params.set('line', String(input.line));
             if (input.debug) params.set('debug', '1');
+            if (input.include_superseded) params.set('include_superseded', '1');
+            if (input.status) params.set('status', String(input.status));
+            if (input.expand_links) params.set('expand_links', '1');
             let data;
             let scopeNote = '';
             if (pick.locked) {
@@ -571,14 +578,17 @@ export function installAgentLayer({ ctx, callDaemon, settings, log, scope = null
               if (!cols.length) return '这个仓库里还没有资料库，先导入一本资料再检索。';
               scopeNote = `（范围：全部 ${cols.length} 个资料库）\n`;
               const merged = [];
+              const noteHits = [];
               const degraded = new Set();
               const errors = [];
+              const sourceParams = new URLSearchParams(params);
+              sourceParams.set('target', 'sources');
               for (const col of cols) {
                 const cid = col.id;
                 try {
                   const one = await callDaemon(
                     'GET',
-                    `/collections/${encodeURIComponent(cid)}/search?${params}`,
+                    `/collections/${encodeURIComponent(cid)}/search?${sourceParams}`,
                   );
                   for (const hit of one.results || []) {
                     merged.push({ ...hit, collection: col.name || cid });
@@ -588,7 +598,19 @@ export function installAgentLayer({ ctx, callDaemon, settings, log, scope = null
                   errors.push({ collection: col.name || cid, message: String(err && err.message ? err.message : err) });
                 }
               }
-              if (!merged.length) {
+              if (input.target === 'all') {
+                try {
+                  const noteOne = await callDaemon(
+                    'GET',
+                    `/notes/search?q=${encodeURIComponent(String(input.query || ''))}&k=${Math.max(1, Math.floor(k * 0.25))}${input.include_superseded ? '&include_superseded=1' : ''}${input.status ? `&status=${encodeURIComponent(String(input.status))}` : ''}${input.expand_links ? '&expand_links=1' : ''}`,
+                  );
+                  for (const hit of noteOne.results || []) noteHits.push({ ...hit, collection: '笔记' });
+                  for (const flag of noteOne.degraded || []) degraded.add(String(flag));
+                } catch (err) {
+                  degraded.add('notes_error');
+                }
+              }
+              if (!merged.length && !noteHits.length) {
                 if (errors.length === cols.length) {
                   return `全部 ${cols.length} 个资料库检索失败：${errors[0].message}`;
                 }
@@ -597,7 +619,25 @@ export function installAgentLayer({ ctx, callDaemon, settings, log, scope = null
               }
               merged.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
               if (errors.length) degraded.add('partial_errors');
-              data = { results: merged.slice(0, k), degraded: [...degraded] };
+              const qNote = Math.max(
+                0,
+                Math.min(noteHits.length, k >= 4 ? Math.floor(k * 0.25) : 0)
+              );
+              const sourceHits = merged.slice(0, k - qNote);
+              const out = [];
+              let si = 0;
+              let ni = 0;
+              while (out.length < k && (si < sourceHits.length || ni < qNote)) {
+                if (si < sourceHits.length) out.push(sourceHits[si++]);
+                if (ni < qNote && (si % 3 === 0 || si >= sourceHits.length)) {
+                  out.push(noteHits[ni++]);
+                }
+              }
+              data = {
+                results: out,
+                sections: { sources: sourceHits, notes: noteHits.slice(0, qNote) },
+                degraded: [...degraded],
+              };
             } else {
               data = await callDaemon(
                 'GET',
@@ -641,6 +681,17 @@ export function installAgentLayer({ ctx, callDaemon, settings, log, scope = null
               if (!slug) return '需要给 slug 或 doc_id。';
               const found = await findDocBySlug(slug, pick);
               if (!found) {
+                try {
+                  const note = await callDaemon(
+                    'GET',
+                    `/notes/by-slug/${encodeURIComponent(slug)}`,
+                  );
+                  const text = `${note.title || slug} [[${note.slug || slug}]] · 笔记\n\n${note.body || ''}${note.truncated ? '\n\n（已截断）' : ''}`;
+                  recordActivity(exec, 'kb_get', text);
+                  return text;
+                } catch (err) {
+                  // 不是笔记，按资料缺失处理。
+                }
                 return pick.locked
                   ? `「${pick.collectionName}」里没有 slug 为 ${slug} 的资料（本会话限定在这个库）。`
                   : `资料库里没有 slug 为 ${slug} 的资料。`;
@@ -654,7 +705,19 @@ export function installAgentLayer({ ctx, callDaemon, settings, log, scope = null
               params.set('page', String(Math.min(1000000, Math.max(1, Number(input.page) || 1))));
               params.set('pages', String(Math.min(20, Math.max(1, Number(input.pages) || 1))));
             }
-            const data = await callDaemon('GET', `/docs/${encodeURIComponent(docId)}?${params}`);
+            let data;
+            try {
+              data = await callDaemon('GET', `/docs/${encodeURIComponent(docId)}?${params}`);
+            } catch (err) {
+              try {
+                const note = await callDaemon('GET', `/notes/${encodeURIComponent(docId)}`);
+                const text = `${note.title || docId} [[${note.slug || docId}]] · 笔记\n\n${note.body || ''}${note.truncated ? '\n\n（已截断）' : ''}`;
+                recordActivity(exec, 'kb_get', text);
+                return text;
+              } catch (noteErr) {
+                throw err;
+              }
+            }
             const cite = hasPage ? `[[${data.slug}#${data.page}]]` : `[[${data.slug}]]`;
             // 跨库模式下标出这个 slug 落在哪个库，方便继续 kb_search 时限定范围。
             const tag = !pick.locked && !pick.explicit && where ? `〔${where}〕` : '';
@@ -742,6 +805,9 @@ export function installAgentLayer({ ctx, callDaemon, settings, log, scope = null
             if (info.page_offset && info.page_offset.kind && info.page_offset.kind !== 'same') {
               lines.push(`页码偏移：${JSON.stringify(info.page_offset)}`);
             }
+            if (info.numbering === 'synthetic-pdf') {
+              lines.push('页号来源：合成页号（book = pdf），不是印刷页码；引用时请注明「合成页号」。');
+            }
             const pushAnchors = (anchors) => {
               if (!anchors.length) return;
               lines.push(
@@ -805,7 +871,6 @@ export function installAgentLayer({ ctx, callDaemon, settings, log, scope = null
                 enum: ['concept', 'session', 'plan', 'speculation', 'answer'],
                 description: '笔记类型，默认 concept',
               },
-              line: { type: 'string', description: '关联的学习线 id（可选）' },
               tags: { type: 'array', items: { type: 'string' }, description: '标签' },
               sources: {
                 type: 'array',
@@ -813,7 +878,11 @@ export function installAgentLayer({ ctx, callDaemon, settings, log, scope = null
                 description: '引用列表，如 ["C011#p49","bach_precepts_1994 p.49"]；会写成文末 [[...]]',
               },
               dedupe_key: { type: 'string', description: '幂等键（≤128 字）；同一 key 重复提交只保留一条笔记' },
-              collection: { type: 'string', description: '存到哪个资料库（默认第一个）' },
+              status: {
+                type: 'string',
+                enum: ['active', 'open', 'conjecture', 'refuted', 'superseded', 'archived'],
+                description: '生命周期状态，默认 active',
+              },
             },
             required: ['title', 'body'],
             additionalProperties: false,
@@ -824,36 +893,109 @@ export function installAgentLayer({ ctx, callDaemon, settings, log, scope = null
             const sources = (Array.isArray(input.sources) ? input.sources : [])
               .map((item) => String(item == null ? '' : item).trim().replace(/^\[\[|\]\]$/g, '').trim())
               .filter(Boolean);
-            let pick = await target(input.collection, exec);
-            // 没锁定、也没点名库时：正文引用只属于某一个库的话，就存到那个库——
-            // 否则「全部资料库」模式下笔记会一股脑落到第一个库。
-            if (!pick.locked && !pick.explicit && sources.length) {
-              const slug = sources[0].split('#')[0].split(/\s+/)[0].trim();
-              if (slug) {
-                const found = await findDocBySlug(slug, pick);
-                if (found) pick = { ...pick, collection: found.collectionId, collectionName: found.collectionName };
-              }
-            }
-            const sourceBlock = sources.length
-              ? `\n\n## 引用\n\n${sources.map((item) => `- [[${item}]]`).join('\n')}`
-              : '';
             const created = await callDaemon(
               'POST',
-              `/collections/${encodeURIComponent(pick.collection || '')}/notes`,
+              '/notes',
               {
-                store: pick.store,
                 title: input.title,
-                body: `${input.body || ''}${sourceBlock}`,
+                body: input.body || '',
                 type: input.type || 'concept',
-                line: input.line || null,
                 tags: Array.isArray(input.tags) ? input.tags : [],
+                sources,
+                status: input.status || null,
                 dedupe_key: input.dedupe_key || null,
               },
             );
             const text = created.duplicate_of
               ? `已有同 dedupe_key 的笔记「${created.title || input.title}」（note_id ${created.note_id}），没有重复创建。`
-              : `已存为笔记「${created.title || input.title}」（note_id ${created.note_id}，资料库 ${pick.collectionName || pick.collection}${created.slug ? `，引用 [[${created.slug}]]` : ''}）。`;
+              : `已存为笔记「${created.title || input.title}」（note_id ${created.note_id}${created.slug ? `，引用 [[${created.slug}]]` : ''}）。`;
             recordActivity(exec, 'kb_note_save', text);
+            return text;
+          },
+        },
+        { when },
+      ),
+    );
+
+    disposes.push(
+      tools.register(
+        {
+          name: 'kb_note_append',
+          description:
+            '向已有笔记末尾追加一段内容；服务端按 base_rev 防并发，不覆盖原文。',
+          parameters: {
+            type: 'object',
+            properties: {
+              note_id: { type: 'string', description: '目标笔记 id' },
+              body: { type: 'string', description: '追加的 markdown' },
+              sources: { type: 'array', items: { type: 'string' }, description: '追加引用的来源' },
+            },
+            required: ['note_id', 'body'],
+            additionalProperties: false,
+          },
+          output: { schema: { type: 'string' }, render: (args, value) => textBlocks(value) },
+          execute: async (args, exec) => {
+            const input = args || {};
+            const noteId = String(input.note_id || '').trim();
+            const note = await callDaemon('GET', `/notes/${encodeURIComponent(noteId)}`);
+            const oldBody = String(note.body || '');
+            const addition = `\n\n---\n\n${input.body || ''}`;
+            const updated = await callDaemon('PATCH', `/notes/${encodeURIComponent(noteId)}`, {
+              body: oldBody + addition,
+              base_rev: note.rev,
+            });
+            const text = `已追加到笔记「${note.title || note.slug || noteId}」（note_id ${noteId}，rev ${updated.rev}）。`;
+            recordActivity(exec, 'kb_note_append', text);
+            return text;
+          },
+        },
+        { when },
+      ),
+    );
+
+    disposes.push(
+      tools.register(
+        {
+          name: 'kb_note_patch',
+          description:
+            '局部更新笔记的标题/正文/tags/类型/状态；不改引用归属，服务端按 base_rev 防并发。',
+          parameters: {
+            type: 'object',
+            properties: {
+              note_id: { type: 'string', description: '目标笔记 id' },
+              title: { type: 'string', description: '新标题' },
+              body: { type: 'string', description: '完整新正文' },
+              tags: { type: 'array', items: { type: 'string' }, description: '新标签' },
+              type: {
+                type: 'string',
+                enum: ['concept', 'session', 'plan', 'speculation', 'answer'],
+                description: '新类型',
+              },
+              status: {
+                type: 'string',
+                enum: ['active', 'open', 'conjecture', 'refuted', 'superseded', 'archived'],
+                description: '新生命周期状态',
+              },
+            },
+            required: ['note_id'],
+            additionalProperties: false,
+          },
+          output: { schema: { type: 'string' }, render: (args, value) => textBlocks(value) },
+          execute: async (args, exec) => {
+            const input = args || {};
+            const noteId = String(input.note_id || '').trim();
+            const note = await callDaemon('GET', `/notes/${encodeURIComponent(noteId)}`);
+            const patch = {};
+            for (const key of ['title', 'body', 'tags', 'type', 'status']) {
+              if (input[key] !== undefined) patch[key] = input[key];
+            }
+            if (!Object.keys(patch).length) {
+              return '没有可修改的字段。';
+            }
+            patch.base_rev = note.rev;
+            const updated = await callDaemon('PATCH', `/notes/${encodeURIComponent(noteId)}`, patch);
+            const text = `已更新笔记「${updated.title || note.title || noteId}」（rev ${updated.rev}）。`;
+            recordActivity(exec, 'kb_note_patch', text);
             return text;
           },
         },
@@ -863,7 +1005,7 @@ export function installAgentLayer({ ctx, callDaemon, settings, log, scope = null
   }
 
   // 注意这里不能写 ctx.systemPrompt：未声明 inject 的宿主会直接抛，反而把整个 agent 层带下去。
-  log('agent-layer-installed', { tools: 4, prompt: Boolean(systemPrompt), toolsService: Boolean(tools) });
+  log('agent-layer-installed', { tools: 6, prompt: Boolean(systemPrompt), toolsService: Boolean(tools) });
 
   } catch (err) {
     disposeAll();

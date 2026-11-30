@@ -129,7 +129,8 @@ def make_text_pdf(path, folios=None, title="A Test Book of Cadences",
         ]
         for k, line in enumerate(lines):
             page.insert_text((72, body_top + k * 22), line, fontsize=11)
-        page.insert_text((285, 800), "p.%d" % folio, fontsize=9)
+        if folio is not None:
+            page.insert_text((285, 800), "p.%d" % folio, fontsize=9)
     doc.save(path)
     doc.close()
 
@@ -503,6 +504,70 @@ def test_offset_page_map():
         run.close()
 
 
+def test_synthetic_page_numbering():
+    """无印刷页码的 PDF 必须退配合成页号，而不是判成 markers:missing。"""
+    pdf = os.path.join(TMP, "no-folio.pdf")
+    make_text_pdf(pdf, folios=[None, None, None, None, None, None])
+    run = Run("col", pdf, os.path.join(TMP, "run-no-folio"))
+    try:
+        prep = run.prepare()
+        plan = prep["plan"]
+        eq("无页码 plan.numbering 默认 auto", plan.get("numbering"), "auto")
+        run.batch(plan)
+        a = run.assemble(plan)
+        eq("合成页号 book_page", [r["book_page"] for r in a["page_map"]],
+           [1, 2, 3, 4, 5, 6])
+        check("合成页号 source=synthetic",
+              all(r["source"] == "synthetic" for r in a["page_map"]))
+        eq("合成页标序列", PAGE_RE.findall(a["md"]),
+           [str(i) for i in range(1, 7)])
+        eq("合成 frontmatter numbering",
+           a["frontmatter"].get("numbering"), "synthetic-pdf")
+        check("合成 page_offset 明确说明",
+              "合成页号" in a["frontmatter"]["page_offset"],
+              a["frontmatter"]["page_offset"])
+        check("合成页面说明", "不是纸书页码" in a["md"])
+        eq("合成 anchor 书页", a["anchors"][0]["page"], 2)
+        qa = run.qa()
+        eq("合成 QA 页数守恒",
+           checks_by_id(qa)["page_conservation"]["ok"], True)
+        eq("合成 QA 页码单调",
+           checks_by_id(qa)["page_monotonic"]["ok"], True)
+    finally:
+        run.close()
+
+    # 显式 folio：不伪造，仍保留未知页标（供阶段 2 人工处理）。
+    run = Run("col", pdf, os.path.join(TMP, "run-no-folio-strict"))
+    try:
+        prep = run.prepare()
+        plan = prep["plan"]
+        plan["numbering"] = "folio"
+        run.batch(plan)
+        a = run.assemble(plan)
+        check("folio 严格模式不合成",
+              all(r["book_page"] is None for r in a["page_map"]))
+        check("folio 严格模式保留未知页标", "〔p.??/pdf.1〕" in a["md"])
+    finally:
+        run.close()
+
+    # 显式 synthetic：即使有印刷页码，也按 PDF 页号统一编号。
+    pdf2 = os.path.join(TMP, "folio-synthetic.pdf")
+    make_text_pdf(pdf2, folios=[5, 6, 7, 8, 9, 10])
+    run = Run("col", pdf2, os.path.join(TMP, "run-force-synthetic"))
+    try:
+        prep = run.prepare()
+        plan = prep["plan"]
+        plan["numbering"] = "synthetic"
+        run.batch(plan)
+        a = run.assemble(plan)
+        eq("显式合成页标", PAGE_RE.findall(a["md"]),
+           [str(i) for i in range(1, 7)])
+        eq("显式合成 book_page", [r["book_page"] for r in a["page_map"]],
+           [1, 2, 3, 4, 5, 6])
+    finally:
+        run.close()
+
+
 def test_page_map_order_guard():
     """目录页的条目页码能凑出假分段；与页序冲突时必须丢支持度小的那段。"""
     from server.ocr.run import _drop_order_conflicts, folio_digits
@@ -749,6 +814,87 @@ def test_cover_page_and_header_band():
                 "author": "A", "year": 2020}
         md, _anchors, _stats = run._render_markdown(plan, out, meta)
         check("天头页码不进正文", "\n22\n" not in md, md)
+    finally:
+        run.close()
+
+
+def test_folio_decorations_and_columns():
+    """装饰页码、谱面成排数字、单页双语双栏的收发边界。"""
+    from server.ocr.run import column_gutter
+
+    pdf = build_text_pdf("design.pdf")
+    run = Run("col", pdf, os.path.join(TMP, "run-design"))
+
+    def line(text, x, y, w, h=0.02, size=None):
+        return {"text": text, "x": x, "y": y, "h": h, "w": w,
+                "conf": 1.0, "size": size or h}
+
+    def body_lines(x=0.10, w=0.80):
+        return [line("Body line %d of ordinary prose for weight." % i,
+                     x, 0.20 + 0.04 * i, w, 0.018) for i in range(3)]
+
+    try:
+        # 1) reber 式两侧破折号页码："- 46 -" 要认成 46，且不留在正文。
+        decorated = body_lines() + [line("- 46 -", 0.44, 0.09, 0.09, 0.016)]
+        rec = {"page": 50, "lines": decorated, "text": "", "chars": 1}
+        eq("装饰页码识别", [c[0] for c in run._folio_candidates(rec)], [46])
+        items = run._page_items(rec, set(), {}, spread=False)
+        body = " ".join(i["text"] for i in items
+                        if i["kind"] in ("para", "heading"))
+        check("装饰页码不留在正文", "46" not in body, body[:80])
+
+        # 2) 谱例页成排的数字低音（insanguine p8 那种一行 10 个）：不当页码，
+        #    也不从正文整行删掉——删错比留着贵。
+        row = [line("Ogni volta, che il partimento ha #6a e b", 0.06, 0.045,
+                    0.42, 0.018),
+               line("Every time the partimento has a #6th and", 0.51, 0.045,
+                    0.42, 0.018)]
+        nums = ["35", "65", "39", "65", "39", "65", "39", "63"]
+        row += [line(n, 0.27 + 0.04 * i, 0.87, 0.009, 0.032)
+                for i, n in enumerate(nums)]
+        rec_row = {"page": 8, "lines": row, "text": "", "chars": 1}
+        check("成排数字不当页码", run._folio_candidates(rec_row) == [],
+              run._folio_candidates(rec_row))
+        row_items = run._page_items(rec_row, set(), {}, spread=False)
+        row_body = " ".join(i["text"] for i in row_items
+                            if i["kind"] in ("para", "heading"))
+        eq("成排数字不从正文删", sum(1 for n in nums if n in row_body), 8)
+
+        # 3) 孤立页码（哪怕贴页脚）仍要认。
+        solo = body_lines() + [line("58", 0.48, 0.87, 0.03, 0.016)]
+        eq("孤立页脚页码仍认",
+           [c[0] for c in run._folio_candidates(
+               {"page": 58, "lines": solo, "text": "", "chars": 1})], [58])
+
+        # 4) 单页双语双栏：栏缝在 0.49 附近，出稿先整栏意文再整栏英文。
+        paired = []
+        for i in range(6):
+            y = 0.15 + 0.05 * i
+            paired.append(line("Italian prose line %d about cadences." % i,
+                               0.06, y, 0.42, 0.018))
+            paired.append(line("English prose line %d about cadences." % i,
+                               0.51, y, 0.42, 0.018))
+        gutter = column_gutter(paired)
+        check("双栏栏缝", gutter is not None and 0.45 < gutter < 0.56, gutter)
+        rec_col = {"page": 30, "book_page": 30, "lines": paired,
+                   "text": "", "chars": 1}
+        col_items = run._page_items(rec_col, set(), {}, spread=False)
+        joined = " ".join(i["text"] for i in col_items
+                          if i["kind"] in ("para", "heading"))
+        check("先左栏后右栏",
+              joined.index("Italian prose line 0")
+              < joined.index("English prose line 0"), joined[:120])
+
+        # 5) 逐行交替双语（paisiello 那种整行横跨版心）：不能按 x 切栏。
+        alternating = []
+        for i in range(5):
+            alternating.append(line(
+                "Italian alternating line %d spanning the measure." % i,
+                0.18, 0.20 + 0.06 * i, 0.66, 0.018))
+            alternating.append(line(
+                "English alternating line %d spanning the measure." % i,
+                0.18, 0.232 + 0.06 * i, 0.66, 0.018))
+        eq("逐行双语不切栏", column_gutter(alternating), None)
     finally:
         run.close()
 
@@ -1183,11 +1329,13 @@ def main():
             run.close()
 
             test_offset_page_map()
+            test_synthetic_page_numbering()
             test_spread_page_map()
             test_spread_edges_and_dedupe()
             test_cover_page_and_header_band()
             test_page_map_order_guard()
             test_caption_not_running_head()
+            test_folio_decorations_and_columns()
             test_cancel_active()
             test_allow_missing()
             test_scan_and_engines()

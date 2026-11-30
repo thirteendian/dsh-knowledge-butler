@@ -271,6 +271,43 @@
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
 }
 
+.kbr-page-wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.kbr-anno-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.kbr-anno {
+  position: absolute;
+  display: block;
+  border: 1px solid rgba(236, 111, 26, 0.62);
+  background: rgba(236, 111, 26, 0.08);
+  border-radius: 2px;
+  box-sizing: border-box;
+}
+
+.kbr-anno-header,
+.kbr-anno-footer {
+  border-color: rgba(64, 128, 255, 0.5);
+  background: rgba(64, 128, 255, 0.07);
+}
+
+.kbr-anno-caption {
+  border-color: rgba(24, 160, 88, 0.55);
+  background: rgba(24, 160, 88, 0.07);
+}
+
+.kbr-anno-score {
+  border-color: rgba(215, 55, 95, 0.58);
+  background: rgba(215, 55, 95, 0.06);
+}
+
 /* ---------- 加载与失败 ---------- */
 .kbr-loading {
   position: absolute;

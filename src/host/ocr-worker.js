@@ -142,16 +142,66 @@ export function stage1Prompt(batch, settings, repo = PLUGIN_ROOT, cwd = OCR_WORK
 
 export function stage2Prompt(batch, settings) {
   const books = batch.books || [];
-  return [
-    '# 任务：OCR 阶段 2（红标分诊 → 逐本复核 → 归档）',
+  const round = Number(batch.stage2_round) || 1;
+  const reopened = books.filter((book) => Number(book.reopened_round) === round);
+  const previous = books.filter((book) => book.previous_round
+    && Number(book.previous_round.round) === round - 1);
+  const archived = books.filter((book) => book.status === 'archived').length;
+  const findingIds = (book) => {
+    const verify = (book.previous_round || {}).verify || {};
+    const ids = (verify.findings || []).map((item) => item && item.id).filter(Boolean);
+    if (ids.length) return ids.join(', ');
+    return (verify.blocking || []).join(', ') || '无 structured finding';
+  };
+  const priorLine = (book) => {
+    const prev = book.previous_round || {};
+    const reason = String(prev.park_reason || '').replace(/\s+/g, ' ').slice(0, 260);
+    const qa = prev.qa && prev.qa.summary ? prev.qa.summary : '未知';
+    return `- \`${book.slug || book.doc_id}\`：第 ${prev.round} 轮 parked，`
+      + `fix ${prev.fixes_count || 0}、QA ${qa}；findings: ${findingIds(book)}。`
+      + (reason ? `上一轮结论：${reason}` : '');
+  };
+  const lines = [
+    round > 1
+      ? `# 任务：OCR 阶段 2 · 第 ${round} 轮（重开复核，不是从零开始）`
+      : '# 任务：OCR 阶段 2（红标分诊 → 逐本复核 → 归档）',
     '',
     `批次：\`${batch.id}\`，共 ${books.length} 本。整批 OCR 已跑完；失败的书已经标出来。`,
+  ];
+  if (round > 1) {
+    lines.push(
+      '',
+      `这是第 ${round} 轮复核：上一轮已归档 ${archived} 本，`
+      + `本轮重开 ${reopened.length} 本。只处理 \`reopened_round === ${round}\` 的书；`
+      + '已归档、未重开的书不要重新看。',
+      '',
+      '## 上一轮交接（先读，别重做）',
+      ...previous.map(priorLine),
+      '',
+      '## 本轮是增量复核',
+      '- 先 `kb_ocr_batch_info`，从每本书的 `previous_round` 读上一轮的 park 原因、verify findings、fix 数和 QA；`kb_ocr_review` 也会返回 `previous_round`。',
+      '- 上一轮已经确认的 A/B/C/D 结论直接继承；除非页图证据明确推翻，否则不要重新抽页、不要重新分类、不要重复上一轮的长篇论证。',
+      '- 对上一轮的每个 finding：如果本轮还没对该书做任何 fix/reassemble，直接沿用 `previous_round.verify`（md 未变，结论仍有效），不要为了“确认”再跑一遍 verify；只有你改过这本书，或怀疑上一轮结果已过期，才重新 `kb_ocr_verify`。',
+      '- 如果只是 `carried_over` park，不需要新的 verify；如果要 release/archive，必须先对当前 md 跑一次 verify（archive 需要当前 verify 绑定），再走放行/归档。',
+      '- 上一轮如果是 `markers:missing`：先看 page_map 的 `book_page` 是否全空。整本没有印刷页码（NO_FOLIO）时，直接调 `kb_ocr_page_map`（numbering=synthetic）用已有页缓存重建页标，再 `kb_ocr_verify`；不要直接 park。',
+      '- 上一轮如果是 `duplicates:confirmed`/`suspected`：先抽两页正文与页图核对，确认是同版式模板（固定双语标题、三谱表标签、连续规则页）后，调 `kb_ocr_duplicates`（decision=not_duplicate）解除误报，再 verify；真是重复页才 park。',
+      '- 只有页图损坏、真正的缺页、确认重复页、NUL 这类无法靠页级修复的硬项才 park；park 前必须至少试过 page_map 重建或一条页级 fix，不能因为“沿用上一轮”就直接 park。',
+      '- 可放行项在 park reason 里写 `release_ready: <finding id>`，并给出为什么人工可以接受；不要自行 release/archive，等人在「待处理」里放行。',
+      '- 本轮目标是减少上一轮未解决 finding、补上可修的页级问题，不是把 QA 凑成 6/6，也不是把上一轮的结论再写一遍。',
+      '- 一本书必须走到 archive 或 park 才换下一本；不要因为“先汇报”或某一项 QA 未过就整本放弃，先把能修的修完，再决定 park。',
+    );
+  }
+  lines.push(
     '',
     '## 你可以用的工具',
     '- `mcp__kb__kb_ocr_batch_info`：批次与每本书的 status（ocr_done / failed / archived / parked）。',
     '- `mcp__kb__kb_ocr_review`：拿一本书的当前 `book.md`、page_map、QA、anchors、已有修补；长书用 `offset`/`limit` 分页，或直接 `read` 返回的 `md_path`。',
     '- `mcp__kb__kb_ocr_page` 的 `source` 会标 `text_layer` 或 `ocr`：`text_layer` 页的问题通常是断行/页眉/页码，不是识别错字；不要把文本层页的红标都当成 OCR 引擎失败。',
     '- `mcp__kb__kb_ocr_page`：拿某一页的识别文本 + 页图绝对路径（用 `read_image` 看图；`read` 可能把 PNG 当二进制拒掉）。`page` 是书页码；只知道 PDF 页码时传 `pdf_page`，返回里会同时给 `book_page`/`pdf_page`。',
+    '- `mcp__kb__kb_ocr_annotate`：给页内的图题/表题/手写/谱例区域补标注（`pdf_page` + `kind` + `bbox` + `text`）；只写运行目录，归档进 `meta.ocr.page_annotations`，阅读器会叠加高亮。不要用它替代正文修补。',
+    '- `mcp__kb__kb_ocr_page_map`：用已有页缓存重新组稿，给整本无印刷页码的旧 run 补合成页号（`numbering=synthetic`）；不重跑 OCR、不改原 PDF。重建后再 verify。',
+    '- `mcp__kb__kb_ocr_duplicates`：登记重复页对的人工判断（`not_duplicate`/`keep_both`），解除同版式模板的 aHash 误报；不删页。',
+    '- `mcp__kb__kb_ocr_aux_audit`：审计库里是否出现辅助 PDF/旁路文件；`ok=false` 先报告，不自行删原件。',
     '- `mcp__kb__kb_ocr_fix`：登记修补，`{page, find, replace}` 或 `{page, text}`；`page` 是书页码（与 `kb_ocr_page` 的 `page` 一致）。',
     '- `mcp__kb__kb_ocr_reassemble`：应用修补并重跑 QA。',
     '- `mcp__kb__kb_ocr_verify`：归档前自检页标/书页数、重复扫描、missed fix、NUL、QA；`ok=True` 才能归档。',
@@ -165,11 +215,14 @@ export function stage2Prompt(batch, settings) {
     '- 95% 不是法律；有些书永远到不了 95%，但按页检索正常；有些书 99%，却把整页图当成了正文。',
     '',
     '## 1. 八步分诊（逐本，串行）',
-    '1. `kb_ocr_batch_info` 列出所有书；对每本 `status === "ocr_done"` 的书：',
+    round > 1
+      ? `1. \`kb_ocr_batch_info\` 只挑 \`reopened_round === ${round}\` 的书；先读 \`previous_round\`；`
+      : '1. `kb_ocr_batch_info` 列出所有书；对每本 `status === "ocr_done"` 的书：',
     '2. `kb_ocr_review` 拿 MD、page_map、QA、anchors、已有 fixes；先读 QA 数字与未解析列表。',
     '3. 抽 3 条未解析项（不要只看第一条）；用 `kb_ocr_page` 回原页，`read` 看页图，肉眼问题注/标题/图题/表题长什么样。',
     '4. 归类为 A/B/C/D（见下）；判断是「一类问题」还是「一个实例」。',
     '5. 只修类，不修实例；修完只重建受影响的书，但要核对全批/全库计数有没有漂移。',
+    '5a. 若 findings 只有 `markers:missing` 且 page_map 无 book_page，先 `kb_ocr_page_map` synthetic；若只有 confirmed/suspected 重复且已核实同版式，先 `kb_ocr_duplicates` not_duplicate。处理完重新 `kb_ocr_verify`，不要直接 park。',
     '6. 用 `kb_ocr_fix` 登记修补（`find` 必须在本页唯一命中；不要带页标）→ `kb_ocr_reassemble` → 看 QA 与 `missed`；同页多条 fix 要逐条确认都生效。',
     '7. 先 `kb_ocr_verify`：`ok=True` 才 `kb_ocr_archive`；若 `missed` 非空、页面重复、NUL、页标数不等于书页数，先修或 `kb_ocr_park`，不要硬归档。',
     '- 如果 `verify.ok=false` 且只剩可豁免项（suspected duplicates、QA 单项、reference_resolution 等），不要自行放行：直接 `kb_ocr_park`，在 reason 里列出 finding id，等人从「待处理」界面逐项 release 后再归档。硬项（confirmed duplicates、页标数、NUL、missed fix）永远不能靠 release 绕过。',
@@ -202,7 +255,8 @@ export function stage2Prompt(batch, settings) {
     '- `archive` 传 `force` 会被拒绝：force 只在批次创建时显式开启；阶段 2 不能自行绕过 QA/verify。',
     '- 每本处理完在回复里记一行：书、状态、fix 数、QA、边界；不要报虚假成功率。',
     '- 全部书处理完后汇总：归档 N 本、park M 本、failed K 本，按 A/B/C/D 列原因。',
-  ].join('\n');
+  );
+  return lines.join('\n');
 }
 
 export function installOcrWorker({ ctx, callDaemon, settings, log = () => {} }) {

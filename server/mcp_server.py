@@ -588,46 +588,14 @@ def find_doc_location(client: DaemonClient, doc_id):
 
 
 def find_note_location(client: DaemonClient, note_id):
-    """按 note_id 在全部 store/collection 的笔记列表里查找位置。"""
-    for store_obj in list_stores(client):
-        for coll in list_collections(client, store_obj.get("store_id")):
-            path = "/collections/%s/notes" % urlparse.quote(
-                str(coll.get("collection_id")), safe=""
-            )
-            try:
-                data = client.request("GET", path, query={"store": store_obj.get("store_id")})
-            except ToolError:
-                continue
-            for note in data.get("notes") or []:
-                if str(note.get("note_id")) == str(note_id):
-                    return store_obj, coll
+    """兼容旧调用；全局笔记已经不再需要定位 store/collection。"""
     return None
 
 
 def get_note(client: DaemonClient, note_id, store=None):
-    """读取笔记；缺 store 时先按默认 store 读，404 再全库定位。"""
+    """读取全局笔记；store 参数仅保留兼容，不参与定位。"""
     path = "/notes/%s" % urlparse.quote(str(note_id), safe="")
-    if store:
-        return client.request(
-            "GET", path, query={"store": store}
-        )
-    try:
-        return client.request("GET", path)
-    except ToolError as exc:
-        if exc.code != "not_found":
-            raise
-    location = find_note_location(client, note_id)
-    if not location:
-        raise ToolError("not_found", "找不到笔记「%s」" % note_id)
-    store_obj, coll = location
-    return client.request(
-        "GET",
-        path,
-        query={
-            "store": store_obj.get("store_id"),
-            "collection": coll.get("collection_id"),
-        },
-    )
+    return client.request("GET", path)
 
 
 def list_lines(client: DaemonClient, store_id, collection_id):
@@ -835,6 +803,32 @@ def tool_kb_search(args, client):
     line = _str_arg(args, "line")
     debug = _bool_arg(args, "debug", False)
     all_collections = _bool_arg(args, "all_collections", False)
+    include_superseded = _bool_arg(args, "include_superseded", False)
+    status = _str_arg(args, "status")
+    expand_links = _bool_arg(args, "expand_links", False)
+
+    if target == "notes":
+        data = client.request(
+            "GET",
+            "/notes/search",
+            query={
+                "q": query,
+                "k": k,
+                "mode": mode,
+                "debug": debug,
+                "include_superseded": include_superseded,
+                "status": status,
+                "expand_links": expand_links,
+            },
+            timeout=HTTP_SEARCH_TIMEOUT,
+        )
+        if not data.get("results"):
+            detail = "、".join(data.get("degraded") or []) or "无命中"
+            raise ToolError(
+                "no_match",
+                "全局笔记中没有检索到「%s」（%s）；不要编造引用。" % (query, detail),
+            )
+        return data
 
     if all_collections:
         store_obj = resolve_store(client, args.get("store"))
@@ -857,9 +851,12 @@ def tool_kb_search(args, client):
                         "q": query,
                         "k": k,
                         "mode": mode,
-                        "target": target,
+                        "target": "sources" if target == "all" else target,
                         "line": line,
                         "debug": debug,
+                        "include_superseded": include_superseded,
+                        "status": status,
+                        "expand_links": expand_links,
                     },
                     timeout=HTTP_SEARCH_TIMEOUT,
                 )
@@ -882,7 +879,46 @@ def tool_kb_search(args, client):
             for flag in data.get("degraded") or []:
                 degraded.add(str(flag))
         merged.sort(key=lambda row: float(row.get("score") or 0), reverse=True)
-        merged = merged[:k]
+        note_hits = []
+        if target == "all":
+            q_note = int(k * 0.25) if k >= 4 else 0
+            if q_note:
+                try:
+                    notes_data = client.request(
+                        "GET",
+                        "/notes/search",
+                        query={
+                            "q": query,
+                            "k": q_note,
+                            "mode": mode,
+                            "debug": debug,
+                            "include_superseded": include_superseded,
+                            "status": status,
+                            "expand_links": expand_links,
+                        },
+                        timeout=HTTP_SEARCH_TIMEOUT,
+                    )
+                    note_hits = list(notes_data.get("results") or [])[:q_note]
+                    for flag in notes_data.get("degraded") or []:
+                        degraded.add(str(flag))
+                except ToolError as exc:
+                    if exc.code != "no_match":
+                        raise
+            source_hits = merged[: max(1, k - len(note_hits))] if merged else []
+            merged = []
+            si = ni = 0
+            while len(merged) < k and (si < len(source_hits) or ni < len(note_hits)):
+                if si < len(source_hits):
+                    merged.append(source_hits[si])
+                    si += 1
+                if ni < len(note_hits) and (si % 3 == 0 or si >= len(source_hits)):
+                    merged.append(note_hits[ni])
+                    ni += 1
+                if si >= len(source_hits) and ni >= len(note_hits):
+                    break
+            merged = merged[:k]
+        else:
+            merged = merged[:k]
         if errors:
             degraded.add("partial_errors")
         if not merged:
@@ -984,7 +1020,11 @@ def _slice_by_page(text, page, pages):
 def tool_kb_get(args, client):
     doc_id = _str_arg(args, "doc_id")
     slug = _str_arg(args, "slug")
-    chunk_id = _int_arg(args, "chunk_id", None, 1)
+    raw_chunk = args.get("chunk_id")
+    if isinstance(raw_chunk, str) and raw_chunk.strip():
+        chunk_id = raw_chunk.strip()
+    else:
+        chunk_id = _int_arg(args, "chunk_id", None, 1)
     page = _int_arg(args, "page", None, 1)
     pages = _int_arg(args, "pages", 1, 1, 50)
     max_chars = _int_arg(args, "max_chars", 6000, 1, 12000)
@@ -1049,9 +1089,25 @@ def tool_kb_get(args, client):
 
     location = None
     if not doc_id:
-        store_obj, coll, doc = find_doc_by_slug(client, slug, args.get("store"))
-        doc_id = doc.get("doc_id")
-        location = (store_obj, coll, doc)
+        try:
+            store_obj, coll, doc = find_doc_by_slug(client, slug, args.get("store"))
+            doc_id = doc.get("doc_id")
+            location = (store_obj, coll, doc)
+        except ToolError as exc:
+            if exc.code != "not_found":
+                raise
+            note = client.request(
+                "GET",
+                "/notes/by-slug/%s" % urlparse.quote(str(slug), safe=""),
+                timeout=HTTP_SEARCH_TIMEOUT,
+            )
+            text = str(note.get("body") or "")
+            if len(text) > max_chars:
+                text = text[:max_chars]
+                note["truncated"] = True
+            note["text"] = text
+            note.setdefault("citation", "[[%s]]" % note.get("slug"))
+            return note
     params = {}
     if location:
         params["store"] = location[0].get("store_id")
@@ -1075,7 +1131,25 @@ def tool_kb_get(args, client):
             timeout=HTTP_SEARCH_TIMEOUT,
         )
     except ToolError as exc:
-        if exc.code != "not_found" or location:
+        if exc.code != "not_found":
+            raise
+        try:
+            note = client.request(
+                "GET",
+                "/notes/%s" % urlparse.quote(str(doc_id), safe=""),
+                timeout=HTTP_SEARCH_TIMEOUT,
+            )
+            text = str(note.get("body") or "")
+            if len(text) > max_chars:
+                text = text[:max_chars]
+                note["truncated"] = True
+            note["text"] = text
+            note.setdefault("citation", "[[%s]]" % note.get("slug"))
+            return note
+        except ToolError as note_exc:
+            if note_exc.code != "not_found":
+                raise
+        if location:
             raise
         found = find_doc_location(client, doc_id)
         if not found:
@@ -1193,37 +1267,32 @@ def tool_kb_outline(args, client):
 
 
 def tool_kb_note_list(args, client):
-    store_obj, coll = resolve_collection(
-        client, args.get("store"), args.get("collection")
-    )
-    line = _str_arg(args, "line")
     note_type = _enum_arg(
         args, "type", ("concept", "session", "plan", "speculation", "answer")
     )
     tag = _str_arg(args, "tag")
     query = _str_arg(args, "query")
+    status = _str_arg(args, "status")
+    include_superseded = bool(args.get("include_superseded"))
     limit = _int_arg(args, "limit", 20, 1, 50)
     offset = _int_arg(args, "offset", 0, 0, 100000)
     data = client.request(
         "GET",
-        "/collections/%s/notes" % urlparse.quote(
-            str(coll.get("collection_id")), safe=""
-        ),
+        "/notes",
         query={
-            "store": store_obj.get("store_id"),
-            "line": line,
             "type": note_type,
             "q": query,
+            "tag": tag,
+            "status": status,
+            "include_superseded": 1 if include_superseded else None,
+            "limit": limit,
+            "offset": offset,
         },
     )
     notes = data.get("notes") or []
-    if tag:
-        notes = [note for note in notes if tag in (note.get("tags") or [])]
-    total = len(notes)
-    notes = notes[offset : offset + limit]
+    total = int(data.get("total") or len(notes))
     return {
-        "store": store_obj.get("name"),
-        "collection": coll.get("name"),
+        "scope": "global",
         "notes": notes,
         "total": total,
         "limit": limit,
@@ -1232,9 +1301,6 @@ def tool_kb_note_list(args, client):
 
 
 def tool_kb_note_sample(args, client):
-    store_obj, coll = resolve_collection(
-        client, args.get("store"), args.get("collection")
-    )
     n = _int_arg(args, "n", 3, 1, 5)
     note_type = _enum_arg(
         args, "type", ("concept", "session", "plan", "speculation", "answer")
@@ -1245,10 +1311,8 @@ def tool_kb_note_sample(args, client):
     seed = _int_arg(args, "seed", None)
     data = client.request(
         "GET",
-        "/collections/%s/notes" % urlparse.quote(
-            str(coll.get("collection_id")), safe=""
-        ),
-        query={"store": store_obj.get("store_id"), "type": note_type},
+        "/notes",
+        query={"type": note_type, "limit": 50},
     )
     candidates = []
     for note in data.get("notes") or []:
@@ -1269,7 +1333,7 @@ def tool_kb_note_sample(args, client):
     samples = []
     total_chars = 0
     for note in picked:
-        detail = get_note(client, note.get("note_id"), store_obj.get("store_id"))
+        detail = get_note(client, note.get("note_id"))
         body = str(detail.get("body") or "")
         if len(body) > 4000:
             body = body[:4000]
@@ -1282,7 +1346,6 @@ def tool_kb_note_sample(args, client):
                 "slug": detail.get("slug") or note.get("slug"),
                 "title": detail.get("title") or note.get("title"),
                 "type": note.get("type"),
-                "line": note.get("line"),
                 "tags": note.get("tags") or [],
                 "created_at": note.get("created_at"),
                 "citation": "[[%s]]"
@@ -1296,8 +1359,7 @@ def tool_kb_note_sample(args, client):
             }
         )
     return {
-        "store": store_obj.get("name"),
-        "collection": coll.get("name"),
+        "scope": "global",
         "notes": samples,
         "candidates": len(candidates),
         "seed": seed,
@@ -1402,6 +1464,14 @@ def tool_kb_stats(args, client):
             "invalid_collection", "找不到 collection「%s」" % collection_filter
         )
 
+    notes_index = {}
+    try:
+        notes_data = client.request("GET", "/notes", query={"limit": 1})
+        notes_index = notes_data.get("index") or {}
+        totals["notes"] = int(notes_index.get("notes") or 0)
+    except ToolError:
+        notes_index = {"index": "notes", "index_status": "missing"}
+
     health = {}
     try:
         health = client.request("GET", "/health")
@@ -1410,6 +1480,7 @@ def tool_kb_stats(args, client):
     return {
         "stores": tree,
         "totals": totals,
+        "notes_index": notes_index,
         "stale_collections": stale,
         "degraded": health.get("degraded") or [],
         "daemon": {
@@ -1423,11 +1494,6 @@ def tool_kb_stats(args, client):
 
 
 def tool_kb_note_create(args, client):
-    store_obj, coll = resolve_collection(
-        client, args.get("store"), args.get("collection")
-    )
-    if not args.get("collection"):
-        raise ToolError("bad_request", "缺少必填参数 collection")
     title = _str_arg(args, "title", required=True, max_len=200)
     body = _str_arg(args, "body", required=True)
     _bytes_check(body, "body", 200 * 1024)
@@ -1437,34 +1503,26 @@ def tool_kb_note_create(args, client):
         ("concept", "session", "plan", "speculation", "answer"),
         "concept",
     )
-    line = _str_arg(args, "line")
-    if line:
-        # daemon 只接受 line_id；允许调用方传标题，先解析成 id
-        line = get_line(client, store_obj, coll, line).get("line_id") or line
     tags = _str_list_arg(args, "tags", default=None) or []
     sources = _sources(args)
-    body_with_sources = body + _sources_block(sources)
-    _bytes_check(body_with_sources, "body", 200 * 1024)
+    status = _str_arg(args, "status", max_len=24) or None
     # 幂等键：同一个 key 重复提交只会有一条笔记（httpd 侧按唯一索引去重）。
     dedupe_key = _str_arg(args, "dedupe_key", max_len=128)
 
     data = client.request(
         "POST",
-        "/collections/%s/notes" % urlparse.quote(
-            str(coll.get("collection_id")), safe=""
-        ),
+        "/notes",
         body={
-            "store": store_obj.get("store_id"),
             "title": title,
-            "body": body_with_sources,
+            "body": body,
             "type": note_type,
-            "line": line,
             "tags": tags,
+            "sources": sources,
+            "status": status,
             "dedupe_key": dedupe_key,
         },
     )
-    data.setdefault("store", store_obj.get("name"))
-    data.setdefault("collection", coll.get("name"))
+    data.setdefault("scope", "global")
     data["sources"] = sources
     if data.get("slug"):
         data.setdefault("citation", "[[%s]]" % data["slug"])
@@ -1476,9 +1534,7 @@ def tool_kb_note_append(args, client):
     body = _str_arg(args, "body", required=True)
     _bytes_check(body, "body", 100 * 1024)
     sources = _sources(args)
-    store = _str_arg(args, "store")
-
-    note = get_note(client, note_id, store=store)
+    note = get_note(client, note_id)
     old_body = str(note.get("body") or "")
     rev = note.get("rev")
     if rev is None:
@@ -1489,14 +1545,7 @@ def tool_kb_note_append(args, client):
         _sources_block(sources),
     )
     new_body = old_body + addition
-    store_for_patch = store
-    if not store_for_patch:
-        location = find_note_location(client, note_id)
-        if location:
-            store_for_patch = location[0].get("store_id")
     patch_body = {"body": new_body, "base_rev": rev}
-    if store_for_patch:
-        patch_body["store"] = store_for_patch
     data = client.request(
         "PATCH",
         "/notes/%s" % urlparse.quote(str(note_id), safe=""),
@@ -1508,19 +1557,95 @@ def tool_kb_note_append(args, client):
     return data
 
 
-def tool_kb_capture(args, client):
-    store_obj, coll = resolve_collection(
-        client, args.get("store"), args.get("collection")
+def tool_kb_note_patch(args, client):
+    note_id = _str_arg(args, "note_id", required=True)
+    note = get_note(client, note_id)
+    rev = args.get("base_rev")
+    if rev is None:
+        rev = note.get("rev")
+    if rev is None:
+        raise ToolError("internal", "daemon 未返回笔记 rev，无法安全更新")
+    body = {}
+    if "body" in args and args.get("body") is not None:
+        body["body"] = _str_arg(args, "body", required=True)
+        _bytes_check(body["body"], "body", 200 * 1024)
+    if "title" in args and args.get("title") is not None:
+        body["title"] = _str_arg(args, "title", max_len=200)
+    if "tags" in args and args.get("tags") is not None:
+        body["tags"] = _str_list_arg(args, "tags", default=None) or []
+    if "type" in args and args.get("type") is not None:
+        body["type"] = _enum_arg(
+            args,
+            "type",
+            ("concept", "session", "plan", "speculation", "answer"),
+            "concept",
+        )
+    if "sources" in args and args.get("sources") is not None:
+        body["sources"] = _sources(args)
+    if "status" in args and args.get("status") is not None:
+        body["status"] = _str_arg(args, "status", max_len=24)
+    if not body:
+        raise ToolError("bad_request", "没有可修改的字段")
+    body["base_rev"] = rev
+    data = client.request(
+        "PATCH",
+        "/notes/%s" % urlparse.quote(str(note_id), safe=""),
+        body=body,
     )
-    if not args.get("collection"):
-        raise ToolError("bad_request", "缺少必填参数 collection")
+    data.setdefault("note_id", note_id)
+    data.setdefault("slug", note.get("slug"))
+    return data
+
+
+def tool_kb_note_delete(args, client):
+    note_id = _str_arg(args, "note_id", required=True)
+    note = get_note(client, note_id)
+    body = {}
+    if args.get("base_rev") is not None:
+        body["base_rev"] = args.get("base_rev")
+    data = client.request(
+        "DELETE",
+        "/notes/%s" % urlparse.quote(str(note_id), safe=""),
+        body=body or None,
+    )
+    data.setdefault("note_id", note_id)
+    data.setdefault("slug", note.get("slug"))
+    data["deleted"] = True
+    return data
+
+
+def tool_kb_note_claims(args, client):
+    query = {}
+    for key in ("domain", "slot", "status", "q"):
+        value = _str_arg(args, key, max_len=200)
+        if value:
+            query[key] = value
+    if args.get("note_id"):
+        query["note_id"] = _str_arg(args, "note_id", required=True)
+    if args.get("limit") is not None:
+        query["limit"] = int(args.get("limit"))
+    data = client.request("GET", "/claims", query=query or None)
+    data.setdefault("scope", "global")
+    return data
+
+
+def tool_kb_claim_contradictions(args, client):
+    query = {}
+    domain = _str_arg(args, "domain", max_len=100)
+    if domain:
+        query["domain"] = domain
+    if args.get("limit") is not None:
+        query["limit"] = int(args.get("limit"))
+    data = client.request("GET", "/claims/contradictions", query=query or None)
+    data.setdefault("scope", "global")
+    return data
+
+
+def tool_kb_capture(args, client):
     query = _str_arg(args, "query", required=True)
     answer = _str_arg(args, "answer", required=True)
     _bytes_check(answer, "answer", 100 * 1024)
     citations = _sources({"sources": args.get("citations")})
-    line = _str_arg(args, "line")
-    if line:
-        line = get_line(client, store_obj, coll, line).get("line_id") or line
     tags = _str_list_arg(args, "tags", default=None) or []
     title = _str_arg(args, "title", max_len=200) or (
         query.strip().splitlines()[0][:80] if query.strip() else "问答记录"
@@ -1534,20 +1659,15 @@ def tool_kb_capture(args, client):
     _bytes_check(body, "body", 200 * 1024)
     data = client.request(
         "POST",
-        "/collections/%s/notes" % urlparse.quote(
-            str(coll.get("collection_id")), safe=""
-        ),
+        "/notes",
         body={
-            "store": store_obj.get("store_id"),
             "title": title,
             "body": body,
             "type": "answer",
-            "line": line,
             "tags": tags,
         },
     )
-    data.setdefault("store", store_obj.get("name"))
-    data.setdefault("collection", coll.get("name"))
+    data.setdefault("scope", "global")
     data["citations"] = citations
     if data.get("slug"):
         data.setdefault("citation", "[[%s]]" % data["slug"])
@@ -1589,15 +1709,11 @@ def tool_kb_session_log(args, client):
 
     note = client.request(
         "POST",
-        "/collections/%s/notes" % urlparse.quote(
-            str(coll.get("collection_id")), safe=""
-        ),
+        "/notes",
         body={
-            "store": store_obj.get("store_id"),
             "title": "学习会话 · %s · %s" % (date, summary[:40]),
             "body": body,
             "type": "session",
-            "line": line_id,
             "tags": ["session"],
         },
     )
@@ -2281,6 +2397,62 @@ def tool_kb_ocr_reopen(args, client):
     return client.request("POST", _batch_url(batch_id, "/stage2/reopen"))
 
 
+def tool_kb_ocr_annotate(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    doc_id = _str_arg(args, "doc_id", required=True)
+    annotations = args.get("annotations")
+    if not isinstance(annotations, list) or not annotations:
+        raise ToolError("bad_request", "annotations 必须是非空数组")
+    return client.request("POST", _batch_url(
+        batch_id, "/books/%s/annotations" % urlparse.quote(str(doc_id), safe="")),
+        body={"annotations": annotations})
+
+
+def tool_kb_ocr_page_map(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    doc_id = _str_arg(args, "doc_id", required=True)
+    numbering = _str_arg(args, "numbering") or "synthetic"
+    if numbering not in ("auto", "folio", "synthetic"):
+        raise ToolError("bad_request", "numbering 只能是 auto / folio / synthetic")
+    return client.request("POST", _batch_url(
+        batch_id, "/books/%s/page-map" % urlparse.quote(str(doc_id), safe="")),
+        body={"numbering": numbering})
+
+
+def tool_kb_ocr_duplicates(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    doc_id = _str_arg(args, "doc_id", required=True)
+    pairs = args.get("pairs")
+    if not isinstance(pairs, list) or not pairs:
+        raise ToolError("bad_request", "pairs 必须是非空数组")
+    decision = _str_arg(args, "decision") or "not_duplicate"
+    if decision not in ("not_duplicate", "keep_both"):
+        raise ToolError("bad_request", "decision 只能是 not_duplicate / keep_both")
+    return client.request("POST", _batch_url(
+        batch_id, "/books/%s/duplicates" % urlparse.quote(str(doc_id), safe="")),
+        body={"pairs": pairs, "decision": decision,
+              "reason": _str_arg(args, "reason") or "",
+              "by": _str_arg(args, "by") or "local"})
+
+
+def tool_kb_ocr_aux_audit(args, client):
+    store = _str_arg(args, "store")
+    collection = _str_arg(args, "collection")
+    query = {}
+    if store:
+        query["store"] = store
+    if collection:
+        query["collection"] = collection
+    return client.request("GET", "/ocr/aux-audit" + (
+        ("?" + urlparse.urlencode(query)) if query else ""))
+
+
+def tool_kb_ocr_aux_cleanup(args, client):
+    return client.request("POST", "/ocr/aux-cleanup",
+                          body={"store": _str_arg(args, "store"),
+                                "collection": _str_arg(args, "collection")})
+
+
 TOOL_HANDLERS = {
     "kb_list": tool_kb_list,
     "kb_search": tool_kb_search,
@@ -2293,6 +2465,10 @@ TOOL_HANDLERS = {
     "kb_stats": tool_kb_stats,
     "kb_note_create": tool_kb_note_create,
     "kb_note_append": tool_kb_note_append,
+    "kb_note_patch": tool_kb_note_patch,
+    "kb_note_delete": tool_kb_note_delete,
+    "kb_note_claims": tool_kb_note_claims,
+    "kb_claim_contradictions": tool_kb_claim_contradictions,
     "kb_capture": tool_kb_capture,
     "kb_session_log": tool_kb_session_log,
     "kb_progress_update": tool_kb_progress_update,
@@ -2309,6 +2485,11 @@ TOOL_HANDLERS = {
     "kb_ocr_park": tool_kb_ocr_park,
     "kb_ocr_release": tool_kb_ocr_release,
     "kb_ocr_reopen": tool_kb_ocr_reopen,
+    "kb_ocr_annotate": tool_kb_ocr_annotate,
+    "kb_ocr_page_map": tool_kb_ocr_page_map,
+    "kb_ocr_duplicates": tool_kb_ocr_duplicates,
+    "kb_ocr_aux_audit": tool_kb_ocr_aux_audit,
+    "kb_ocr_aux_cleanup": tool_kb_ocr_aux_cleanup,
 }
 
 
@@ -2377,10 +2558,6 @@ TOOLS = [
                     "default": "all",
                     "description": "检索目标：资料/笔记/全部",
                 },
-                "line": {
-                    "type": "string",
-                    "description": "仅 notes 目标时按学习线过滤",
-                },
                 "k": {
                     "type": "integer",
                     "minimum": 1,
@@ -2399,6 +2576,20 @@ TOOLS = [
                     "default": False,
                     "description": "为 true 时附带 fts/vector/rerank 排序细节",
                 },
+                "include_superseded": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "笔记是否带出 superseded/archived/refuted",
+                },
+                "status": {
+                    "type": "string",
+                    "description": "只取某个笔记生命周期状态",
+                },
+                "expand_links": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "按 [[slug]] 一跳扩展笔记结果",
+                },
             },
             ["query"],
         ),
@@ -2406,7 +2597,7 @@ TOOLS = [
     {
         "name": "kb_get",
         "description": (
-            "按 doc_id / slug / chunk_id 取回原文片段（可按页），返回 text 与 citation；"
+            "按 doc_id / slug / chunk_id（或 ck_ 稳定 uid）取回原文片段（可按页），返回 text 与 citation；"
             "引用必须可复核，不得编造页码。"
         ),
         "inputSchema": _schema(
@@ -2429,9 +2620,8 @@ TOOLS = [
                     "description": "从 page 起连续取几页，默认 1",
                 },
                 "chunk_id": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "description": "分块 id；传了则忽略 doc_id/slug",
+                    "anyOf": [{"type": "integer", "minimum": 1}, {"type": "string"}],
+                    "description": "分块 id（新格式为 ck_ 稳定 uid；兼容旧整数）；传了则忽略 doc_id/slug",
                 },
                 "max_chars": {
                     "type": "integer",
@@ -2458,12 +2648,9 @@ TOOLS = [
     },
     {
         "name": "kb_note_list",
-        "description": "按学习线 / 类型 / 标签 / 关键词过滤笔记列表；只读。",
+        "description": "按类型 / 标签 / 关键词过滤全局笔记列表（跨所有 store）；只读。",
         "inputSchema": _schema(
             {
-                "store": STORE_PROP,
-                "collection": COLLECTION_PROP,
-                "line": LINE_PROP,
                 "type": {
                     "type": "string",
                     "enum": NOTE_TYPE_ENUM,
@@ -2471,6 +2658,22 @@ TOOLS = [
                 },
                 "tag": {"type": "string", "description": "按单个标签过滤"},
                 "query": {"type": "string", "description": "按标题/正文关键词过滤"},
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "active",
+                        "open",
+                        "conjecture",
+                        "refuted",
+                        "superseded",
+                        "archived",
+                    ],
+                    "description": "只列某一生命周期状态；默认不含 refuted/superseded/archived",
+                },
+                "include_superseded": {
+                    "type": "boolean",
+                    "description": "为真时连 refuted/superseded/archived 一起列出",
+                },
                 "limit": {
                     "type": "integer",
                     "minimum": 1,
@@ -2489,11 +2692,9 @@ TOOLS = [
     },
     {
         "name": "kb_note_sample",
-        "description": "随机抽取 n 份旧笔记（可复现 seed），用于风格与结构参考；每条正文不超过 4000 字。",
+        "description": "从全局笔记随机抽取 n 份旧笔记（可复现 seed），用于风格与结构参考；每条正文不超过 4000 字。",
         "inputSchema": _schema(
             {
-                "store": STORE_PROP,
-                "collection": COLLECTION_PROP,
                 "n": {
                     "type": "integer",
                     "minimum": 1,
@@ -2560,13 +2761,11 @@ TOOLS = [
     {
         "name": "kb_note_create",
         "description": (
-            "新建笔记（concept/session/plan/speculation/answer）；"
+            "新建全局笔记（concept/session/plan/speculation/answer）；笔记不属于任何资料库；"
             "sources 引用写入正文且必须可复核。"
         ),
         "inputSchema": _schema(
             {
-                "store": STORE_PROP,
-                "collection": dict(COLLECTION_PROP, description="collection 名称或 id（必填）"),
                 "title": {
                     "type": "string",
                     "minLength": 1,
@@ -2584,16 +2783,27 @@ TOOLS = [
                     "default": "concept",
                     "description": "笔记类型，默认 concept",
                 },
-                "line": dict(LINE_PROP, description="关联学习线; 可选"),
                 "tags": TAGS_PROP,
                 "sources": SOURCES_PROP,
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "active",
+                        "open",
+                        "conjecture",
+                        "refuted",
+                        "superseded",
+                        "archived",
+                    ],
+                    "description": "生命周期状态，默认 active",
+                },
                 "dedupe_key": {
                     "type": "string",
                     "maxLength": 128,
                     "description": "幂等键（可选）：同一个 key 重复提交只保留一条笔记",
                 },
             },
-            ["collection", "title", "body"],
+            ["title", "body"],
         ),
     },
     {
@@ -2615,12 +2825,101 @@ TOOLS = [
         ),
     },
     {
-        "name": "kb_capture",
-        "description": "把一次问答整理成 type=answer 笔记，正文包含问题、回答、引用与生成时间。",
+        "name": "kb_note_patch",
+        "description": (
+            "局部更新全局笔记（正文/标题/tags/type/sources/status 至少一项），"
+            "用 base_rev 保护并发写入。"
+        ),
         "inputSchema": _schema(
             {
-                "store": STORE_PROP,
-                "collection": dict(COLLECTION_PROP, description="collection 名称或 id（必填）"),
+                "note_id": {"type": "string", "description": "目标笔记 id"},
+                "body": {"type": "string", "description": "完整新正文，≤200KB"},
+                "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "新标题",
+                },
+                "tags": TAGS_PROP,
+                "type": {
+                    "type": "string",
+                    "enum": NOTE_TYPE_ENUM,
+                    "description": "新类型",
+                },
+                "sources": SOURCES_PROP,
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "active",
+                        "open",
+                        "conjecture",
+                        "refuted",
+                        "superseded",
+                        "archived",
+                    ],
+                    "description": "新生命周期状态",
+                },
+                "base_rev": {
+                    "type": "integer",
+                    "description": "并发保护；省略时读取当前 rev",
+                },
+            },
+            ["note_id"],
+        ),
+    },
+    {
+        "name": "kb_note_delete",
+        "description": "删除全局笔记（md 移入回收站，可 restore）。",
+        "inputSchema": _schema(
+            {
+                "note_id": {"type": "string", "description": "目标笔记 id"},
+                "base_rev": {
+                    "type": "integer",
+                    "description": "并发保护；省略时不校验 rev",
+                },
+            },
+            ["note_id"],
+        ),
+    },
+    {
+        "name": "kb_note_claims",
+        "description": "列出笔记中的 claim（可按 domain/slot/status/note_id 过滤）。",
+        "inputSchema": _schema(
+            {
+                "domain": {"type": "string", "description": "知识域，如 partimento"},
+                "slot": {"type": "string", "description": "domain.subject.predicate"},
+                "status": {"type": "string", "description": "claim 状态"},
+                "q": {"type": "string", "description": "文本关键词"},
+                "note_id": {"type": "string", "description": "只取该笔记的 claim"},
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 200,
+                    "default": 50,
+                },
+            }
+        ),
+    },
+    {
+        "name": "kb_claim_contradictions",
+        "description": "列出同 domain/slot/object 冲突且有效期重叠的 claim 对。",
+        "inputSchema": _schema(
+            {
+                "domain": {"type": "string", "description": "知识域"},
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 50,
+                },
+            }
+        ),
+    },
+    {
+        "name": "kb_capture",
+        "description": "把一次问答整理成全局 type=answer 笔记，正文包含问题、回答、引用与生成时间。",
+        "inputSchema": _schema(
+            {
                 "query": {"type": "string", "description": "用户的问题", "minLength": 1},
                 "answer": {
                     "type": "string",
@@ -2632,7 +2931,6 @@ TOOLS = [
                     "items": {"type": "string"},
                     "description": "引用列表，如 [\"C011#p49\"]；必须可复核",
                 },
-                "line": dict(LINE_PROP, description="关联学习线; 可选"),
                 "tags": TAGS_PROP,
                 "title": {
                     "type": "string",
@@ -2640,7 +2938,7 @@ TOOLS = [
                     "description": "笔记标题；省略时用问题首行",
                 },
             },
-            ["collection", "query", "answer"],
+            ["query", "answer"],
         ),
     },
     {
@@ -2847,9 +3145,9 @@ TOOLS = [
     {
         "name": "kb_ocr_page",
         "description": (
-            "取某本书的一页：识别文本 + 页图绝对路径（用 read 工具看图）。"
+            "取某本书的一页：识别文本 + 页图绝对路径（用 read_image 看图）。"
             "page 是书页码；如果只知道 PDF 页码，用 pdf_page。"
-            "返回同时带 book_page 与 pdf_page。"
+            "返回同时带 book_page、pdf_page 与 annotations。"
         ),
         "inputSchema": _schema(
             {
@@ -2963,6 +3261,111 @@ TOOLS = [
         "inputSchema": _schema(
             {"batch_id": {"type": "string", "description": "批次 id"}},
             ["batch_id"],
+        ),
+    },
+    {
+        "name": "kb_ocr_annotate",
+        "description": ("给某本书补页级/区域标注（P2-2）：图题、表题、手写、谱例区域等；"
+                        "只写运行目录，归档时进 meta.ocr.page_annotations，"
+                        "不改原 PDF。"),
+        "inputSchema": _schema(
+            {
+                "batch_id": {"type": "string", "description": "批次 id"},
+                "doc_id": {"type": "string", "description": "资料 doc_id"},
+                "annotations": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "pdf_page": {"type": "integer"},
+                            "book_page": {"type": "integer"},
+                            "kind": {"type": "string",
+                                     "description": "caption/table/figure/score/text/…"},
+                            "bbox": {
+                                "type": "array",
+                                "items": {"type": "number"},
+                                "description": "[x,y,w,h]，0..1 的页面归一化坐标",
+                            },
+                            "text": {"type": "string"},
+                        },
+                        "required": ["pdf_page", "kind"],
+                    },
+                },
+            },
+            ["batch_id", "doc_id", "annotations"],
+        ),
+    },
+    {
+        "name": "kb_ocr_page_map",
+        "description": ("用已有页缓存重新组稿，给整本没有印刷页码的旧 run 补"
+                        "合成页号（numbering=synthetic）、或恢复 folio/auto；"
+                        "不重新 OCR、不改原 PDF。重建后应再 kb_ocr_verify。"),
+        "inputSchema": _schema(
+            {
+                "batch_id": {"type": "string", "description": "批次 id"},
+                "doc_id": {"type": "string", "description": "资料 doc_id"},
+                "numbering": {
+                    "type": "string",
+                    "enum": ["auto", "folio", "synthetic"],
+                    "description": "默认 synthetic（book_page 直接取 PDF 页号）",
+                },
+            },
+            ["batch_id", "doc_id"],
+        ),
+    },
+    {
+        "name": "kb_ocr_duplicates",
+        "description": ("登记重复页对的人工判断，解除同版式/连续规则页的 aHash 误报；"
+                        "只解除 verify 的 confirmed/suspected，不删页。"),
+        "inputSchema": _schema(
+            {
+                "batch_id": {"type": "string", "description": "批次 id"},
+                "doc_id": {"type": "string", "description": "资料 doc_id"},
+                "pairs": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "a": {"type": "integer"},
+                            "b": {"type": "integer"},
+                        },
+                        "required": ["a", "b"],
+                    },
+                    "description": "PDF 页码对，例如 [{\"a\":3,\"b\":4}]",
+                },
+                "decision": {
+                    "type": "string",
+                    "enum": ["not_duplicate", "keep_both"],
+                    "description": "默认 not_duplicate（同版式/非重复）",
+                },
+                "reason": {"type": "string"},
+            },
+            ["batch_id", "doc_id", "pairs"],
+        ),
+    },
+    {
+        "name": "kb_ocr_aux_audit",
+        "description": ("审计资料库里有没有不该存在的辅助 PDF/旁路文件（P2-4）："
+                        "允许的 PDF 只有 originals/；sources/、extracted/ 与运行目录"
+                        "里的 PDF 会列为可疑，不自动删除。"),
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "collection": COLLECTION_PROP,
+            },
+            [],
+        ),
+    },
+    {
+        "name": "kb_ocr_aux_cleanup",
+        "description": ("清理运行目录里遗留的临时 PDF（P2-4）；只删 "
+                        ".kb-butler/ocr/runs/ 下的 PDF，绝不碰 originals/ 与正文。"),
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "collection": COLLECTION_PROP,
+            },
+            [],
         ),
     },
 ]

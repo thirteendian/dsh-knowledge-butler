@@ -846,15 +846,15 @@ await check('P1-H4：session/message 的路径穿越段被 400 拒绝', async ()
   return '400 + bad_request（编码的 ../ 未落到文件系统）';
 });
 
-await check('agent 集成注册了系统提示段与 4 个工具', async () => {
+await check('agent 集成注册了系统提示段与 6 个工具', async () => {
   assert(promptSections.length === 1, `提示段数量 ${promptSections.length}`);
   const names = [...hostTools.keys()].sort();
-  const want = ['kb_get', 'kb_jump', 'kb_note_save', 'kb_search'];
+  const want = ['kb_get', 'kb_jump', 'kb_note_append', 'kb_note_patch', 'kb_note_save', 'kb_search'];
   assert(names.join(',') === want.join(','), `工具名 ${names.join(',')}`);
   const search = hostTools.get('kb_search');
   assert(typeof search.execute === 'function', 'kb_search 没有 execute');
   assert(search.parameters && search.parameters.properties.query, 'kb_search 缺 query 参数');
-  for (const name of ['mode', 'line', 'debug', 'all_collections']) {
+  for (const name of ['mode', 'debug', 'all_collections']) {
     assert(search.parameters.properties[name], `kb_search 缺 ${name} 参数（P1-M1）`);
   }
   const get = hostTools.get('kb_get');
@@ -1013,7 +1013,7 @@ await check('dispose() 移除路由并停掉自己拉起的 daemon', async () =>
 
 // P1-M1 的执行断言：schema 之外还要确认参数真的透传、越界的 k 被夹住、
 // kb_get 不传 page 时不猜页码（和 MCP 侧行为对齐）。
-await check('P1-M1：kb_search 透传 mode/line/debug，k 夹到 1..12；kb_get 无页返回整段', async () => {
+await check('P1-M1：kb_search 透传 mode/debug，k 夹到 1..12；kb_get 无页返回整段', async () => {
   const calls = [];
   const tools = new Map();
   const fakeCtx = {
@@ -1071,11 +1071,10 @@ await check('P1-M1：kb_search 透传 mode/line/debug，k 夹到 1..12；kb_get 
   try {
     const search = tools.get('kb_search');
     assert(search, '没有注册 kb_search');
-    await search.execute({ query: '前奏曲', mode: 'vector', line: 'L1', debug: true, k: 99 }, exec);
+    await search.execute({ query: '前奏曲', mode: 'vector', debug: true, k: 99 }, exec);
     const searchCall = calls.find((c) => /\/collections\/C011\/search\?/.test(c.sub));
     assert(searchCall, `检索没有打到 /collections/C011/search：${calls.map((c) => c.sub).join(' , ')}`);
     assert(/[?&]mode=vector(&|$)/.test(searchCall.sub), `mode 没透传：${searchCall.sub}`);
-    assert(/[?&]line=L1(&|$)/.test(searchCall.sub), `line 没透传：${searchCall.sub}`);
     assert(/[?&]debug=1(&|$)/.test(searchCall.sub), `debug 没透传：${searchCall.sub}`);
     assert(/[?&]k=12(&|$)/.test(searchCall.sub), `k=99 没夹到 12：${searchCall.sub}`);
     assert(/[?&]store=/.test(searchCall.sub), `store 没带上：${searchCall.sub}`);
@@ -1112,10 +1111,13 @@ await check('P1-M1：kb_search 透传 mode/line/debug，k 夹到 1..12；kb_get 
     assert(noteCall, 'kb_note_save 没有 POST /notes');
     assert(noteCall.body && noteCall.body.dedupe_key === 'k1', `dedupe_key 没透传：${JSON.stringify(noteCall.body)}`);
     assert(
-      noteCall.body && /## 引用/.test(noteCall.body.body || '') && /\[\[C011#p49\]\]/.test(noteCall.body.body || ''),
-      `sources 没写进正文：${JSON.stringify(noteCall.body)}`
+      noteCall.body &&
+        Array.isArray(noteCall.body.sources) &&
+        noteCall.body.sources.includes('C011#p49') &&
+        !/## 引用/.test(noteCall.body.body || ''),
+      `sources 没有结构化透传：${JSON.stringify(noteCall.body)}`
     );
-    return 'mode/line/debug/k/store 透传 + 无页整段 + sources/dedupe_key';
+    return 'mode/debug/k/store 透传 + 无页整段 + 结构化 sources/dedupe_key';
   } finally {
     layer.dispose();
   }
@@ -1213,13 +1215,13 @@ await check('scope=one 时 kb_* 只碰这一个库；scope=all 时跨库合并',
     assert(calls.some((c) => /\/collections\/C011\/search\?/.test(c.sub)), '点名 C011 没查 C011');
     assert(!calls.some((c) => /\/collections\/C012\/search\?/.test(c.sub)), '点名 C011 不该再跨到 C012');
 
-    // 全部 + 没点名：存笔记按引用里的 slug 落到对应库（C011 的笔记不该写进 C012）。
+    // 全部 + 没点名：笔记是全局的，写到 /notes，不再按引用落到某个资料库。
     calls.length = 0;
     await note.execute({ title: '跨库笔记', body: '正文', sources: ['C011#p49'] }, all);
     const wrote = calls.find((c) => c.method === 'POST' && /\/notes$/.test(c.sub));
     assert(wrote, 'kb_note_save 没有落盘');
-    assert(/\/collections\/C011\/notes/.test(wrote.sub), `笔记落到了错的库：${wrote.sub}`);
-    return '限定 C012 忽略 C011 参数 + 全部跨 2 库合并 + 点名单库 + 笔记按引用落库';
+    assert(!/\/collections\//.test(wrote.sub), `笔记不应再落到资料库：${wrote.sub}`);
+    return '限定 C012 忽略 C011 参数 + 全部跨 2 库合并 + 点名单库 + 笔记写全局库';
   } finally {
     layer.dispose();
   }

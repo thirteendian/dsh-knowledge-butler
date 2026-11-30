@@ -11,9 +11,9 @@
 
 **agent 侧是同一份数据。** 装上后 DSH 多一组 `kb` 工具：`kb_search` 找证据、`kb_get` 按页码取原文、`kb_note_create` / `kb_note_append` 记笔记、`kb_progress_update` 推进学习线。它们和面板走同一个 daemon、同一条写路径，所以面板里刚写下的内容，下一句对话里 agent 就能引用。
 
-**数据放在你自己的磁盘上。** 库是普通目录（默认 `~/KnowledgeButler`）：`collection.json` + `sources/` + `notes/` + `progress/` + 一个 SQLite。没有云端账号，没有隐式上传；原始资料目录只读复制，从不移动或删除。
+**数据放在你自己的磁盘上。** 资料库是普通目录（默认 `~/KnowledgeButler`）：`collection.json` + `sources/` + `progress/` + 一个 SQLite；笔记单独放在 daemon 运行目录（默认 `~/.dsh/knowledge-butler`）的 `notes.sqlite` + `notes/`，跨所有资料库共用。没有云端账号，没有隐式上传；原始资料目录只读复制，从不移动或删除。
 
-**删掉插件不会删掉笔记。** 卸载只移除代码；`~/KnowledgeButler` 和其中的 Markdown 原样保留，任何编辑器都能打开。
+**删掉插件不会删掉笔记。** 卸载只移除代码；`~/KnowledgeButler` 的资料与 `~/.dsh/knowledge-butler/notes/` 的 Markdown 原样保留，任何编辑器都能打开。
 
 ---
 

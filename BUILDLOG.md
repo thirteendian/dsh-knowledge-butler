@@ -4,6 +4,61 @@
 
 ---
 
+## 2026-11-30 · 单条笔记删除入口与级联清理
+
+**做**
+- `client/src/30-data.js`：笔记阅读态增加「删除」按钮 + 危险确认框；调用 `DELETE /notes/{id}`，带当前 `base_rev`；成功后清空选中/详情并刷新列表，409 冲突提示后重载最新版本。
+- `server/kb/global_notes.py:delete_note`：删除时先用同一事务清掉其他笔记 `note_link` 里指向它的 `dst_note_id`，再级联删除 doc/chunk/vec/note/note_source/claim 投影；文件已先移入回收站，数据库删除失败会尝试移回原路径。
+- 明确没有「笔记 catalogue」：`catalogue_notes` 是 `collection.json` 里人工维护的资料边界文案，不来自笔记表；删除笔记不影响 `catalogue/00_INDEX.md`。
+
+**验证**
+- `tests/notes_eval.py` 新增 `test_delete_removes_chunks_vectors_and_inbound_links`：断言 doc/chunk/vec/note/note_source/FTS 清零、反向链接变 `exists:false`、文件进 trash。
+- `tests/e2e.py` 新增 `DELETE notes/{id}` 与删除后 404 断言；**86/0**。
+- `notes_eval` 11、`global_notes` 2、`mcp_selftest` 18、`client.mjs` 22 通过；`npm run build` 通过（`client/index.js` 610.5 KB）。
+
+**偏离**
+- 未做批量删除/回收站恢复 UI；单条删除只放在阅读态，避免列表误触。
+- `embed_cache` 是内容寻址缓存，删除笔记后保留，不参与检索/向量统计。
+
+---
+
+## 2026-11-30 · 重开阶段 2 的「增量轮次」与上一轮交接
+
+**做**
+- 诊断 `session-752265e2-2175-4800-a409-2335476e4fd1`：重开后 114 次工具调用、18 本重新 verify、0 fix、0 archive，最终仍是 1 归档 / 18 park，和第一轮结论一致。原因不是模型懒，而是 `reopen_stage2` 只清了 `verify/release`、把 parked 改回 `ocr_done`，没有留下上一轮的 park 原因、finding、QA、fix 数，提示词也仍是「逐本 ocr_done」的通用版本。
+- `server/kb/batches.py`：批次新增 `stage2_round`；`park()` 记 `park_round`；`reopen_stage2()` 递增轮次，把上一轮结论存进 `book.previous_round`（`round/park_reason/parked_at/verify/release/fixes_count/qa`），标 `reopened_round`，清当前 `verify/release/park_reason/parked_at` 与 `stage2_session_id`；事件记 `round/reopened`；旧批次按历史 `stage2-reopen` 事件数补轮次，避免把已经重开过的批次又标成第 2 轮。
+- `review()` 返回 `previous_round`/`reopened_round`，`batch_info` 随书字段自动带出。
+- `src/host/ocr-worker.js`：`stage2Prompt` 第 2 轮起生成「第 N 轮（重开复核，不是从零开始）」+「上一轮交接」逐本列出 fix/QA/findings/park_reason，并加增量规则：只处理 `reopened_round === stage2_round` 的书、继承 A/B/C/D 结论、先判断 finding 是否仍存在、`carried_over:` park、`release_ready:` 交人放行。
+- `docs/API.md` 重开路由与 review 返回、`docs/PLAN-P22-OCR-WORKER.md` 重开语义同步。
+
+**验证**
+- `tests/ocr_batches.py` 新增轮次、`previous_round`、review 交接、事件 round 断言；**94/0**。
+- `tests/ocr_host.mjs` 新增第 2 轮 prompt 断言（上一轮交接、`carried_over`、`release_ready`、只处理 reopened）；**9 项通过**。
+- `node --check src/host/ocr-worker.js` 通过。
+- 全量回归：`ocr_core` 267/0、`ocr_batches` 94/0、`ocr_worker` 38/0、`mcp_selftest` 18 OK、MCP `--selftest` 8/8、`ocr_host` 9、`host` 45/45、`client` 22/0、`reader` 14/0、`e2e` 86/86、`build-client --check` 610.5 KB sha256 `61dc58ef830f…`、`check-pack` 1220076 B/136 文件、`check-paths` 4 处。
+
+**偏离**
+- 只保留最近一次重开的 `previous_round`，更早轮次靠批次事件审计，没有做完整轮次历史表。
+- 尚未在真实 DSH 里重开 `b-20261130125432-ec5b53` 验证新会话是否真的减少重复 verify、产生 `carried_over` 与 `release_ready`。
+
+---
+
+## 2026-11-30 · 笔记 P0–P3（检索、写入、链接、claim）
+
+**做**
+- P0：`note_text.query_terms` 中文 bigram，检索不再按词 `LIMIT 40`；`chunk.uid` 用内容指纹生成 `ck_` 稳定引用；`PATCH /notes/{id}` 支持 title/tags/type/sources/status；`note_source` + `GET /notes/by-source` 做 source→notes 反查；读/检索/reset 统一 `GlobalNotes._lock`。
+- P1：`_vector_scores` 优先 numpy；每个笔记插入 title+tags 的 head chunk；删除进 trash 并可 restore；`POST /notes/import` dry-run；host/MCP 增加 append/patch/delete；`GET /notes/resolve`；`rebuild(vectors=false)` 只重建投影。
+- P2：`note_link` 投影、backlinks、`expand_links=1` 一跳扩展；`status` 生命周期与默认过滤。
+- P3：`claim`/`claim_evidence`/`slot`，唯一键 `UNIQUE(domain,slot,object,polarity)`，`valid_from/valid_to/recorded_at` 双时间，`domain` 进入唯一键避免跨主题冲突。
+
+**验证**
+- `tests/notes_eval.py` 10 项、`note_text.py` 43、`note_links.py` 31、`note_claims.py` 7、`global_notes.py` 2、`e2e.py` 84、`mcp_selftest.py` 18、`host.mjs` 45、`client.mjs` 22、`jobs_quota.py` 107 全绿；`npm run build` 通过。
+
+**偏离**
+- `rebuild(vectors=false)` 仍是同步投影重建，向量补算没有独立 jobs；`import` 只接受 daemon 可读路径，没有允许根目录白名单。
+
+---
+
 ## P0 · 骨架 + 契约
 
 **做**
@@ -997,3 +1052,71 @@ text: typeof section.text === "function" ? section.text(context) : section.text
 **验证**：`tests/client.mjs` 22/0、`tests/reader.mjs` 14/0、`tests/host.mjs` 45/45、`tests/jumps.mjs` 15/15、`tests/pdf_catalogue.py` 181/0，`build-client.mjs --check` 通过（608.0 KB，sha256 `5f291ee83beb…`）。
 
 **注意**：需重启 DSH/重载插件后生效；在 a4c21c60 会话里重启后应直接读到手动扫描已写入的 8 条；新会话轮末会自动出现，若首轮没等到可点「重新扫描」（force）。
+
+## 2026-11-30 · 笔记升级为跨 Store 的全局库
+
+**改动**：笔记从「每个资料库一份、混在 collection 的 index.sqlite」升级为 daemon 运行目录下唯一的 `<runtime>/notes.sqlite` + `<runtime>/notes/*.md`，跨所有 store 共用，不再有 `collection_id` / `collection` / `line` 归属。
+
+- 新增 `server/kb/global_notes.py`：`GlobalNotes`（ensure/summary/list/get/create/update/delete/search/rebuild/reset/drop_legacy_notes），md 为唯一真相，SQLite 可重建。
+- Service/HTTP/MCP 的笔记 API 全部改为全局；旧 `/collections/{id}/notes` 保留兼容但忽略 collection。
+- `target=notes` 只查全局笔记库；`target=all` 资料限当前 collection、笔记全局，按 25% 配额合并；`kb_get` 支持笔记 slug/note_id。
+- 启动默认 drop 各 collection 的旧测试笔记（移到 `<store>/.kb-butler/trash/legacy-notes/`），不迁移。
+- 客户端笔记页去掉 collection/line 依赖，新增「清空」确认框；概览笔记数改读全局 `index.notes`。
+
+**验证**：`tests/e2e.py` 84、`tests/mcp_selftest.py` 18、`tests/host.mjs` 45、`tests/client.mjs` 22、`tests/jobs_quota.py` 107、`tests/global_notes.py` 2；`npm run build` 通过。
+
+**注意**：需重启 DSH/重载插件；重启后 daemon 会 drop 旧 collection 里的测试笔记，并创建全局空笔记库。
+
+## 2026-11-30 · P0-1：无印刷页码的 PDF 改用合成页号
+
+**现象**：`what_are_schemas`、`cher_marches_part_11` 这类 0 页标、QA 6/6 的书被 `verify` 判成 `markers:missing`。根因不是 OCR 失败，而是 `_build_page_map` 找不到印刷 folio 时留下 `book_page=None`，正文写 `p.??/pdf.N`，`verify` 又用 `stats.pages` 当 expected，于是 0 个页标对 N 页。
+
+**改动**：
+
+- `server/ocr/run.py`：plan 新增 `numbering: auto|folio|synthetic`（默认 `auto`）。`auto` 在整本没有可靠 folio 时退配合成页号；`synthetic` 显式按 PDF 页号编号；显式 `folio` 仍严格保留未知页标。合成时 `book_page=pdf_page`，`page_source="synthetic"`；跨页扫描左页 = `2×pdf−1`、右页 = `2×pdf`。
+- `_offset_text` 写「book = pdf（无印刷页码，合成页号 = PDF 页）」；`_render_markdown` 加 `numbering: synthetic-pdf` frontmatter 与「不是纸书页码」阅读约定；`assemble` 的 frontmatter 同步。
+- `server/kb/service.py` 的 `_FRONTMATTER_KEYS` 保留 `numbering`，二次归档不丢。
+- 真实 no-folio 书副本验证：`what_are_schemas` 5 页，合成后 `page_map` 1–5、页标 1–5、QA 6/6、`page_offset` 明确合成；显式 `folio` 仍保留 `p.??/pdf.1`。
+- `tests/ocr_core.py` 新增 `test_synthetic_page_numbering`：无 folio 自动合成、显式 folio 不伪造、显式 synthetic 覆盖 folio。
+
+**验证**：`tests/ocr_core.py` 281/0；`tests/ocr_batches.py` 94/0；`tests/ocr_worker.py` 38/0；`tests/mcp_selftest.py` 18 OK；`mcp_server.py --selftest` 8/8；`node tests/ocr_host.mjs` 9；`node tests/host.mjs` 45/45；`node tests/client.mjs` 22/0；`node tests/reader.mjs` 14/0；`node scripts/run-e2e.mjs` 86/86；`build-client --check` 610.5 KB sha256 `61dc58ef830f…`。
+
+**注意**：Python 改动需重启 butlerd 才生效；已有 run 的 `plan.json` 没有 `numbering` 时按 `auto` 处理，重新 assemble 即可。P2 独立任务已改为「非破坏性辅助层、无中间产物」，见 `docs/SPEC-P2-PDF-AUX.md`。
+
+## 2026-11-30 · P2：非破坏性辅助层（页级标注 / 阅读器高亮 / 清理审计）
+
+**目标**：OCR 后库内只留 `extracted/*.md` + `originals/*.pdf`；所有辅助信息只写 MD frontmatter、资料 meta 或运行目录，不改原 PDF、不生成 optimized/annotated/sidecar PDF。
+
+**改动**：
+
+- `server/ocr/run.py`：`assemble` 生成 `page_annotations`（页眉/页脚/题注/谱例，字段 `{id,pdf_page,book_page,kind,bbox,text,source,confidence}`），写 `run_dir/annotations.json`，`stats.annotations` 计数；`files.annotations`。
+- `server/kb/batches.py`：`annotate()` 补人工标注到 `annotations.manual.json`，校验页码/kind/bbox/文本；`_annotations()` 合并自动+人工；`page()` 返回当页标注；归档时把合并结果交给 `apply_ocr_output`。
+- `server/kb/service.py`：`apply_ocr_output` 写 `meta.ocr.page_annotations` 与 `meta.pdf.numbering`；新增 `doc_annotations()`（已归档资料按 PDF/书页取标注）、`aux_audit()`（只允许 `originals/` 下的 PDF）、`aux_cleanup()`（只删运行目录临时 PDF）。
+- `server/kb/httpd.py`：`GET /docs/{id}/annotations`、`GET /ocr/aux-audit`、`POST /ocr/aux-cleanup`、`POST /ocr/batches/{id}/books/{doc}/annotations`。
+- `server/mcp_server.py`：新增 `kb_ocr_annotate`、`kb_ocr_aux_audit`、`kb_ocr_aux_cleanup`（工具 34）。
+- `client/src/45-reader.js`：逐页模式请求 `annotations?pdf_page=`，按 `bbox` 叠加高亮层；`45-reader.css` 加 `.kbr-page-wrap/.kbr-anno-layer/.kbr-anno*`。
+- `src/host/agent.js`：`kb_jump` 对 `numbering=synthetic-pdf` 提示「合成页号，不是印刷页码」。
+- `src/host/ocr-worker.js`：阶段 2 提示词加入 `kb_ocr_annotate`（图题/表题/手写/谱例区域）与 `kb_ocr_aux_audit` 用法。
+
+**验证**：`tests/ocr_core.py` 281/0；`tests/ocr_batches.py` 104/0（含原 PDF sha 不变、临时 PDF 审计/清理、标注入库）；`tests/ocr_worker.py` 38/0；`tests/mcp_selftest.py` 18 OK；`mcp_server.py --selftest` 8/8；`node tests/ocr_host.mjs` 9；`node tests/host.mjs` 45/45；`node tests/client.mjs` 22/0；`node tests/reader.mjs` 14/0；`node scripts/run-e2e.mjs` 86/86；`build-client --check` 613.1 KB sha256 `769e5485d10f…`。
+
+**注意**：Python 改动需重启 butlerd；客户端需重载 link 插件/刷新；已有 run 的 `annotations.json` 在重新 assemble 后生成；只对已归档资料提供 `doc_annotations`，阶段 2 中途用 `kb_ocr_page` 取当前标注。
+
+## 2026-11-30 · 阶段 2 连续修复：重建页标 / 解除重复误报
+
+**背景**：`b-20261130125432-ec5b53` 迭代到第 4 轮仍有 16/18 本 parked。根因不是 OCR 质量，而是旧 run 整本没有印刷页码，`page_map` 的 `book_page` 全空；`verify` 退回 `1..pdf_pages`，旧 `〔p.??/pdf.N〕` 不被 `PAGE_MARK_RE` 识别，于是 `markers:missing` 被当成不可修的硬项，阶段 2 只能 park。
+
+**改动**：
+
+- `server/kb/batches.py`：`rebuild_page_map(batch_id, doc_id, numbering)` 用已有页缓存重新 `assemble`（不重新 OCR、不改原 PDF）：改 `plan.json.numbering`、重建 `page_map/book.md/frontmatter`、重放已有 fixes、重跑 QA；失败恢复旧 plan 与 md。`duplicates_decision(...)` 记录人工重复页判断，`verify` 读取 `duplicates.decisions.json`，把 `not_duplicate/keep_both` 的 pair 标为 resolved，不再进入 confirmed/suspected findings；不删页。
+- `server/kb/httpd.py`：`POST .../page-map`、`POST .../duplicates`。
+- `server/mcp_server.py`：`kb_ocr_page_map`、`kb_ocr_duplicates`（工具 36）。
+- `src/host/ocr-worker.js`：阶段 2 删除“markers:missing / confirmed 直接 park”，改为先 `kb_ocr_page_map(synthetic)` 重建页标、再 `kb_ocr_verify`；重复页先抽两页核对，同版式误报用 `kb_ocr_duplicates(not_duplicate)` 解除；只有页图损坏/真缺页/真重复/NUL 才 park，且 park 前必须至少试过 page_map 或一条页级 fix；一本书必须走到 archive/park 才换下一本。
+- `tests/ocr_batches.py`：page-map 重建、fix 重放、duplicates 决策入库。
+- `docs/API.md`：补两条路由与 MCP 映射。
+
+**真实验证（只读副本）**：16 本 parked 逐本 `rebuild_page_map(synthetic)` 后，7 本 verify 直接通过（`what_are_schemas`、`cher_marches_part_11`、`sala_elementi_small`、`books_to_read`、`fenaroli_book3`、`who_was_who`、`fellerer_1934`）；`fenaroli_realizations` 用 `duplicates(not_duplicate)` 解除 11-13 后通过；其余仍是 QA 软项或真实重复，留给阶段 2 修或人工放行。
+
+**验证**：`tests/ocr_core.py` 281/0；`tests/ocr_batches.py` 110/0；`tests/ocr_worker.py` 38/0；`tests/mcp_selftest.py` 18 OK；`mcp_server.py --selftest` 8/8；`node tests/ocr_host.mjs` 9；`node tests/host.mjs` 45/45；`node tests/client.mjs` 22/0；`node tests/reader.mjs` 14/0；`node scripts/run-e2e.mjs` 86/86；`build-client --check` 613.1 KB sha256 `769e5485d10f…`。
+
+**注意**：Python 改动需重启 butlerd；Host 提示词需重载 link 插件；已有 run 重建后 `book.md` 的页标会变成 `〔p.N〕`（合成页号，不是印刷页码）。

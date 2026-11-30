@@ -1,6 +1,7 @@
 # PLAN-P22 v2：OCR 两阶段会话工作台（实施版）
 
-> 状态：**已实现**（2026-11-28；P0/P2 的 release 闸门、待处理页与 `ocr-review` preset 于 2026-11-29 补齐）。daemon 批次、worker 子进程、阶段 1 门、阶段 2 review/fix/reassemble/verify/release/archive、Host 会话层、客户端批量 UI 与待处理页、12 个 `kb_ocr_*` 工具均已落地；回归见 `BUILDLOG.md`。剩余：真机重载插件后的会话创建/自动切换实测、`ocr` preset 可选装配、真书批跑。
+> 状态：**已实现**（2026-11-28；P0/P2 的 release 闸门、待处理页与 `ocr-review` preset 于 2026-11-29 补齐；P0-1 合成页号、P2 非破坏性辅助层、阶段 2 连续修复（page-map 重建/重复页判断）于 2026-11-30 补齐）。daemon 批次、worker 子进程、阶段 1 门、阶段 2 review/fix/reassemble/verify/release/archive、Host 会话层、客户端批量 UI 与待处理页、36 个 MCP 工具均已落地；回归见 `BUILDLOG.md`。剩余：真机重载插件后的会话创建/自动切换实测、`ocr` preset 可选装配、真书批跑。
+> P2 独立任务（原「PDF 优化」）已按用户 m04797 改为「非破坏性辅助层、无中间产物」，并已实现：页级标注、阅读器高亮、辅助 PDF 审计/清理；需求与实现见 `docs/SPEC-P2-PDF-AUX.md`。全程不改原 PDF、不生成 optimized/annotated/sidecar PDF。
 > 取代：`docs/PLAN-P21-OCR-AGENT.md` 的 Host 层设计（裸 `ctx.llm.stream` 两次调用），以及本文 v1 的「一个会话跑两阶段 / 自动降级 / 不写仓库」假设。
 > 保留：P21 的 daemon 侧 review 契约、`agent.jsonl` 记账思路、把「判断」留给模型、「抽取」留给确定性管线的分层。
 
@@ -14,6 +15,27 @@
 4. 点 PDF 行后的 **OCR 按钮**（并提供**批量 OCR**）→ 开**阶段 1** 会话 → 跑 test、改 OCR 代码 → 交还插件**批量处理** → 批量完成后**自动开阶段 2** 会话 → 红标 / 手工 / 完整 review → 归档成 md 和 pdf。
 5. **失败策略是等人**：批量里某几本失败，先跑完其余好的，把失败的单独拿出来等人工 review；不自动降级。
 6. **不回溯**已有的 41 本书。
+
+---
+
+## 0.1 P0-1：合成页号（2026-11-30）
+
+印刷页码不是技术必需，是引用语义。没有可靠印刷页码时，不再把
+`book_page=None` 一路带到 `markers:missing`，而是用 PDF 页号作为**合成页号**：
+
+- 批次 plan 新增 `numbering: auto|folio|synthetic`，默认 `auto`。
+- `auto`：有可靠 folio 分段时照旧用印刷页码；整本没有 folio 时退配合成页号。
+- `synthetic`：显式按 PDF 页号编号；跨页扫描左页 = `2×pdf−1`、右页 = `2×pdf`。
+- 每页写 `page_source="synthetic"`；frontmatter 写 `numbering: synthetic-pdf`，
+  `page_offset` 明确写「合成页号 = PDF 页」；正文阅读约定注明「不是纸书页码」。
+- `verify` 用新的 `page_map` 计算 expected，合成页标计入 `markers`，不再误报
+  `markers:missing`；anchor / `book_to_pdf` / `kb_jump` 都使用合成页号。
+- 显式 `numbering=folio` 仍保持严格：无 folio 就保留 `p.??/pdf.N`，交给阶段 2
+  人工处理，不伪造印刷页码。
+
+实现集中在 `server/ocr/run.py`（`_build_page_map`、`_offset_text`、
+`_render_markdown`、`_coerce_plan` 与 `_make_default_plan`）；回归见
+`tests/ocr_core.py::test_synthetic_page_numbering`。
 
 ---
 
@@ -269,7 +291,7 @@ await sc.prompt({
 | POST | `/ocr/batches/{id}/cancel` | 取消 |
 | POST | `/ocr/batches/{id}/retry` | 重试失败书 |
 | POST | `/ocr/batches/{id}/restore-src` | 回滚阶段 1 代码快照 |
-| POST | `/ocr/batches/{id}/stage2/reopen` | 重试后仍有待 review 书时，再开一个阶段 2 会话 |
+| POST | `/ocr/batches/{id}/stage2/reopen` | 重开一轮阶段 2：`stage2_round += 1`，把 parked 书的上一轮结论存 `previous_round`，新会话只处理本轮 `reopened_round` |
 | GET | `/ocr/batches/{id}/books/{doc_id}/review` | QA、red pages、页图路径、md 路径 |
 | GET | `/ocr/batches/{id}/books/{doc_id}/pages/{n}` | `{text,confidence,engine,flags,image_path}` |
 | POST | `/ocr/batches/{id}/books/{doc_id}/fix` | `{page, text, note?}` → `fixes.json` |
@@ -278,6 +300,13 @@ await sc.prompt({
 | POST | `/ocr/batches/{id}/books/{doc_id}/park` | `{reason}` |
 
 旧 `POST /docs/{id}/ocr` 保留（CLI/兼容），UI 新流程不再直接调它。
+
+重开阶段 2 不是「把 parked 改回 ocr_done 再重跑一遍」。`reopen_stage2` 会把每本重开书的
+上一轮 `park_reason`、`verify` findings、`release`、`fixes_count`、`qa` 存进
+`book.previous_round`，并给本轮标 `reopened_round = stage2_round`。阶段 2 的提示词据此生成
+「第 N 轮」交接单：先读上一轮结论，只处理本轮重开的书；能页级修的继续修，修不动的
+`carried_over:` park，可人工接受的标 `release_ready:` 交由「待处理」放行。旧批次没有
+`stage2_round` 时用历史 `stage2-reopen` 事件数补出真实轮次。
 
 **状态机**
 

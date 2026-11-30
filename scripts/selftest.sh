@@ -26,6 +26,23 @@ if [ "$ONLY" = "all" ] || [ "$ONLY" = "--daemon" ]; then
     echo "→ daemon 端到端自检（临时仓库，跑完即删）"
     "$PY" tests/e2e.py || rc=1
     echo
+    if [ -f "$ROOT/tests/global_notes.py" ]; then
+      echo "→ 全局笔记库自检（跨 store / drop / reset / rebuild）"
+      "$PY" tests/global_notes.py || rc=1
+      echo
+    fi
+    if [ -f "$ROOT/tests/notes_eval.py" ]; then
+      echo "→ 笔记检索/写入/链接/claim 回归（P0–P3）"
+      "$PY" tests/notes_eval.py || rc=1
+      echo
+    fi
+    for name in note_text note_links note_claims; do
+      if [ -f "$ROOT/tests/$name.py" ]; then
+        echo "→ 笔记模块 $name"
+        "$PY" "tests/$name.py" || rc=1
+        echo
+      fi
+    done
   elif [ "$ONLY" = "--daemon" ]; then
     echo "✗ 找不到 tests/e2e.py：完整源码树才有端到端用例" >&2
     rc=1

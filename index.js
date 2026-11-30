@@ -210,6 +210,11 @@ function createService({ ctx, log, settings, scope, jumps }) {
   let child = null; // 我们自己拉起来的 daemon
   let starting = null; // 单飞：并发的 ensureDaemon 共用一次启动
   let keyHealing = null; // 单飞：并发的补推密钥共用一次
+  // 宿主插件是长驻进程，BUILD_ID 只在加载时算一次；Python 代码一改，
+  // 新 daemon 的 build_id 就和宿主手里的旧值不同。spawn 成功后先接受
+  // 这个新 daemon 的 build_id，否则 healthy() 永远为假，会陷入
+  // 「stop → spawn → 仍不匹配 → stop」的循环。
+  let acceptedBuildId = null;
   let disposed = false;
   const keyCache = { value: null, at: 0, known: false };
 
@@ -252,9 +257,11 @@ function createService({ ctx, log, settings, scope, jumps }) {
     }
   }
 
-  async function healthy(rt) {
+  async function healthy(rt, { acceptAny = false } = {}) {
     const body = await healthBody(rt);
-    return !!(body && body.build_id === BUILD_ID);
+    if (!body) return false;
+    if (acceptAny) return true;
+    return body.build_id === BUILD_ID || (!!acceptedBuildId && body.build_id === acceptedBuildId);
   }
 
   async function stopDaemon(pid) {
@@ -297,7 +304,7 @@ function createService({ ctx, log, settings, scope, jumps }) {
       // runtime.json 里的 pid 还活着但探活失败：可能是正在启动，再等一会儿。
       if (existing && pidAlive(existing.pid)) {
         const body = await healthBody(existing);
-        if (body && body.build_id === BUILD_ID) return true;
+        if (body && (body.build_id === BUILD_ID || body.build_id === acceptedBuildId)) return true;
         if (body) {
           // 旧版本 daemon：代码升级后必须换掉，绝不能继续用旧进程。
           await stopDaemon(existing.pid);
@@ -337,11 +344,13 @@ function createService({ ctx, log, settings, scope, jumps }) {
         log('daemon-exit', { code, signal });
         if (child === proc) child = null;
       });
-      const ok = await waitHealthy(START_TIMEOUT_MS);
+      const ok = await waitHealthy(START_TIMEOUT_MS, { acceptAny: true });
       if (!ok) {
         if (!silent) throw new Error(`知识管家服务启动超时，详见 ${prettyPath(LOG_FILE)}`);
         return false;
       }
+      const startedBody = await healthBody();
+      if (startedBody && startedBody.build_id) acceptedBuildId = startedBody.build_id;
       // 新起的 daemon 还不知道密钥；这里补一次，MCP 侧就不用再传密钥了。
       await pushKeyToDaemon().catch((err) =>
         log('key-push-failed', { message: String(err && err.message ? err.message : err) })
@@ -382,12 +391,12 @@ function createService({ ctx, log, settings, scope, jumps }) {
     return readRuntime();
   }
 
-  async function waitHealthy(timeoutMs) {
+  async function waitHealthy(timeoutMs, { acceptAny = false } = {}) {
     const deadline = Date.now() + timeoutMs;
     let delay = 120;
     while (Date.now() < deadline) {
       if (disposed) return false;
-      if (await healthy()) return true;
+      if (await healthy(undefined, { acceptAny })) return true;
       await sleep(Math.min(delay, Math.max(0, deadline - Date.now())));
       delay = Math.min(delay * 1.4, 900);
     }

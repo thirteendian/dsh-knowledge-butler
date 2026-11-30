@@ -26,6 +26,25 @@ EMBED_CACHE_MAX_AGE_S = 180 * 24 * 3600
 _POOL_MAX = 6
 
 
+def _chunk_uid(doc_id, page, heading, char_start, char_end, text):
+    """内容指纹：同一 doc 的同一段文本，即使重插也得到同一个 uid。
+
+    chunk.id 是 SQLite 自增行号，重建索引后会复用；uid 才是可长期引用的
+    片段句柄（``get_chunk`` 接受 uid 或旧整数 id）。
+    """
+    payload = "\x1f".join(
+        [
+            str(doc_id or ""),
+            "" if page is None else str(page),
+            str(heading or ""),
+            str(int(char_start or 0)),
+            str(int(char_end or 0)),
+            str(text or ""),
+        ]
+    )
+    return "ck_" + util.sha256_text(payload)[:24]
+
+
 class CollectionDB:
     """一个 collection 的索引库。连接按线程借用，写入用 BEGIN IMMEDIATE。"""
 
@@ -187,10 +206,13 @@ class CollectionDB:
               char_start  INTEGER NOT NULL,
               char_end    INTEGER NOT NULL,
               text        TEXT NOT NULL,
-              hash        TEXT NOT NULL
+              hash        TEXT NOT NULL,
+              uid         TEXT
             );
             CREATE INDEX IF NOT EXISTS chunk_doc ON chunk(doc_id);
             CREATE INDEX IF NOT EXISTS chunk_page ON chunk(doc_id, page);
+            -- chunk_uid 在 _migrate_note_extensions 补完 uid 列后再建：
+            -- 旧库的 chunk 表没有 uid，先建索引会让启动直接失败。
 
             CREATE VIRTUAL TABLE IF NOT EXISTS chunk_fts USING fts5(
               text,
@@ -234,7 +256,8 @@ class CollectionDB:
               created_at   TEXT NOT NULL,
               updated_at   TEXT NOT NULL,
               sources_json TEXT NOT NULL DEFAULT '[]',
-              dedupe_key   TEXT
+              dedupe_key   TEXT,
+              status       TEXT NOT NULL DEFAULT 'active'
             );
             """
         )
@@ -270,6 +293,7 @@ class CollectionDB:
         self._migrate_vec_model(conn)
         self._migrate_note_dedupe(conn)
         self._migrate_embed_cache_time(conn)
+        self._migrate_note_extensions(conn)
         self._meta_set(conn, "trigram", "1" if trigram_ok else "0")
         self._meta_set(conn, "schema_version", str(SCHEMA_VERSION))
         self._meta_set(conn, "store_id", self.store_id)
@@ -277,6 +301,45 @@ class CollectionDB:
         self._meta_set(conn, "app_version", self.app_version)
         if self._meta_get(conn, "built_at") is None:
             self._meta_set(conn, "built_at", util.now_iso())
+
+    def _migrate_note_extensions(self, conn):
+        """v5.1：稳定的 chunk uid + note 生命周期状态。幂等，旧库直接补列。"""
+        chunk_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(chunk)").fetchall()
+        }
+        if "uid" not in chunk_cols:
+            conn.execute("ALTER TABLE chunk ADD COLUMN uid TEXT")
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS chunk_uid ON chunk(uid)"
+            " WHERE uid IS NOT NULL"
+        )
+        note_cols = {
+            row["name"] for row in conn.execute("PRAGMA table_info(note)").fetchall()
+        }
+        if "status" not in note_cols:
+            conn.execute(
+                "ALTER TABLE note ADD COLUMN status TEXT NOT NULL DEFAULT 'active'"
+            )
+        # 老库补 uid：用 doc_id + 位置 + 文本内容做内容指纹；一次迁移后不再变化。
+        rows = conn.execute(
+            "SELECT id, doc_id, page, heading, char_start, char_end, text"
+            " FROM chunk WHERE uid IS NULL"
+        ).fetchall()
+        for row in rows:
+            conn.execute(
+                "UPDATE chunk SET uid=? WHERE id=?",
+                (
+                    _chunk_uid(
+                        row["doc_id"],
+                        row["page"],
+                        row["heading"],
+                        row["char_start"],
+                        row["char_end"],
+                        row["text"],
+                    ),
+                    row["id"],
+                ),
+            )
 
     def _migrate_vec_model(self, conn):
         """旧库补 vec.model 列（幂等）；刚补列时用 meta 里的 embed_model 回填。"""
@@ -656,22 +719,30 @@ class CollectionDB:
         rows = []
         for item in chunks:
             text = item.get("text") or ""
+            page = item.get("page")
+            heading = item.get("heading")
+            char_start = int(item.get("char_start") or 0)
+            char_end = int(item.get("char_end") or 0)
             rows.append(
                 (
                     doc_id,
-                    item.get("page"),
-                    item.get("heading"),
-                    int(item.get("char_start") or 0),
-                    int(item.get("char_end") or 0),
+                    page,
+                    heading,
+                    char_start,
+                    char_end,
                     text,
                     util.sha256_text(text),
+                    item.get("uid")
+                    or _chunk_uid(
+                        doc_id, page, heading, char_start, char_end, text
+                    ),
                 )
             )
         if not rows:
             return 0
         conn.executemany(
             "INSERT INTO chunk(doc_id, page, heading, char_start, char_end, "
-            "text, hash) VALUES (?,?,?,?,?,?,?)",
+            "text, hash, uid) VALUES (?,?,?,?,?,?,?,?)",
             rows,
         )
         return len(rows)

@@ -548,6 +548,9 @@ var KBShell = (function () { 'use strict';
     var collections = props.collections || [];
     var collRes = props.collectionsRes;
     var degraded = healthData.degraded || [];
+    var notesRes = KBUI.useAsync(function () {
+      return KBApi.req('GET', '/notes' + KBApi.qs({ limit: 1 }));
+    }, [props.store]);
 
     var defaultStore = null;
     for (var i = 0; i < stores.length; i += 1) {
@@ -564,10 +567,10 @@ var KBShell = (function () { 'use strict';
     collections.forEach(function (c) {
       if (!c) return;
       docs += c.docs || 0;
-      notes += c.notes || 0;
       lines += c.lines || 0;
       if (c.index_status === 'ok') okCount += 1;
     });
+    notes = (notesRes.data && notesRes.data.index && notesRes.data.index.notes) || 0;
     var statuses = collections.map(function (c) { return c && c.index_status; });
     var aggIndex = !collections.length
       ? null
@@ -759,7 +762,6 @@ var KBShell = (function () { 'use strict';
                   'div',
                   { className: 'kb-coll-meta' },
                   h('span', null, '资料 ' + (c.docs || 0)),
-                  h('span', null, '笔记 ' + (c.notes || 0)),
                   h('span', null, '学习线 ' + (c.lines || 0)),
                   h(
                     'span',
@@ -1638,7 +1640,6 @@ var KBShell = (function () { 'use strict';
         colls.map(function (c) {
           var meta = indexMeta(c.index_status);
           var docs = c.docs_count != null ? c.docs_count : c.docs;
-          var notes = c.notes_count != null ? c.notes_count : c.notes;
           return h(
             'div',
             { className: 'kb-coll-row', key: c.collection_id },
@@ -1656,7 +1657,6 @@ var KBShell = (function () { 'use strict';
                 'div',
                 { className: 'kb-coll-meta' },
                 h('span', null, '资料 ' + (docs != null ? docs : '—')),
-                h('span', null, '笔记 ' + (notes != null ? notes : '—')),
                 c.last_indexed_at ? h('span', null, '上次索引 ' + UI.fmtTime(c.last_indexed_at)) : null
               )
             ),

@@ -614,6 +614,18 @@ def run_suite(store_path):
         )
         if source_scope:
             assert not any(h.get("kind") == "note" for h in (source_scope.get("results") or []))
+        deleted = check(
+            "DELETE notes/{id} 删除单条笔记",
+            lambda: call("DELETE", f"/notes/{nid}", {"base_rev": 2}),
+        )
+        if deleted is not None:
+            assert deleted.get("deleted") is True, deleted
+        gone = check(
+            "删除后 GET notes/{id} → 404",
+            lambda: call("GET", f"/notes/{nid}", expect=404),
+        )
+        if gone is not None:
+            assert (gone.get("error") or {}).get("code") == "not_found", gone
 
     dedupe_key = "e2e-dedupe-" + os.urandom(4).hex()
     notes_route = f"/collections/{collection_id}/notes"

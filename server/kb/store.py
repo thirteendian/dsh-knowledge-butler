@@ -524,7 +524,7 @@ class Store:
         coll_id = util.unique_name(base_id, lambda key: key in existing)
         path = os.path.join(self.path, coll_id)
         util.ensure_dir(path, 0o700)
-        for sub in ("sources", "extracted", "notes", "progress"):
+        for sub in ("sources", "extracted", "progress"):
             util.ensure_dir(os.path.join(path, sub), 0o700)
         meta = {
             "format": COLLECTION_FORMAT,

@@ -438,8 +438,8 @@ var KBAgentUI = (function () {
     return ('0000000' + hash.toString(16)).slice(-8);
   }
 
-  function dedupeKey(sessionId, messageId, collection) {
-    return 'msg-' + fnv(String(sessionId) + '|' + String(messageId) + '|' + String(collection || ''));
+  function dedupeKey(sessionId, messageId) {
+    return 'msg-' + fnv(String(sessionId) + '|' + String(messageId));
   }
 
   function indexDot(health) {
@@ -603,8 +603,8 @@ var KBAgentUI = (function () {
           })
           .filter(Boolean)
       };
-      if (messageId) payload.dedupe_key = dedupeKey(sessionId, messageId, cid);
-      API.req('POST', '/collections/' + encodeURIComponent(cid) + '/notes' + API.qs({ store: state && state.store && state.store.store_id }), payload)
+      if (messageId) payload.dedupe_key = dedupeKey(sessionId, messageId);
+      API.req('POST', '/notes', payload)
         .then(function (data) {
           busy[1](false);
           if (messageId && data && data.note_id) {
@@ -622,7 +622,7 @@ var KBAgentUI = (function () {
     }
 
     var collOptions = collections.map(function (c) {
-      return { value: c.id, label: c.name + '（' + (c.notes || 0) + ' 篇笔记）' };
+      return { value: c.id, label: c.name };
     });
 
     var summaryInfo = summaryHook[0] || null;

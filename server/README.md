@@ -69,7 +69,8 @@ SIGTERM/SIGINT 会停止接收请求、关闭 SQLite、删除 `runtime.json` 并
 | `server/kb/db.py` | SQLite schema、FTS/trigram 触发器、向量缓存 |
 | `server/kb/ingest.py` / `chunking.py` | 摄入（md/txt/pdf）、切页/切块、去重 |
 | `server/kb/search.py` | 关键词 + 向量混合召回、RRF、rerank、citation |
-| `server/kb/notes.py` / `lines.py` / `frontmatter.py` | 笔记与学习线（rev 冲突检测、追加语义） |
+| `server/kb/global_notes.py` | 跨 store 的全局笔记库（runtime notes.sqlite + md，无 collection 归属） |
+| `server/kb/notes.py` / `lines.py` / `frontmatter.py` | 旧 per-collection 笔记兼容层、学习线（rev 冲突检测、追加语义） |
 | `server/kb/embed.py` | 硅基流动 embeddings/rerank（超时、退避、内存 LRU） |
 | `server/kb/jobs.py` | 后台任务表（progress/total/message/error） |
 | `server/kb/errors.py` / `util.py` | 契约错误码、原子写/哈希/路径安全 |

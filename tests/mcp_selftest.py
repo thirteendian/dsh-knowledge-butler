@@ -201,7 +201,7 @@ class FakeDaemon:
                                 "total": len(daemon.lines),
                             }
                         )
-                    elif path == "/collections/test/notes":
+                    elif path in ("/notes", "/collections/test/notes"):
                         wanted = (query.get("q") or [""])[0].lower()
                         note_type = (query.get("type") or [""])[0]
                         rows = []
@@ -224,7 +224,13 @@ class FakeDaemon:
                                     "rev": note["rev"],
                                 }
                             )
-                        self._ok({"notes": rows, "total": len(rows)})
+                        self._ok(
+                            {
+                                "notes": rows,
+                                "total": len(rows),
+                                "index": {"index": "notes", "index_status": "ok", "notes": len(rows)},
+                            }
+                        )
                     elif path == "/collections/test/outline":
                         self._ok(
                             {
@@ -321,7 +327,7 @@ class FakeDaemon:
                 path = urlparse(self.path).path
                 body = self._body()
                 with daemon.lock:
-                    if path == "/collections/test/notes":
+                    if path in ("/notes", "/collections/test/notes"):
                         note_id = "note%d" % daemon._next
                         daemon._next += 1
                         note = {
@@ -602,7 +608,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(responses[2]["result"], {})
 
         tools = responses[3]["result"]["tools"]
-        self.assertEqual(len(tools), 27)
+        self.assertEqual(len(tools), 36)
         for tool in tools:
             self.assertEqual(tool["inputSchema"]["type"], "object")
             self.assertIsInstance(tool["inputSchema"]["properties"], dict)

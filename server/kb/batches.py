@@ -280,7 +280,7 @@ def _text_overlap(left, right):
     return shared / float(max(total_a, total_b))
 
 
-def _duplicate_states(md, page_map, meta, duplicates):
+def _duplicate_states(md, page_map, meta, duplicates, decisions=None):
     """把 duplicates.json 报的页对分成 resolved / suspected / confirmed 三态。
 
     resolved：assemble 已经按「同一 pdf 页跨页扫描」去重（meta.duplicates）；
@@ -298,6 +298,17 @@ def _duplicate_states(md, page_map, meta, duplicates):
             continue
     pdf_book = _pdf_book_pages(page_map)
     by_book, by_pdf = _md_page_texts(md)
+    decided = {}
+    for row in decisions or []:
+        if not isinstance(row, dict):
+            continue
+        try:
+            a = int(row.get("a") or 0)
+            b = int(row.get("b") or 0)
+        except (TypeError, ValueError):
+            continue
+        if a > 0 and b > 0 and a != b:
+            decided[(min(a, b), max(a, b))] = row
 
     def text_of(pdf_page):
         book_page = pdf_book.get(pdf_page)
@@ -340,6 +351,15 @@ def _duplicate_states(md, page_map, meta, duplicates):
                     row["reason"] = "正文重合 %.0f%% 且 assemble 没有去重" % (overlap * 100)
                 else:
                     row["reason"] = "正文重合只有 %.0f%%，可能只是同版式" % (overlap * 100)
+        dec = decided.get((min(a, b), max(a, b)))
+        if dec:
+            action = str(dec.get("decision") or "")
+            if action in ("not_duplicate", "keep_both"):
+                row["state"] = "resolved"
+                row["reason"] = str(dec.get("reason") or
+                                     "人工判定同版式/非重复，保留两页")
+                row["decided_by"] = dec.get("by")
+                row["decided_at"] = dec.get("at")
         states.append(row)
     return states
 
@@ -503,6 +523,7 @@ class BatchManager:
             "books": books,
             "stage1_session_id": None,
             "stage2_session_id": None,
+            "stage2_round": 1,
             "gate": None,
             "current": None,
             "error": None,
@@ -588,6 +609,7 @@ class BatchManager:
             "current_book": current,
             "stage1_session_id": batch.get("stage1_session_id"),
             "stage2_session_id": batch.get("stage2_session_id"),
+            "stage2_round": batch.get("stage2_round") or 1,
             "gate_ok": bool((batch.get("gate") or {}).get("ok")),
             "current": batch.get("current"),
             "error": batch.get("error"),
@@ -1006,6 +1028,8 @@ class BatchManager:
             "pages": (assembled.get("stats") or {}).get("pages"),
             "qa": qa,
             "verify": book.get("verify"),
+            "previous_round": book.get("previous_round"),
+            "reopened_round": book.get("reopened_round"),
             "page_map": assembled.get("page_map") or [],
             "frontmatter": assembled.get("frontmatter") or {},
             "anchors": (assembled.get("anchors") or [])[:200],
@@ -1126,6 +1150,242 @@ class BatchManager:
             "image": image,
             "text": text, "chars": row.get("chars"), "confidence": row.get("confidence"),
             "engine": row.get("engine"), "source": row.get("source"),
+            "annotations": self._annotations_for_pdf_page(book, int(pdf_page)),
+        }
+
+    def rebuild_page_map(self, batch_id, doc_id, numbering="synthetic"):
+        """用已有页缓存重新组稿，不重新 OCR。
+
+        主要给「整本没有印刷页码」的旧 run 补合成页号：plan.json 改
+        numbering 后重跑 assemble，page_map/book.md/frontmatter 一起更新，
+        再应用已有 fixes 并重跑 QA。原 PDF 与页图缓存都不动。
+        """
+        batch = self.get(batch_id)
+        book = self._book(batch, doc_id)
+        if not book.get("run_dir"):
+            raise not_found("这本书还没跑 OCR", {"doc_id": doc_id})
+        if book.get("status") in ("running", "archived"):
+            raise conflict(
+                "运行中或已归档的书不能重建页标（当前 %s）" % book.get("status"),
+                {"code": "page_map_not_pending", "doc_id": doc_id,
+                 "status": book.get("status")})
+        if numbering not in ("auto", "folio", "synthetic"):
+            raise bad_request("numbering 只能是 auto / folio / synthetic")
+        run_dir = book["run_dir"]
+        plan_path = os.path.join(run_dir, "plan.json")
+        plan = _read_json(plan_path)
+        if not isinstance(plan, dict):
+            raise not_found("这本书还没有 plan.json", {"doc_id": doc_id})
+        md_path = os.path.join(run_dir, "book.md")
+        old_md = ""
+        try:
+            with open(md_path, "r", encoding="utf-8") as handle:
+                old_md = handle.read()
+        except OSError:
+            old_md = ""
+        old_plan = dict(plan)
+        plan["numbering"] = numbering
+        _write_json(plan_path, plan)
+        try:
+            result, code = self._worker(batch, book, "assemble", timeout=900)
+            if code != 0 or not result.get("ok"):
+                raise KBError(
+                    "conflict", "重新组稿失败",
+                    {"error": (result or {}).get("error"),
+                     "code": (result or {}).get("error", {}).get("code")})
+            assembled = self._assembled(book)
+            base_md = assembled.get("md") or ""
+            if base_md:
+                with open(os.path.join(run_dir, "book.raw.md"), "w",
+                          encoding="utf-8") as handle:
+                    handle.write(base_md)
+            fixed, applied, missed = _apply_fixes(base_md, book.get("fixes") or [])
+            fixed = fixed.replace("\x00", "")
+            with open(md_path, "w", encoding="utf-8") as handle:
+                handle.write(fixed)
+            qa = ((result.get("data") or {}).get("qa")
+                  or _read_json(os.path.join(run_dir, "qa.json")) or {})
+            book["qa"] = qa
+            book["md_path"] = md_path
+            book["numbering"] = numbering
+            book["fixes_applied"] = applied
+            book["fixes_missed"] = missed
+            book["fixes_pending"] = False
+            book["rebuilt_at"] = _now()
+            book.pop("verify", None)
+            book.pop("release", None)
+            self._save(batch)
+            return {
+                "doc_id": doc_id,
+                "numbering": numbering,
+                "page_map": assembled.get("page_map") or [],
+                "qa": qa,
+                "applied": applied,
+                "missed": missed,
+                "md_path": md_path,
+            }
+        except Exception:
+            # 组稿失败：把 plan 与 book.md 恢复到调用前，别留下半成品。
+            _write_json(plan_path, old_plan)
+            try:
+                with open(md_path, "w", encoding="utf-8") as handle:
+                    handle.write(old_md)
+            except OSError:
+                pass
+            raise
+
+    def duplicates_decision(self, batch_id, doc_id, pairs, decision="not_duplicate",
+                            reason="", by="local"):
+        """登记重复页对的人工判断；只解除误报，不删页。
+
+        stage2 只能把 confirmed/suspected 判成 not_duplicate（同版式模板、
+        连续规则页、固定谱表标签等）或 keep_both；真要删页必须走专门的
+        page_map 重建，不在这个接口里静默删内容。
+        """
+        batch = self.get(batch_id)
+        book = self._book(batch, doc_id)
+        if not book.get("run_dir"):
+            raise not_found("这本书还没跑 OCR", {"doc_id": doc_id})
+        if book.get("status") in ("running", "archived"):
+            raise conflict(
+                "运行中或已归档的书不能改重复页判断（当前 %s）" % book.get("status"),
+                {"code": "duplicates_not_pending", "doc_id": doc_id,
+                 "status": book.get("status")})
+        if decision not in ("not_duplicate", "keep_both"):
+            raise bad_request("decision 只能是 not_duplicate / keep_both")
+        if isinstance(pairs, dict):
+            pairs = [pairs]
+        if not isinstance(pairs, list) or not pairs:
+            raise bad_request("pairs 必须是非空数组")
+        path = os.path.join(book["run_dir"], "duplicates.decisions.json")
+        existing = _read_json(path, []) or []
+        if not isinstance(existing, list):
+            existing = []
+        by_key = {}
+        for row in existing:
+            if not isinstance(row, dict):
+                continue
+            try:
+                a, b = int(row.get("a")), int(row.get("b"))
+            except (TypeError, ValueError):
+                continue
+            by_key[(min(a, b), max(a, b))] = row
+        for pair in pairs:
+            try:
+                a = int(pair.get("a"))
+                b = int(pair.get("b"))
+            except (TypeError, ValueError):
+                raise bad_request("每条 pair 需要整数 a/b", {"pair": pair})
+            if a < 1 or b < 1 or a == b:
+                raise bad_request("pair 的 a/b 必须是两个不同正数", {"pair": pair})
+            key = (min(a, b), max(a, b))
+            by_key[key] = {
+                "a": key[0], "b": key[1], "decision": decision,
+                "reason": str(reason or ""), "by": str(by or "local"),
+                "at": _now(),
+            }
+        values = [by_key[key] for key in sorted(by_key)]
+        _write_json(path, values)
+        book["duplicate_decisions"] = len(values)
+        book.pop("verify", None)
+        book.pop("release", None)
+        self._save(batch)
+        return {"doc_id": doc_id, "decisions": values,
+                "count": len(values), "path": path}
+
+    # -- P2-2 页面标注 -----------------------------------------------------
+    @staticmethod
+    def _annotations_path(book, manual=False):
+        name = "annotations.manual.json" if manual else "annotations.json"
+        return os.path.join(book.get("run_dir") or "", name)
+
+    def _annotations(self, book):
+        """自动标注 + 人工标注，按 id 去重，自动在前。"""
+        out = []
+        seen = set()
+        for path in (self._annotations_path(book),
+                     self._annotations_path(book, manual=True)):
+            rows = _read_json(path) or []
+            if not isinstance(rows, list):
+                continue
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                ident = str(row.get("id") or "")
+                if ident and ident in seen:
+                    continue
+                if ident:
+                    seen.add(ident)
+                out.append(row)
+        return out
+
+    def _annotations_for_pdf_page(self, book, pdf_page):
+        return [
+            row for row in self._annotations(book)
+            if int(row.get("pdf_page") or 0) == int(pdf_page)
+        ][:200]
+
+    def annotate(self, batch_id, doc_id, annotations):
+        """阶段 2 人工补页级/区域标注；只写运行目录，不动 PDF。"""
+        batch = self.get(batch_id)
+        book = self._book(batch, doc_id)
+        if not book.get("run_dir"):
+            raise not_found("这本书还没跑 OCR", {"doc_id": doc_id})
+        if not isinstance(annotations, list) or not annotations:
+            raise bad_request("annotations 必须是非空数组")
+        if len(annotations) > 500:
+            raise bad_request("一次最多补 500 条标注")
+        page_map = (_read_json(os.path.join(book["run_dir"], "assemble.json")) or {}).get("page_map") or []
+        pdf_pages = {int(row.get("pdf_page") or 0) for row in page_map}
+        cleaned = []
+        for raw in annotations:
+            if not isinstance(raw, dict):
+                raise bad_request("每条 annotation 必须是对象")
+            try:
+                pdf_page = int(raw.get("pdf_page"))
+            except (TypeError, ValueError):
+                raise bad_request("annotation.pdf_page 必须是整数")
+            if pdf_page not in pdf_pages:
+                raise bad_request("annotation.pdf_page 不在 page_map 中",
+                                  {"pdf_page": pdf_page})
+            kind = str(raw.get("kind") or "").strip()
+            if not kind or len(kind) > 40:
+                raise bad_request("annotation.kind 必须是非空短字符串")
+            bbox = raw.get("bbox")
+            if bbox is not None:
+                if not isinstance(bbox, list) or len(bbox) != 4:
+                    raise bad_request("annotation.bbox 必须是 4 个数 [x,y,w,h]")
+                try:
+                    bbox = [round(max(0.0, min(1.0, float(v))), 4) for v in bbox]
+                except (TypeError, ValueError):
+                    raise bad_request("annotation.bbox 必须是 0..1 的数")
+            text = " ".join(str(raw.get("text") or "").split())[:1000]
+            cleaned.append({
+                "id": str(raw.get("id") or ("manual:%s" % uuid.uuid4().hex)),
+                "pdf_page": pdf_page,
+                "book_page": raw.get("book_page"),
+                "kind": kind,
+                "bbox": bbox,
+                "text": text,
+                "source": "manual",
+                "by": str(raw.get("by") or "local"),
+                "confidence": 1.0,
+                "created_at": _now(),
+            })
+        path = self._annotations_path(book, manual=True)
+        rows = _read_json(path) or []
+        if not isinstance(rows, list):
+            rows = []
+        rows.extend(cleaned)
+        util.atomic_write_json(path, rows[-2000:])
+        book["annotations_count"] = len(self._annotations(book))
+        book["annotations_pending"] = True
+        self._save(batch)
+        return {
+            "doc_id": doc_id,
+            "added": len(cleaned),
+            "count": len(self._annotations(book)),
+            "annotations": cleaned,
         }
 
     def _render_pdf_page(self, book, pdf_page, dpi=150):
@@ -1320,13 +1580,18 @@ class BatchManager:
         duplicates = _read_json(os.path.join(book["run_dir"], "duplicates.json")) or {}
         if not isinstance(duplicates, dict):
             duplicates = {}
+        duplicate_decisions = _read_json(
+            os.path.join(book["run_dir"], "duplicates.decisions.json"), []) or []
+        if not isinstance(duplicate_decisions, list):
+            duplicate_decisions = []
         dup_pages = duplicates.get("duplicate_pages") or []
         qa = _read_json(os.path.join(book["run_dir"], "qa.json")) or book.get("qa") or {}
         if not isinstance(qa, dict):
             qa = {}
         missed = book.get("fixes_missed") or []
         pending = bool(book.get("fixes_pending"))
-        states = _duplicate_states(md, page_map, assembled.get("meta") or {}, duplicates)
+        states = _duplicate_states(md, page_map, assembled.get("meta") or {},
+                                   duplicates, duplicate_decisions)
         confirmed = [row for row in states if row.get("state") == "confirmed"]
         suspected = [row for row in states if row.get("state") == "suspected"]
         resolved = [row for row in states if row.get("state") == "resolved"]
@@ -1662,6 +1927,7 @@ class BatchManager:
         archived_count = int(book.get("archived_fixes_count") or 0)
         current_count = len(book.get("fixes") or [])
         if (book.get("status") == "archived" and not book.get("fixes_pending")
+                and not book.get("annotations_pending")
                 and current_count == archived_count):
             return {"doc_id": doc_id, "archived": True, "already": True}
         if book.get("status") == "archived" and current_count != archived_count:
@@ -1689,6 +1955,9 @@ class BatchManager:
                 batch = self.get(batch_id)
                 book = self._book(batch, doc_id)
         assembled = self._assembled(book)
+        # P2-2：归档时把自动标注与阶段 2 人工补的标注一起落进资料 meta。
+        assembled = dict(assembled or {})
+        assembled["page_annotations"] = self._annotations(book)
         qa = _read_json(os.path.join(book["run_dir"], "qa.json")) or book.get("qa") or {}
         # QA 不再单独设闸：QA 失败项已经是 verify findings 里可豁免的一条，
         # 统一走「verify 干净」或「release 覆盖全部阻塞项」这一条路。
@@ -1707,6 +1976,7 @@ class BatchManager:
         book["status"] = "archived"
         book["archived_at"] = _now()
         book["archived_fixes_count"] = len(book.get("fixes") or [])
+        book.pop("annotations_pending", None)
         book["qa"] = qa
         if gate_info is not None and isinstance(release, dict):
             # 留痕：这张豁免单实际放行的是哪一版正文。
@@ -1724,6 +1994,7 @@ class BatchManager:
         book["status"] = "parked"
         book["park_reason"] = str(reason or "")[:1000]
         book["parked_at"] = _now()
+        book["park_round"] = int(batch.get("stage2_round") or 1)
         self._save(batch)
         self._maybe_done(batch)
         return {"doc_id": doc_id, "parked": True}
@@ -1732,17 +2003,47 @@ class BatchManager:
         batch = self.get(batch_id)
         if batch.get("state") != "done":
             raise conflict("只有已完成的批次能重开阶段 2", {"state": batch.get("state")})
+        # 旧批次没有 stage2_round；用历史事件补出真实轮次，避免把已经重开过一次
+        # 的批次又标成第 2 轮。
+        reopened_before = sum(
+            1 for event in (batch.get("events") or [])
+            if event.get("event") == "stage2-reopen"
+        )
+        old_round = max(int(batch.get("stage2_round") or 1), reopened_before + 1)
+        next_round = old_round + 1
+        reopened = []
         for book in batch.get("books") or []:
             if book.get("status") == "parked":
                 book["status"] = "ocr_done"
-            # 重开 = 重新给人复核：上一轮的 verify 结论和豁免单不能带进来，
-            # 否则新会话会拿着旧 release 直接归档。
-            book.pop("verify", None)
-            book.pop("release", None)
+                # 重开不是从零重跑：把上一轮的结论原样留给下一轮会话。
+                book["previous_round"] = {
+                    "round": old_round,
+                    "status": "parked",
+                    "park_reason": book.get("park_reason") or "",
+                    "parked_at": book.get("parked_at"),
+                    "verify": book.get("verify"),
+                    "release": book.get("release"),
+                    "fixes_count": len(book.get("fixes") or []),
+                    "qa": book.get("qa"),
+                }
+                book["reopened_round"] = next_round
+                # 旧豁免单不能带进新会话，否则可能绕过新一轮 verify；
+                # 但它已经放进 previous_round，供新会话阅读。
+                book.pop("verify", None)
+                book.pop("release", None)
+                book.pop("park_reason", None)
+                book.pop("parked_at", None)
+                reopened.append(book.get("doc_id"))
         batch["state"] = "stage2"
         batch["stage2_session_id"] = None
+        batch["stage2_round"] = next_round
         batch["error"] = None
-        batch["events"].append({"at": _now(), "event": "stage2-reopen"})
+        batch["events"].append({
+            "at": _now(),
+            "event": "stage2-reopen",
+            "round": next_round,
+            "reopened": len(reopened),
+        })
         self._save(batch)
         return self.get(batch_id)
 

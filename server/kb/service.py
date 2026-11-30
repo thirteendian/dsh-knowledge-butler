@@ -15,10 +15,10 @@ from urllib.parse import quote
 
 from . import (
     chunking,
+    global_notes as global_notes_mod,
     ingest,
     jobs as jobs_mod,
     lines as lines_mod,
-    notes as notes_mod,
     search as search_mod,
     store as store_mod,
     util,
@@ -92,6 +92,7 @@ _FRONTMATTER_KEYS = (
     "pdf_pages",
     "book_pages",
     "page_offset",
+    "numbering",
 )
 
 
@@ -361,6 +362,11 @@ class Service:
         )
         # 任务落盘：daemon 重启后能把 running/queued 标成 interrupted 并给出续跑入口。
         self.jobs = jobs_mod.JobManager(os.path.join(runtime_dir, "jobs"))
+        # 笔记是跨 store 的独立子系统：不放在任何 store/collection 下。
+        self.global_notes = global_notes_mod.GlobalNotes(
+            runtime_dir, provider=self.provider
+        )
+        self.global_notes.ensure()
         from . import batches as batches_mod
 
         self.batches = batches_mod.BatchManager(self)
@@ -376,6 +382,12 @@ class Service:
         self._store_errors = {}
         self._shutting_down = False
         self._validate_registry()
+        try:
+            global_notes_mod.drop_legacy_notes(
+                list(self._stores.values()), log=lambda msg: print("[kb] " + msg, flush=True)
+            )
+        except Exception as exc:  # noqa: BLE001 - 旧测试笔记清不掉不能拖垮启动
+            print("[kb] drop legacy notes failed: %s" % exc, flush=True)
 
     # ---- 启动校验 ---------------------------------------------------
 
@@ -1333,58 +1345,59 @@ class Service:
 
     # ---- notes ------------------------------------------------------
 
-    def list_notes(self, store_selector, collection_selector, line=None, note_type=None, q=None):
-        store = self.resolve_store(store_selector)
-        col = self.resolve_collection(store, collection_selector)
-        notes = notes_mod.list_notes(
-            col, line=line, note_type=note_type, q=q
+    def list_notes(
+        self,
+        note_type=None,
+        q=None,
+        tag=None,
+        limit=100,
+        offset=0,
+        status=None,
+        include_inactive=False,
+    ):
+        notes, total = self.global_notes.list_notes(
+            note_type=note_type,
+            q=q,
+            tag=tag,
+            limit=limit,
+            offset=offset,
+            status=status,
+            include_inactive=include_inactive,
         )
-        return {"notes": notes, "total": len(notes)}
+        return {
+            "notes": notes,
+            "total": total,
+            "scope": "global",
+            "index": self.global_notes.summary(),
+        }
 
-    def _find_note(self, store, note_id, collection_selector=None):
-        if collection_selector not in (None, ""):
-            col = self.resolve_collection(store, collection_selector)
-            row = col.db.doc(note_id)
-            if row is None or row.get("kind") != "note":
-                raise not_found("笔记不存在", {"note_id": note_id})
-            return col
-        for col in self.all_collections(store):
-            row = col.db.doc(note_id)
-            if row is not None and row.get("kind") == "note":
-                return col
-        raise not_found("笔记不存在", {"note_id": note_id})
+    def get_note(self, note_id):
+        return self.global_notes.get_note(note_id)
 
-    def get_note(self, note_id, store_selector=None, collection_selector=None):
-        store = self.resolve_store(store_selector)
-        col = self._find_note(store, note_id, collection_selector)
-        return notes_mod.get_note(col, note_id)
+    def get_note_by_slug(self, slug):
+        return self.global_notes.get_note_by_slug(slug)
 
     def create_note(
         self,
-        store_selector,
-        collection_selector,
         title,
         body="",
         note_type=None,
-        line=None,
         tags=None,
+        sources=None,
+        status=None,
         dedupe_key=None,
     ):
-        store = self.resolve_store(store_selector)
-        col = self.resolve_collection(store, collection_selector)
-        with col.lock:
-            result = notes_mod.create_note(
-                col,
-                title,
-                body=body,
-                note_type=note_type,
-                line=line,
-                tags=tags,
-                dedupe_key=dedupe_key,
-                provider=self.provider,
-            )
+        result = self.global_notes.create_note(
+            title,
+            body=body,
+            note_type=note_type,
+            tags=tags,
+            sources=sources,
+            status=status,
+            dedupe_key=dedupe_key,
+            provider=self.provider,
+        )
         if result.get("duplicate_of"):
-            # 命中已有去重键：不新建，回已有笔记（200，不是错误）。
             return {
                 "note_id": result["note_id"],
                 "duplicate_of": True,
@@ -1395,18 +1408,109 @@ class Service:
             "slug": result["slug"],
             "title": result["title"],
             "rev": result["rev"],
+            "status": result.get("status"),
+            "sources": result.get("sources") or [],
             "duplicate_of": False,
         }
 
     def patch_note(
-        self, note_id, store_selector, collection_selector, body, base_rev
+        self,
+        note_id,
+        body=None,
+        base_rev=None,
+        title=None,
+        tags=None,
+        note_type=None,
+        sources=None,
+        status=None,
     ):
-        store = self.resolve_store(store_selector)
-        col = self._find_note(store, note_id, collection_selector)
-        with col.lock:
-            return notes_mod.update_note(
-                col, note_id, body, base_rev, provider=self.provider
-            )
+        return self.global_notes.update_note(
+            note_id,
+            body=body,
+            base_rev=base_rev,
+            title=title,
+            tags=tags,
+            note_type=note_type,
+            sources=sources,
+            status=status,
+            provider=self.provider,
+        )
+
+    def delete_note(self, note_id, base_rev=None):
+        return self.global_notes.delete_note(note_id, base_rev=base_rev)
+
+    def list_trash(self, limit=100):
+        return {"items": self.global_notes.list_trash(limit=limit)}
+
+    def restore_note(self, name):
+        return self.global_notes.restore_note(name, provider=self.provider)
+
+    def import_notes(self, path, dry_run=True):
+        return self.global_notes.import_notes(
+            path, dry_run=dry_run, provider=self.provider
+        )
+
+    def resolve_note_ref(self, ref):
+        try:
+            return self.global_notes.resolve_ref(ref)
+        except Exception as exc:
+            if getattr(exc, "code", "") != "not_found":
+                raise
+            slug = str(ref or "").strip().strip("[]").split("|", 1)[0].split("#", 1)[0].strip()
+            for store in self._stores.values():
+                for col in self.all_collections(store):
+                    doc = col.db.doc_by_slug(slug)
+                    if doc is not None and doc.get("kind") == "source":
+                        return {
+                            "kind": "source",
+                            "doc_id": doc.get("doc_id"),
+                            "slug": doc.get("slug"),
+                            "title": doc.get("title"),
+                            "citation": "[[%s]]" % doc.get("slug"),
+                        }
+            raise
+
+    def notes_for_source(self, slug, page=None, limit=50):
+        return {
+            "source": {"slug": slug, "page": page},
+            "notes": self.global_notes.notes_for_source(
+                slug, page=page, limit=limit
+            ),
+        }
+
+    def note_links(self, note_id):
+        return {
+            "note_id": note_id,
+            "outgoing": self.global_notes.outgoing(note_id),
+            "backlinks": self.global_notes.backlinks(
+                self.global_notes.get_note(note_id)["slug"]
+            ),
+            "related": self.global_notes.related(note_id),
+        }
+
+    def list_claims(self, **kwargs):
+        return {"claims": self.global_notes.list_claims(**kwargs)}
+
+    def get_claim(self, claim_id):
+        return self.global_notes.get_claim(claim_id)
+
+    def contradictions(self, domain=None, limit=50):
+        return {"contradictions": self.global_notes.contradictions(domain, limit)}
+
+    def claim_coverage(self, domain=None):
+        return self.global_notes.claim_coverage(domain)
+
+    def notes_summary(self):
+        return self.global_notes.summary()
+
+    def reset_notes(self, move_files=True):
+        return self.global_notes.reset(move_files=move_files)
+
+    def rebuild_notes(self, vectors=True):
+        return self.global_notes.rebuild(
+            provider=self.provider if vectors else None,
+            vectors=bool(vectors),
+        )
 
     # ---- lines ------------------------------------------------------
 
@@ -1471,24 +1575,105 @@ class Service:
         target="all",
         line=None,
         debug=False,
+        include_inactive=False,
+        status=None,
+        expand_links=False,
     ):
+        target = (target or "all").strip().lower()
+        if target == "notes":
+            # 笔记跨所有 store，不解析 store/collection。
+            return self.global_notes.search(
+                query,
+                k=k,
+                mode=mode,
+                debug=bool(debug),
+                include_inactive=include_inactive,
+                status=status,
+                expand_links=expand_links,
+            )
+        if target not in ("all", "sources"):
+            raise bad_request(
+                "不支持的 target",
+                {"target": target, "allowed": ["all", "sources", "notes"]},
+            )
         store = self.resolve_store(store_selector)
         col = self.resolve_collection(store, collection_selector)
-        data = search_mod.search(
-            col,
-            query,
-            k=k,
-            mode=mode,
-            target=target,
-            line=line,
-            provider=self.provider,
-            debug=bool(debug),
-        )
+        try:
+            data = search_mod.search(
+                col,
+                query,
+                k=k,
+                mode=mode,
+                target="sources" if target == "all" else target,
+                line=line,
+                provider=self.provider,
+                debug=bool(debug),
+            )
+        except KBError as exc:
+            if target != "all" or getattr(exc, "code", "") != "no_match":
+                raise
+            data = {"results": [], "degraded": ["no_match"]}
         # 只补 pdf_page / anchor，不改命中已有字段；补字段失败也不能让检索挂掉。
         try:
             self._enrich_search_pdf(col, data.get("results") if isinstance(data, dict) else None)
         except Exception:  # noqa: BLE001 - 检索结果优先于跳转信息
             pass
+        if target == "all":
+            try:
+                notes = self.global_notes.search(
+                    query,
+                    k=k,
+                    mode=mode,
+                    debug=bool(debug),
+                    include_inactive=include_inactive,
+                    status=status,
+                    expand_links=expand_links,
+                )
+            except Exception:
+                notes = {"results": [], "degraded": ["notes_index_missing"]}
+            data = self._merge_search_results(data, notes, k)
+        return data
+
+    def _merge_search_results(self, sources, notes, k):
+        """all：source lane 为主，笔记按 25% 配额插入，不足不补。"""
+        k = max(1, min(int(k or 6), 50))
+        source_hits = list(sources.get("results") or [])
+        note_hits = list(notes.get("results") or [])
+        q_note = int(k * 0.25) if k >= 4 else 0
+        note_hits = note_hits[:q_note]
+        # 笔记不足时用资料补齐，保证结果数尽量到 k。
+        q_source = max(1, k - len(note_hits)) if source_hits else 0
+        source_hits = source_hits[:q_source]
+        for hit in source_hits:
+            if isinstance(hit, dict):
+                hit.setdefault("index", "sources")
+        merged = []
+        # 每 3 条资料插 1 条笔记；source 不足时笔记顺延。
+        si = ni = 0
+        while len(merged) < k and (si < len(source_hits) or ni < len(note_hits)):
+            if si < len(source_hits):
+                merged.append(source_hits[si])
+                si += 1
+            if (
+                ni < len(note_hits)
+                and (si % 3 == 0 or si >= len(source_hits))
+            ):
+                merged.append(note_hits[ni])
+                ni += 1
+            if si >= len(source_hits) and ni >= len(note_hits):
+                break
+        data = dict(sources)
+        data["results"] = merged[:k]
+        data["target"] = "all"
+        data["sections"] = {
+            "sources": source_hits,
+            "notes": note_hits,
+        }
+        degraded = list(sources.get("degraded") or [])
+        for item in notes.get("degraded") or []:
+            if item not in degraded:
+                degraded.append(item)
+        data["degraded"] = degraded
         return data
 
     def _enrich_search_pdf(self, col, hits):
@@ -1560,16 +1745,30 @@ class Service:
         return search_mod.outline(col, doc)
 
     def get_chunk(self, chunk_id, store_selector=None, collection_selector=None):
+        if isinstance(chunk_id, str) and chunk_id.startswith("ck_"):
+            return self.global_notes.get_chunk(chunk_id)
         store = self.resolve_store(store_selector)
         if collection_selector not in (None, ""):
             col = self.resolve_collection(store, collection_selector)
-            return search_mod.get_chunk(col, chunk_id)
+            try:
+                return search_mod.get_chunk(col, chunk_id)
+            except Exception as exc:
+                if getattr(exc, "code", "") != "not_found":
+                    raise
+            return self.global_notes.get_chunk(chunk_id)
         for col in self.all_collections(store):
             try:
                 return search_mod.get_chunk(col, chunk_id)
             except Exception as exc:
                 if getattr(exc, "code", "") == "not_found":
                     continue
+                raise
+        try:
+            return self.global_notes.get_chunk(chunk_id)
+        except Exception as exc:
+            if getattr(exc, "code", "") == "not_found":
+                pass
+            else:
                 raise
         raise not_found("chunk 不存在", {"chunk_id": chunk_id})
 
@@ -1795,6 +1994,7 @@ class Service:
             "spread": bool(info.get("spread")),
             "page_offset": info.get("page_offset"),
             "book_pages": info.get("book_pages"),
+            "numbering": info.get("numbering"),
             "external": bool(info.get("external")),
             # 逐页映射（书页 → PDF 页）：客户端据此把 #page 换成真正的 PDF 页；
             # 分段偏移的书没这张表根本跳不过去。
@@ -1820,6 +2020,98 @@ class Service:
         payload["anchor_count"] = len(anchors)
         return payload
 
+    def doc_annotations(self, doc_id, store_selector=None,
+                        collection_selector=None, pdf_page=None,
+                        book_page=None):
+        """已归档资料的页级标注（P2-2）。只读 meta，不读运行目录。"""
+        store = self.resolve_store(store_selector)
+        _col, doc = self._find_doc(store, doc_id, collection_selector)
+        try:
+            meta = json.loads(doc.get("meta_json") or "{}")
+        except (TypeError, ValueError):
+            meta = {}
+        rows = ((meta.get("ocr") or {}).get("page_annotations")) or []
+        if not isinstance(rows, list):
+            rows = []
+        if pdf_page not in (None, ""):
+            try:
+                number = int(pdf_page)
+            except (TypeError, ValueError):
+                raise bad_request("pdf_page 必须是整数")
+            rows = [row for row in rows if int(row.get("pdf_page") or 0) == number]
+        if book_page not in (None, ""):
+            try:
+                number = int(book_page)
+            except (TypeError, ValueError):
+                raise bad_request("book_page 必须是整数")
+            rows = [row for row in rows if int(row.get("book_page") or 0) == number]
+        return {"doc_id": doc.get("doc_id"), "annotations": rows[:500]}
+
+    def aux_audit(self, store_selector=None, collection_selector=None):
+        """P2-4：检查资料库里有没有不该存在的辅助 PDF/旁路文件。
+
+        允许的 PDF 只有 ``originals/`` 下的原件；``sources/`` 与 ``extracted/``
+        只应有 Markdown。运行目录里的页图/缓存允许存在，但其中的 PDF 视为临时
+        产物，报告出来供清理，不自动删。
+        """
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        allowed_pdf = []
+        suspicious = []
+        for name in ("sources", "extracted", "originals"):
+            base = os.path.join(col.path, name)
+            if not os.path.isdir(base):
+                continue
+            for root, _dirs, files in os.walk(base):
+                for fname in files:
+                    path = os.path.join(root, fname)
+                    rel = os.path.relpath(path, col.path).replace("\\", "/")
+                    if fname.lower().endswith(".pdf"):
+                        if name == "originals":
+                            allowed_pdf.append(rel)
+                        else:
+                            suspicious.append({"path": rel, "reason": "pdf_outside_originals"})
+                    elif fname.lower().endswith((".pdf.tmp", ".pdf.bak", ".optimized.pdf",
+                                                 ".annotated.pdf", ".sidecar")):
+                        suspicious.append({"path": rel, "reason": "auxiliary_file"})
+        run_root = os.path.join(col.path, ".kb-butler", "ocr", "runs")
+        if os.path.isdir(run_root):
+            for root, _dirs, files in os.walk(run_root):
+                for fname in files:
+                    if fname.lower().endswith(".pdf"):
+                        rel = os.path.relpath(os.path.join(root, fname), col.path)
+                        suspicious.append({
+                            "path": rel.replace("\\", "/"),
+                            "reason": "temporary_pdf_in_run",
+                        })
+        return {
+            "ok": not suspicious,
+            "allowed_pdfs": len(allowed_pdf),
+            "suspicious": suspicious[:500],
+            "suspicious_count": len(suspicious),
+        }
+
+    def aux_cleanup(self, store_selector=None, collection_selector=None):
+        """只清理运行目录里的临时 PDF；原件、正文、索引都不碰。"""
+        audit = self.aux_audit(store_selector, collection_selector)
+        store = self.resolve_store(store_selector)
+        col = self.resolve_collection(store, collection_selector)
+        removed = []
+        for item in audit.get("suspicious") or []:
+            if item.get("reason") != "temporary_pdf_in_run":
+                continue
+            path = os.path.join(col.path, item["path"])
+            root = os.path.realpath(os.path.join(col.path, ".kb-butler", "ocr", "runs"))
+            real = os.path.realpath(path)
+            if not (real == root or real.startswith(root + os.sep)):
+                continue
+            try:
+                os.unlink(real)
+                removed.append(item["path"])
+            except OSError:
+                continue
+        return {"removed": removed, "removed_count": len(removed)}
+
     def open_external(self, doc_id, store_selector=None, collection_selector=None,
                       page=None, app="skim"):
         """在系统 App 里打开这份 PDF 并跳到第 N 页（Skim 支持精确定位）。"""
@@ -1844,7 +2136,22 @@ class Service:
         from . import quota
 
         store = self.resolve_store(store_selector)
-        return quota.usage(store)
+        usage = quota.usage(store)
+        # 笔记库在 runtime 目录，不属于任何 store；但用户看到的「占用」
+        # 应把 notes.sqlite 与 notes/*.md 算进去。
+        try:
+            notes_bytes = quota._tree_size(self.global_notes.notes_dir)
+            index_bytes = 0
+            for suffix in ("", "-wal", "-shm"):
+                path = self.global_notes.db_path + suffix
+                if os.path.isfile(path):
+                    index_bytes += os.path.getsize(path)
+            usage["notes"] = int(usage.get("notes") or 0) + notes_bytes
+            usage["index"] = int(usage.get("index") or 0) + index_bytes
+            usage["total"] = int(usage.get("total") or 0) + notes_bytes + index_bytes
+        except OSError:
+            pass
+        return usage
 
     def attach_pdf(self, doc_id=None, store_selector=None, collection_selector=None,
                    path=None, copy=False, page_offset=None, book_pages=None,
@@ -1988,6 +2295,8 @@ class Service:
                 pdf_block["exists"] = True
         if frontmatter.get("page_offset"):
             pdf_block["page_offset"] = frontmatter["page_offset"]
+        if frontmatter.get("numbering"):
+            pdf_block["numbering"] = frontmatter["numbering"]
         if pdf_block.get("spread") is None:
             segs = (assembled.get("meta") or {}).get("segments") or []
             if any(int(seg.get("step") or 1) == 2 for seg in segs) or \
@@ -2009,6 +2318,9 @@ class Service:
                 pdf_block.pop("source_path", None)
                 pdf_block["exists"] = True
         md_text = _fix_ocr_markdown(assembled.get("md") or "", doc, pdf_block)
+        page_annotations = assembled.get("page_annotations")
+        if not isinstance(page_annotations, list):
+            page_annotations = []
         # OCR 的产物要挂回资料本身：否则「跑完了但仍然搜不到」
         # 只锁 DB 写回这一段：OCR 识别本身很慢，整段持锁会把 upload /
         # reindex / patch_note 全堵死；写回与它们共用同一把 RLock（P1-D2）。
@@ -2027,6 +2339,7 @@ class Service:
                         "qa": qa,
                         "reviewed": bool(reviewed),
                         "quality": str(quality or "verified"),
+                        "page_annotations": page_annotations,
                     },
                     "frontmatter": assembled.get("frontmatter") or {},
                     "anchors": assembled.get("anchors") or [],
@@ -2164,3 +2477,7 @@ class Service:
                 col.db.close()
             except Exception:
                 pass
+        try:
+            self.global_notes.close()
+        except Exception:
+            pass

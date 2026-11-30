@@ -61,6 +61,29 @@ const batch2 = {
     run_dir: path.join(scratch, 'd2-run'),
   }],
 };
+const batch3 = {
+  id: 'b3',
+  state: 'stage2',
+  stage2_round: 2,
+  collection: 'co',
+  books: [{
+    doc_id: 'd3',
+    slug: 'bk3',
+    title: 'Book Three',
+    pdf: '/tmp/z.pdf',
+    status: 'ocr_done',
+    reopened_round: 2,
+    previous_round: {
+      round: 1,
+      status: 'parked',
+      park_reason: 'carried_over: markers:missing 缺少 15 个页标',
+      fixes_count: 4,
+      qa: { summary: '5/6' },
+      verify: { ok: false, findings: [{ id: 'markers:missing' }] },
+      release: null,
+    },
+  }],
+};
 
 const workspaceRegistry = {
   async resolveByPath(target) {
@@ -232,6 +255,7 @@ assert.match(prompts[1].content[0].text, /没有 bash \/ 网络工具/);
 
 const s1 = stage1Prompt(batch1, settings.read());
 const s2 = stage2Prompt(batch2, settings.read());
+const s3 = stage2Prompt(batch3, settings.read());
 assert.match(s1, /kb_ocr_stage1_done/);
 assert.match(s1, /test_timeout_s: 1800/);
 assert.match(s1, /先侦察/, '阶段 1 应先侦察再改代码');
@@ -246,6 +270,20 @@ assert.match(s2, /A\/B\/C\/D/, '阶段 2 应要求四类残差分诊');
 assert.match(s2, /外部转引/, '阶段 2 应明确 D 类不修');
 assert.match(s2, /图表/, '阶段 2 应覆盖非乐谱内容');
 assert.match(s2, /Agent Teams/, '阶段 2 应提醒可用团队协作');
+assert.match(s2, /kb_ocr_page_map/, '阶段 2 应能重建合成页标');
+assert.match(s2, /kb_ocr_duplicates/, '阶段 2 应能解除重复页误报');
+assert.match(s2, /不要直接 park/, '结构项不应一看到就 park');
 assert.ok(s2.length > 200, '阶段 2 提示不应为空');
+assert.doesNotMatch(s2, /第 2 轮/, '第 1 轮不应带重开交接');
+assert.match(s3, /第 2 轮/, '重开轮次应写进标题');
+assert.match(s3, /上一轮交接/, '重开应带上一轮结论');
+assert.match(s3, /bk3/, '重开交接应逐本列出');
+assert.match(s3, /5\/6/, '重开交接应带上一轮 QA');
+assert.match(s3, /markers:missing/, '重开交接应带上一轮 finding');
+assert.match(s3, /carried_over/, '重开应要求 carried_over park');
+assert.match(s3, /release_ready/, '重开应要求标出可放行项');
+assert.match(s3, /只处理 .*reopened_round/, '重开应只处理本轮重开的书');
+assert.match(s3, /kb_ocr_page_map/, '重开应要求先补合成页标');
+assert.match(s3, /kb_ocr_duplicates/, '重开应要求先解除重复页误报');
 
 console.log('OCR Host 会话层契约：9 项通过');

@@ -93,6 +93,111 @@ def folio_digits(text: str) -> Optional[str]:
     return mapped if mapped.isdigit() else None
 
 
+# 页码两端的装饰：reber 的 "- 46 -"、paisiello 的 "39."、扫描件的 "· 12 ·"。
+# 只剥「整行除数字外只剩装饰」的短行；正文行剥完仍有字母，走不到页码路径。
+FOLIO_EDGE_RE = re.compile(
+    r"^[\s\-–—−_.·•*|~=:：,，;；'’`\"()\[\]〔〕<>《》]+"
+    r"|[\s\-–—−_.·•*|~=:：,，;；'’`\"()\[\]〔〕<>《》]+$")
+
+
+def folio_core(text: str) -> str:
+    """剥掉页码两端的装饰符，返回页码主体（不判断合法性）。"""
+    s = FOLIO_EDGE_RE.sub("", str(text or "").strip())
+    return s.strip()
+
+
+# 同页左右两栏对照本（意/英、英/法）的栏缝。栏缝位置因书而异：insanguine
+# 在 0.50，fenaroli_book3 两栏挤在左侧（意 0.045 / 英 0.364），所以按「行首
+# 聚成两簇、两簇纵向平行」来判，而不是猜固定中点。整行横跨版心的本子
+# （paisiello 的逐行双语、单栏正文）只有一簇行首，不会被切栏。
+_COLUMN_MIN_GAP = 0.04         # 行首聚类粒度：同栏行首抖动远小于此
+_COLUMN_MIN_LINES = 4          # 每栏至少 4 行正文
+_COLUMN_MIN_TEXT_WIDTH = 0.05  # 「正文行」的最小宽度，挡掉谱面小格/装饰
+_COLUMN_MAX_START_SPREAD = 0.08  # 同一栏的行首要不齐也不算一栏
+_COLUMN_MAX_WIDTH = 0.60       # 栏宽中位数上限：太宽不是分栏
+_COLUMN_MIN_SPAN = 0.25        # 每栏都要纵向铺开，不是并列的两块标签
+_COLUMN_MIN_PARALLEL = 3       # 至少 3 个高度上两栏同时有行（平行对照）
+
+
+def _column_span(lines: Sequence[Dict[str, Any]]) -> float:
+    ys = [float(l.get("y") or 0.0) for l in lines]
+    hs = [float(l.get("h") or 0.0) for l in lines]
+    if not ys:
+        return 0.0
+    return max(y + h for y, h in zip(ys, hs)) - min(ys)
+
+
+def _percentile(values: Sequence[float], q: float) -> float:
+    """最近秩分位数；空序列返回 0.0（只用于版面几何，不需要插值）。"""
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    idx = int(round(q * (len(ordered) - 1)))
+    return ordered[min(len(ordered) - 1, max(0, idx))]
+
+
+def column_gutter(lines: Sequence[Dict[str, Any]]) -> Optional[float]:
+    """单页两栏版式的栏缝位置；不是两栏返回 None。
+
+    判据：正文行（宽 ≥0.05）的行首聚成两簇，每簇 ≥4 行、行首够齐、栏宽
+    中位数 ≤0.60、纵向各铺开 ≥0.25，且有 ≥3 个高度上两栏同时有行（平行
+    对照本的特征）。返回左栏右缘与右栏左缘的中点；两栏横向重叠则返回 None。
+    """
+    usable = [l for l in (lines or [])
+              if float(l.get("w") or 0.0) >= _COLUMN_MIN_TEXT_WIDTH]
+    if len(usable) < 2 * _COLUMN_MIN_LINES:
+        return None
+    ordered = sorted(usable, key=lambda l: float(l.get("x") or 0.0))
+    clusters: List[List[Dict[str, Any]]] = [[ordered[0]]]
+    for line in ordered[1:]:
+        prev_x = float(clusters[-1][-1].get("x") or 0.0)
+        if float(line.get("x") or 0.0) - prev_x <= _COLUMN_MIN_GAP:
+            clusters[-1].append(line)
+        else:
+            clusters.append([line])
+    clusters = [c for c in clusters if len(c) >= _COLUMN_MIN_LINES]
+    if len(clusters) < 2:
+        return None
+
+    def ok(col: List[Dict[str, Any]]) -> bool:
+        starts = [float(l.get("x") or 0.0) for l in col]
+        if _percentile(starts, 0.9) - _percentile(starts, 0.1) > \
+                _COLUMN_MAX_START_SPREAD:
+            return False
+        if statistics.median([float(l.get("w") or 0.0) for l in col]) > \
+                _COLUMN_MAX_WIDTH:
+            return False
+        return _column_span(col) >= _COLUMN_MIN_SPAN
+
+    best: Optional[Tuple[int, List[Dict[str, Any]], List[Dict[str, Any]]]] = None
+    for i, left in enumerate(clusters):
+        if not ok(left):
+            continue
+        for right in clusters[i + 1:]:
+            if not ok(right):
+                continue
+            line_ys = [float(l.get("y") or 0.0) for l in left]
+            right_ys = [float(l.get("y") or 0.0) for l in right]
+            parallel = sum(
+                1 for y in line_ys
+                if any(abs(ry - y) <= 0.02 for ry in right_ys))
+            if parallel < _COLUMN_MIN_PARALLEL:
+                continue
+            score = min(len(left), len(right))
+            if best is None or score > best[0]:
+                best = (score, left, right)
+    if best is None:
+        return None
+    left, right = best[1], best[2]
+    left_end = _percentile(
+        [float(l.get("x") or 0.0) + float(l.get("w") or 0.0) for l in left], 0.9)
+    right_start = _percentile([float(l.get("x") or 0.0) for l in right], 0.1)
+    if left_end >= right_start - 0.005:
+        # 两栏横向重叠（行框互相压进对方栏），切不干净就不切。
+        return None
+    return (left_end + right_start) / 2.0
+
+
 ROMAN = {
     "I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7,
     "VIII": 8, "IX": 9, "X": 10, "XI": 11, "XII": 12, "XIII": 13,
@@ -464,6 +569,10 @@ class Run:
             "dpi": int(profile.get("dpi") or 200),
             "psm": int(profile.get("psm") or engines.DEFAULT_PSM),
             "prior": None,
+            # auto：有可靠 folio 就按印刷页码，没有就退配合成页号；
+            # folio：只用印刷页码（缺失就保持 unknown）；
+            # synthetic：显式使用合成页号（book = pdf）。
+            "numbering": "auto",
             "timeout": self.timeout,
             "text_layer_min_chars": 80,
             "allow_missing": False,
@@ -569,6 +678,8 @@ class Run:
         p["allow_missing"] = bool(p.get("allow_missing"))
         p["keep_images"] = bool(p.get("keep_images"))
         p["spread"] = bool(p.get("spread"))
+        numbering = str(p.get("numbering") or "auto").strip().lower()
+        p["numbering"] = numbering if numbering in ("auto", "folio", "synthetic") else "auto"
         prior = p.get("prior")
         if prior is not None:
             try:
@@ -987,9 +1098,47 @@ class Run:
         }
 
     # -- P3 页码映射 --------------------------------------------------------
+    @staticmethod
+    def _folio_isolated(line: Dict[str, Any],
+                        lines: Sequence[Dict[str, Any]],
+                        min_neighbors: int = 2) -> bool:
+        """页码行附近不该有同一高度的其它行。
+
+        谱例页的数字低音（`35 65 39 65`）、图注编号（`4` `6` `7`）和页码一样
+        窄、一样贴在页首/页尾，只能靠「同一高度还有没有别的行」区分：成排出现
+        的谱面数字同高邻行有 8–10 个，真页码旁边最多蹭到一两个行（paisiello
+        p61 的 `60` 只挨着 `Nir t`；guglielmi p17 的手写 `16` 挨着谱例小字）。
+        收候选用 min_neighbors=3（宁多收，交给 ≥3 页一致的分段拟合去筛），
+        删正文用 min_neighbors=2（宁可不删）。纯装饰行（`-`、`•`）不算，
+        reber 的 `- 46 -` 被拆成 `66` + `-` + `-` 时仍算孤立。
+        不按左右半页分区：两页一面的扫描里左右两个页码同高，但彼此只算一个
+        邻行，阈值 3 / 2 都放得过；反过来，单页谱例里横跨中线的成排数字
+        只有这样才不会被半边切开后当成页码。
+        """
+        y = float(line.get("y") or 0.0)
+        h = float(line.get("h") or 0.02) or 0.02
+        cy = y + h / 2.0
+        seen = 0
+        for other in lines:
+            if other is line:
+                continue
+            oy = float(other.get("y") or 0.0)
+            oh = float(other.get("h") or 0.02) or 0.02
+            if abs((oy + oh / 2.0) - cy) > 0.6 * max(h, oh):
+                continue
+            seen += 1
+            if seen >= min_neighbors:
+                return False
+        return True
+
     def _folio_candidates(self, rec: Dict[str, Any]) -> List[Tuple[int, str, float, float]]:
         out: List[Tuple[int, str, float, float]] = []
-        for line in rec.get("lines") or []:
+        raw_lines = list(rec.get("lines") or [])
+        # 纯装饰行（"-"、"•"' 这类）不参与「同一高度」判断。
+        text_lines = [l for l in raw_lines
+                      if engines.norm_text(l.get("text") or "")
+                      and folio_core(l.get("text") or "")]
+        for line in raw_lines:
             text = engines.norm_text(line.get("text") or "")
             if not text:
                 continue
@@ -1010,11 +1159,13 @@ class Run:
             if not (top or bottom):
                 continue
             zone = "top" if top else "bottom"
-            m = PAGE_NUM_RE.fullmatch(text)
-            digits = m.group(1) if m else folio_digits(text)
+            core = folio_core(text)
+            m = PAGE_NUM_RE.fullmatch(core)
+            digits = m.group(1) if m else folio_digits(core)
             if digits and w < 0.25:
                 n = int(digits)
-                if 1 <= n <= 9999:
+                if 1 <= n <= 9999 and self._folio_isolated(
+                        line, text_lines, min_neighbors=3):
                     out.append((n, zone, 1.0 if m else 0.85, x))
                 continue
             # 页眉/页脚夹页码："2  Name" / "Introduction  3"
@@ -1129,6 +1280,47 @@ class Run:
                 "support": 0,
                 "weight": 0.0,
             }]
+
+        numbering = str(plan.get("numbering") or "auto").strip().lower()
+        if numbering not in ("auto", "folio", "synthetic"):
+            numbering = "auto"
+        # P0-1：没有可靠印刷页码（或显式要求 synthetic）时，用 PDF 页号作为
+        # 稳定的「合成书页号」。这样页标、anchor、页映射和跳转都有确定身份，
+        # 不会把「本书没有印刷页码」误判成 markers:missing；也不能冒充印刷页。
+        has_content = any(not rec.get("missing") for rec in recs)
+        use_synthetic = (
+            numbering == "synthetic"
+            or (numbering == "auto" and not merged and has_content)
+        )
+        if use_synthetic:
+            spread = bool(plan.get("spread"))
+            for rec in recs:
+                page = int(rec["page"])
+                if spread:
+                    left = max(1, 2 * page - 1)
+                    rec["book_page"] = left
+                    rec["page_left"] = left
+                    rec["page_right"] = left + 1
+                    rec["page_source"] = "synthetic"
+                    rec["page_source_right"] = "synthetic"
+                    rec["_step"] = 2
+                else:
+                    rec["book_page"] = page
+                    rec["page_source"] = "synthetic"
+                    rec["_step"] = 1
+                rec.pop("_book_value", None)
+            meta: Dict[str, Any] = {
+                "kind": "synthetic",
+                "numbering": "synthetic-pdf",
+                "spread": spread,
+                "segments": [],
+                "segs": [],
+                "jumps": [],
+                "detections": len(dets),
+                "detected_pages": len({page for page, _n, _c, _x in dets}),
+                "prior": prior,
+            }
+            return recs, meta
 
         def segment_for(page: int) -> Optional[Dict[str, Any]]:
             if not merged:
@@ -1283,13 +1475,18 @@ class Run:
         return {k for k, v in cnt.items() if v >= 4 and v > 0.06 * n}
 
     @staticmethod
-    def _is_pagenum(line: Dict[str, Any]) -> bool:
+    def _is_pagenum(line: Dict[str, Any], isolated: bool = True) -> bool:
         text = engines.norm_text(line.get("text") or "")
-        m = PAGE_NUM_RE.fullmatch(text)
+        core = folio_core(text)
+        m = PAGE_NUM_RE.fullmatch(core)
         w = float(line.get("w") or 0.0)
         y = float(line.get("y") or 0.0)
         h = float(line.get("h") or 0.0)
-        if not m and not folio_digits(text):
+        if not m and not folio_digits(core):
+            return False
+        # 谱例页里成排的数字低音（`35 65 39 65`）与图注编号（`4` `6` `7`）
+        # 也「窄、贴页边」，只有孤立成行时才是真页码。
+        if not isolated:
             return False
         return w < 0.25 and (y < 0.16 or y + h > 0.85)
 
@@ -1376,19 +1573,28 @@ class Run:
                      for i, t in enumerate(texts) if t.strip()]
         if not lines:
             return []
+        # 一页两面的扫描按 x=0.5 分左右页；单页两栏对照本要按检测到的栏缝
+        # 分栏（意/英对照的两种印本都是「同一 y 上有左右两行」）。不切栏时
+        # 段落会被逐行交错劈开，页标也会错位。
+        two_col = bool(spread)
         if spread:
-            # 一页两页扫描：先按左右栏分组，再按 y 排序；否则同一行的左右
-            # 两栏会交替出现，段落和页标都会错位。
             for line in lines:
                 line["col"] = 1 if float(line.get("x") or 0) >= 0.5 else 0
-            lines.sort(key=lambda l: (int(l.get("col") or 0),
-                                      round(float(l.get("y") or 0), 4),
-                                      round(float(l.get("x") or 0), 4)))
         else:
-            lines.sort(key=lambda l: (round(float(l.get("y") or 0), 4),
-                                      round(float(l.get("x") or 0), 4)))
+            gutter = column_gutter(lines)
+            if gutter is not None:
+                two_col = True
+                for line in lines:
+                    line["col"] = 1 if float(line.get("x") or 0) >= gutter else 0
+        lines.sort(key=lambda l: (int(l.get("col") or 0),
+                                  round(float(l.get("y") or 0), 4),
+                                  round(float(l.get("x") or 0), 4)))
         folios = [int(rec[k]) for k in ("book_page", "page_left", "page_right")
                   if isinstance(rec.get(k), int)]
+        # 纯装饰行（"-"、"•"）不算「同一高度还有别的行」。
+        text_lines = [l for l in lines
+                      if engines.norm_text(l.get("text") or "")
+                      and folio_core(l.get("text") or "")]
         kept: List[Dict[str, Any]] = []
         for line in lines:
             text = engines.norm_text(line.get("text") or "")
@@ -1402,7 +1608,8 @@ class Run:
             # 是正文（或被误收进 hfkeys 的题注），不能跟着删。
             if key in hfkeys and (ly < 0.15 or ly + lh > 0.85):
                 continue
-            if self._is_pagenum(line):
+            if self._is_pagenum(
+                    line, isolated=self._folio_isolated(line, text_lines)):
                 continue
             if self._is_header_embedded(line, folios):
                 continue
@@ -1413,7 +1620,7 @@ class Run:
         # 字号/行高统计要按栏（按页）分别算：一页两面的扫描里，左右两面
         # 的成图比例、清晰度不同，行高的绝对分布能差一倍（实测左页中位
         # 0.030、右页 0.019）。全页混算会把左页正常正文行判成标题。
-        cols = (0, 1) if spread else (0,)
+        cols = (0, 1) if two_col else (0,)
         col_med: Dict[int, float] = {}
         col_measure: Dict[int, float] = {}
         col_len: Dict[int, float] = {}
@@ -1566,7 +1773,7 @@ class Run:
                 continue
             items.append({"kind": "para", "y": para["y"],
                           "col": para.get("col", 0), "text": clean})
-        if spread:
+        if two_col:
             items.sort(key=lambda it: (int(it.get("col") or 0),
                                        float(it.get("y") or 0.0)))
         else:
@@ -1574,6 +1781,10 @@ class Run:
         return items
 
     def _offset_text(self, plan: Dict[str, Any], meta: Dict[str, Any]) -> str:
+        if str(meta.get("kind") or "") == "synthetic":
+            if meta.get("spread"):
+                return "book = 2 × pdf − 1（合成页号；跨页扫描一页含左右两面）"
+            return "book = pdf（无印刷页码，合成页号 = PDF 页）"
         segments = meta.get("segments") or []
         if segments:
             def one(seg: Dict[str, Any]) -> str:
@@ -1626,7 +1837,10 @@ class Run:
             for it in items:
                 if it["kind"] == "anchor":
                     col = int(it.get("col") or 0)
-                    it["page"] = (rec.get("page_right") if col == 1
+                    # 只有真 2-up（有 page_right）才按栏分左右页；单页两栏
+                    # 对照本的第二栏仍是同一书页，不能落成 None。
+                    it["page"] = (rec.get("page_right")
+                                  if (col == 1 and rec.get("page_right"))
                                   else rec.get("book_page"))
                     it["pdf"] = int(rec["page"])
                     all_anchors.append(it)
@@ -1667,6 +1881,8 @@ class Run:
         out.append(f"pdf_pages: {plan['pdf_pages']}")
         out.append(f'book_pages: "{book_pages}"')
         out.append(f'page_offset: "{self._offset_text(plan, meta)}"')
+        if meta.get("numbering") == "synthetic-pdf":
+            out.append('numbering: "synthetic-pdf"')
         out.append("---")
         out.append("")
         out.append(f"# {title}")
@@ -1674,10 +1890,18 @@ class Run:
         out.append("> 阅读约定：`〔p.N〕` = 原书第 N 页；`🎼` 行为谱例位置说明，"
                    "谱面内容未转写，需回原 PDF 查看。")
         if plan.get("spread"):
-            out.append("> 本卷为跨页扫描：一个 PDF 页含原书左右两页，正文先左页后右页；"
-                       "页标 `〔p.N〕` 是原书页码，回查 PDF 时按 `page_offset`/页映射定位。")
-        out.append("> PDF 页码 = 书页码 − 常数，见 frontmatter `page_offset`；"
-                   "页码未知时标为 `p.??/pdf.N`。")
+            if meta.get("numbering") == "synthetic-pdf":
+                out.append("> 本卷为跨页扫描：一个 PDF 页含左右两面，正文先左页后右页；"
+                           "合成页号左页 = 2×PDF−1、右页 = 2×PDF。")
+            else:
+                out.append("> 本卷为跨页扫描：一个 PDF 页含原书左右两页，正文先左页后右页；"
+                           "页标 `〔p.N〕` 是原书页码，回查 PDF 时按 `page_offset`/页映射定位。")
+        if meta.get("numbering") == "synthetic-pdf":
+            out.append("> 本 PDF 没有可靠的印刷页码：`〔p.N〕` 是合成页号（PDF 第 N 页），"
+                       "不是纸书页码；引用时请注明“合成页号”。")
+        else:
+            out.append("> PDF 页码 = 书页码 − 常数，见 frontmatter `page_offset`；"
+                       "页码未知时标为 `p.??/pdf.N`。")
         out.append("")
 
         for pg in pages:
@@ -1775,6 +1999,92 @@ class Run:
         }
         return md, all_anchors, stats
 
+    # -- P2-2 页面辅助标注 ------------------------------------------------
+    def _page_annotations(self, recs: List[Dict[str, Any]],
+                          anchors: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """从版面行与谱例锚点生成**可丢弃**的页级标注。
+
+        这里只做保守的版式判断：页眉页脚、题注、谱示例。图/表/手写不靠
+        启发式硬猜，留给阶段 2 用 `kb_ocr_annotate` 人工补。标注只写运行目录
+        与资料 meta，不写进 PDF。
+        """
+        anchors_by_pdf: Dict[int, List[Dict[str, Any]]] = {}
+        for anchor in anchors or []:
+            try:
+                pdf_page = int(anchor.get("pdf") or 0)
+            except (TypeError, ValueError):
+                continue
+            if pdf_page > 0:
+                anchors_by_pdf.setdefault(pdf_page, []).append(anchor)
+        out: List[Dict[str, Any]] = []
+
+        def add(page: int, rec: Dict[str, Any], kind: str, text: str,
+                bbox: List[float], conf: float, source: str,
+                index: int) -> None:
+            x, y, w, h = bbox
+            x = max(0.0, min(1.0, float(x)))
+            y = max(0.0, min(1.0, float(y)))
+            w = max(0.0, min(1.0 - x, float(w)))
+            h = max(0.0, min(1.0 - y, float(h)))
+            book_page = rec.get("book_page")
+            if rec.get("page_right") and x >= 0.5:
+                book_page = rec.get("page_right") or book_page
+            out.append({
+                "id": "auto:p%d:%s:%d" % (page, kind, index),
+                "pdf_page": page,
+                "book_page": book_page,
+                "kind": kind,
+                "bbox": [round(x, 4), round(y, 4), round(w, 4), round(h, 4)],
+                "text": " ".join(str(text or "").split())[:200],
+                "source": source,
+                "confidence": round(float(conf or 0.0), 3),
+            })
+
+        for rec in recs or []:
+            try:
+                page = int(rec.get("page") or 0)
+            except (TypeError, ValueError):
+                continue
+            if page <= 0:
+                continue
+            seen = 0
+            for line in rec.get("lines") or []:
+                text = engines.norm_text(line.get("text") or "")
+                if not text:
+                    continue
+                try:
+                    x = float(line.get("x") or 0.0)
+                    y = float(line.get("y") or 0.0)
+                    w = float(line.get("w") or 0.0)
+                    h = float(line.get("h") or 0.0)
+                    conf = float(line.get("conf") or 0.0)
+                except (TypeError, ValueError):
+                    continue
+                # 页码本身不是页眉/页脚，避免把 folio 当标注。
+                if PAGE_NUM_RE.fullmatch(text.strip()) or folio_digits(text):
+                    continue
+                kind = None
+                if y < 0.10:
+                    kind = "header"
+                elif y + h > 0.90:
+                    kind = "footer"
+                elif CAPTION_RE.match(text):
+                    kind = "caption"
+                if kind:
+                    seen += 1
+                    add(page, rec, kind, text, [x, y, w, h], conf,
+                        "layout", seen)
+            for idx, anchor in enumerate(anchors_by_pdf.get(page, [])):
+                label = str(anchor.get("display") or anchor.get("title") or "谱例")
+                try:
+                    ay = float(anchor.get("y") or 0.0)
+                except (TypeError, ValueError):
+                    ay = 0.0
+                add(page, rec, "score", label,
+                    [0.0, max(0.0, ay - 0.02), 1.0, 0.18],
+                    float(anchor.get("conf") or 1.0), "anchor", idx)
+        return out
+
     # -- P5 assemble --------------------------------------------------------
     def assemble(self, plan: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         p = self._coerce_plan(plan)
@@ -1817,6 +2127,8 @@ class Run:
         recs.sort(key=lambda r: int(r["page"]))
         recs, meta = self._build_page_map(recs, p)
         md, anchors, stats = self._render_markdown(p, recs, meta)
+        page_annotations = self._page_annotations(recs, anchors)
+        stats["annotations"] = len(page_annotations)
         # OCR/PDF 文本层里偶发 NUL；read 工具会把它当二进制拒掉，先清掉。
         md = md.replace("\x00", "")
         md_path = os.path.join(self.run_dir, "book.md")
@@ -1841,7 +2153,7 @@ class Run:
                 page_map.append({
                     "pdf_page": int(rec["page"]),
                     "book_page": rec.get("page_right"),
-                    "source": "spread-right",
+                    "source": rec.get("page_source_right") or "spread-right",
                     "chars": 0,
                     "engine": rec.get("engine"),
                     "missing": bool(rec.get("missing")),
@@ -1856,6 +2168,8 @@ class Run:
         atomic_write_text(os.path.join(self.run_dir, "page_map.csv"),
                           "\n".join(csv_lines) + "\n")
         atomic_write_json(os.path.join(self.run_dir, "anchors.json"), anchors)
+        atomic_write_json(os.path.join(self.run_dir, "annotations.json"),
+                          page_annotations)
         frontmatter = {
             "book": str(p.get("book") or p["slug"]),
             "author": str(p.get("author") or ""),
@@ -1866,10 +2180,13 @@ class Run:
             "book_pages": stats["book_pages"],
             "page_offset": self._offset_text(p, meta),
         }
+        if meta.get("numbering") == "synthetic-pdf":
+            frontmatter["numbering"] = "synthetic-pdf"
         assembled = {
             "frontmatter": frontmatter,
             "anchors": anchors,
             "page_map": page_map,
+            "page_annotations": page_annotations,
             "meta": meta,
             "stats": stats,
             "md_path": md_path,
@@ -1885,6 +2202,7 @@ class Run:
             "frontmatter": frontmatter,
             "anchors": anchors,
             "page_map": page_map,
+            "page_annotations": page_annotations,
             "meta": meta,
             "stats": stats,
             "missing_pages": assembled["missing_pages"],
@@ -1893,6 +2211,7 @@ class Run:
                 "book": md_path,
                 "page_map": os.path.join(self.run_dir, "page_map.csv"),
                 "anchors": os.path.join(self.run_dir, "anchors.json"),
+                "annotations": os.path.join(self.run_dir, "annotations.json"),
                 "assemble": os.path.join(self.run_dir, "assemble.json"),
             },
         }

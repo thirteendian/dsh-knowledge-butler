@@ -23,6 +23,7 @@ _FALSE = ("false", "no", "off")
 NOTE_ORDER = (
     "id",
     "title",
+    "status",
     "collection",
     "line",
     "type",

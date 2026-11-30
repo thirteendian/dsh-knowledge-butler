@@ -100,7 +100,9 @@ def atomic_write_bytes(path, data, mode=0o600, backup=False):
     try:
         if backup and os.path.exists(path):
             try:
-                tmp_bak = _write_temp(directory, open(path, "rb").read(), mode)
+                with open(path, "rb") as fh:
+                    old_bytes = fh.read()
+                tmp_bak = _write_temp(directory, old_bytes, mode)
                 os.replace(tmp_bak, path + ".bak")
             except OSError:
                 pass

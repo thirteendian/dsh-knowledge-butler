@@ -560,23 +560,26 @@ class Handler(BaseHTTPRequestHandler):
                 )
             if tail == "notes" and method == "GET":
                 return lambda: svc.list_notes(
-                    self._store_param(None, query),
-                    cid,
-                    line=(query.get("line") or [None])[0],
                     note_type=(query.get("type") or [None])[0],
                     q=(query.get("q") or [None])[0],
+                    tag=(query.get("tag") or [None])[0],
+                    limit=self._int_param(query.get("limit")) or 100,
+                    offset=self._int_param(query.get("offset")) or 0,
+                    status=(query.get("status") or [None])[0],
+                    include_inactive=(
+                        (query.get("include_superseded") or query.get("include_inactive") or ["0"])[0]
+                    )
+                    in ("1", "true", "yes"),
                 )
             if tail == "notes" and method == "POST":
                 body = self._json_body()
-                store_sel = self._store_param(body, query)
                 return lambda: svc.create_note(
-                    store_sel,
-                    cid,
                     body.get("title"),
                     body=body.get("body") or "",
                     note_type=body.get("type"),
-                    line=body.get("line"),
                     tags=body.get("tags"),
+                    sources=body.get("sources"),
+                    status=body.get("status"),
                     dedupe_key=body.get("dedupe_key"),
                 )
             if tail == "lines" and method == "GET":
@@ -717,23 +720,131 @@ class Handler(BaseHTTPRequestHandler):
                 body.get("collection") or (query.get("collection") or [None])[0],
                 force=bool(body.get("force")),
             )
-        if length == 2 and method == "GET" and parts[0] == "notes":
-            return lambda: svc.get_note(
+        if length == 3 and parts[0] == "docs" and parts[2] == "annotations" and method == "GET":
+            return lambda: svc.doc_annotations(
                 parts[1],
                 self._store_param(None, query),
                 (query.get("collection") or [None])[0],
+                pdf_page=(query.get("pdf_page") or [None])[0],
+                book_page=(query.get("book_page") or [None])[0],
             )
+        if length == 2 and parts[0] == "ocr" and parts[1] == "aux-audit" and method == "GET":
+            return lambda: svc.aux_audit(
+                self._store_param(None, query),
+                (query.get("collection") or [None])[0],
+            )
+        if length == 2 and parts[0] == "ocr" and parts[1] == "aux-cleanup" and method == "POST":
+            body = self._json_body() if self._has_body() else {}
+            return lambda: svc.aux_cleanup(
+                self._store_param(body, query),
+                body.get("collection") or (query.get("collection") or [None])[0],
+            )
+        if length == 1 and parts[0] == "notes" and method == "GET":
+            return lambda: svc.list_notes(
+                note_type=(query.get("type") or [None])[0],
+                q=(query.get("q") or [None])[0],
+                tag=(query.get("tag") or [None])[0],
+                limit=self._int_param(query.get("limit")) or 100,
+                offset=self._int_param(query.get("offset")) or 0,
+                status=(query.get("status") or [None])[0],
+                include_inactive=(
+                    (query.get("include_superseded") or query.get("include_inactive") or ["0"])[0]
+                )
+                in ("1", "true", "yes"),
+            )
+        if length == 1 and parts[0] == "notes" and method == "POST":
+            body = self._json_body()
+            return lambda: svc.create_note(
+                body.get("title"),
+                body=body.get("body") or "",
+                note_type=body.get("type"),
+                tags=body.get("tags"),
+                sources=body.get("sources"),
+                status=body.get("status"),
+                dedupe_key=body.get("dedupe_key"),
+            )
+        if length == 2 and parts[0] == "notes" and parts[1] == "search" and method == "GET":
+            return lambda: svc.global_notes.search(
+                (query.get("q") or [""])[0],
+                k=self._int_param(query.get("k")) or 6,
+                mode=(query.get("mode") or ["hybrid"])[0],
+                debug=(query.get("debug") or ["0"])[0] in ("1", "true", "yes"),
+                include_inactive=(
+                    (query.get("include_superseded") or query.get("include_inactive") or ["0"])[0]
+                )
+                in ("1", "true", "yes"),
+                status=(query.get("status") or [None])[0],
+                expand_links=(query.get("expand_links") or ["0"])[0]
+                in ("1", "true", "yes"),
+            )
+        if length == 2 and parts[0] == "notes" and parts[1] == "reset" and method == "POST":
+            body = self._json_body() if self._has_body() else {}
+            return lambda: svc.reset_notes(move_files=bool(body.get("move_files", True)))
+        if length == 2 and parts[0] == "notes" and parts[1] == "rebuild" and method == "POST":
+            body = self._json_body() if self._has_body() else {}
+            return lambda: svc.rebuild_notes(vectors=bool(body.get("vectors", True)))
+        if length == 2 and parts[0] == "notes" and parts[1] == "trash" and method == "GET":
+            return lambda: svc.list_trash(
+                limit=self._int_param(query.get("limit")) or 100
+            )
+        if length == 2 and parts[0] == "notes" and parts[1] == "import" and method == "POST":
+            body = self._json_body()
+            return lambda: svc.import_notes(
+                body.get("path"), dry_run=bool(body.get("dry_run", True))
+            )
+        if length == 2 and parts[0] == "notes" and parts[1] == "resolve" and method == "GET":
+            return lambda: svc.resolve_note_ref(
+                (query.get("ref") or query.get("slug") or [""])[0]
+            )
+        if length == 2 and parts[0] == "notes" and parts[1] == "by-source" and method == "GET":
+            return lambda: svc.notes_for_source(
+                (query.get("slug") or [""])[0],
+                page=self._int_param(query.get("page")),
+                limit=self._int_param(query.get("limit")) or 50,
+            )
+        if length == 3 and parts[0] == "notes" and parts[1] == "by-slug" and method == "GET":
+            return lambda: svc.get_note_by_slug(parts[2])
+        if length == 4 and parts[0] == "notes" and parts[1] == "trash" and parts[3] == "restore" and method == "POST":
+            return lambda: svc.restore_note(parts[2])
+        if length == 3 and parts[0] == "notes" and parts[2] == "links" and method == "GET":
+            return lambda: svc.note_links(parts[1])
+        if length == 2 and parts[0] == "claims" and parts[1] == "contradictions" and method == "GET":
+            return lambda: svc.contradictions(
+                domain=(query.get("domain") or [None])[0],
+                limit=self._int_param(query.get("limit")) or 50,
+            )
+        if length == 2 and parts[0] == "claims" and parts[1] == "coverage" and method == "GET":
+            return lambda: svc.claim_coverage(
+                domain=(query.get("domain") or [None])[0]
+            )
+        if length == 2 and parts[0] == "claims" and method == "GET":
+            return lambda: svc.get_claim(parts[1])
+        if length == 1 and parts[0] == "claims" and method == "GET":
+            return lambda: svc.list_claims(
+                domain=(query.get("domain") or [None])[0],
+                slot=(query.get("slot") or [None])[0],
+                status=(query.get("status") or [None])[0],
+                q=(query.get("q") or [None])[0],
+                note_id=(query.get("note_id") or [None])[0],
+                limit=self._int_param(query.get("limit")) or 50,
+            )
+        if length == 2 and method == "GET" and parts[0] == "notes":
+            return lambda: svc.get_note(parts[1])
         if length == 2 and method == "PATCH" and parts[0] == "notes":
             body = self._json_body()
-            store_sel = self._store_param(body, query)
-            col_sel = body.get("collection") or (query.get("collection") or [None])[0]
             return lambda: svc.patch_note(
                 parts[1],
-                store_sel,
-                col_sel,
-                body.get("body"),
-                body.get("base_rev"),
+                body=body.get("body"),
+                base_rev=body.get("base_rev"),
+                title=body.get("title"),
+                tags=body.get("tags"),
+                note_type=body.get("type"),
+                sources=body.get("sources"),
+                status=body.get("status"),
             )
+        if length == 2 and method == "DELETE" and parts[0] == "notes":
+            body = self._json_body() if self._has_body() else {}
+            return lambda: svc.delete_note(parts[1], base_rev=body.get("base_rev"))
         if length == 2 and method == "GET" and parts[0] == "lines":
             return lambda: svc.get_line(
                 parts[1],
@@ -861,6 +972,21 @@ class Handler(BaseHTTPRequestHandler):
                 if rest and rest[0] == "fix" and method == "POST":
                     body = self._json_body()
                     return lambda: mgr.fix(batch_id, doc_id, body.get("fixes") or [])
+                if rest and rest[0] == "annotations" and method == "POST":
+                    body = self._json_body()
+                    return lambda: mgr.annotate(
+                        batch_id, doc_id, body.get("annotations") or [])
+                if rest and rest[0] == "page-map" and method == "POST":
+                    body = self._json_body()
+                    return lambda: mgr.rebuild_page_map(
+                        batch_id, doc_id, body.get("numbering") or "synthetic")
+                if rest and rest[0] == "duplicates" and method == "POST":
+                    body = self._json_body()
+                    return lambda: mgr.duplicates_decision(
+                        batch_id, doc_id, body.get("pairs") or [],
+                        decision=body.get("decision") or "not_duplicate",
+                        reason=body.get("reason") or "",
+                        by=body.get("by") or "local")
                 if rest and rest[0] == "reassemble" and method == "POST":
                     return lambda: mgr.reassemble(batch_id, doc_id)
                 if rest and rest[0] == "archive" and method == "POST":

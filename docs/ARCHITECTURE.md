@@ -47,15 +47,16 @@ MCP server 是 stdio 子进程，随 DSH 起落，生命周期短且可能被多
 写一条笔记（面板）：
 
 ```
-面板表单 → POST /api/knowledge-butler/collections/baroque/notes
+面板表单 → POST /api/knowledge-butler/notes
         → Host 代理（注入 Bearer + x-kb-key）
-        → butlerd：生成 frontmatter + note_id，写 notes/<slug>.md
+        → butlerd：全局笔记库（跨 store，无 collection 归属）
+                   生成 frontmatter + note_id，写 <runtime>/notes/<slug>.md
                    临时文件 → fsync → rename（保留 .bak）
-                   事务里写 doc / note / chunk / chunk_fts / chunk_trgm
+                   事务里写 <runtime>/notes.sqlite 的 doc / note / chunk / FTS / 向量
         → 200 {ok:true,data:{note}}
 ```
 
-同一件事由 agent 做：`mcp__kb__kb_note_create` → MCP 桥 → 同一个 HTTP 端点 → 同一段写逻辑。**两条路径不是两套实现**，这是这套架构最重要的性质。
+同一件事由 agent 做：`mcp__kb__kb_note_create` → MCP 桥 → 同一个 HTTP 端点 → 同一段写逻辑。**两条路径不是两套实现**，这是这套架构最重要的性质。笔记不写入任何资料库的 `index.sqlite`；旧版留在 collection 里的笔记行会在 daemon 启动时默认 drop 到 trash。
 
 ### OCR 两阶段的数据流
 
@@ -88,6 +89,8 @@ MCP server 是 stdio 子进程，随 DSH 起落，生命周期短且可能被多
 
 自带文本层/自带 OCR 的 PDF 走快路径：`kind=text_layer` 时 `batch` 直接 `get_text`，不渲染页图；单页空白、扫描插页或文本层版面溢出时再逐页回退 `vision`/`tesseract`。阶段 1 抽到 `source=text_layer` 且正文干净时，应直接交回，不要为统一流程去调 OCR 参数。
 
+P2 非破坏性辅助层（`docs/SPEC-P2-PDF-AUX.md`）：`assemble` 生成页级标注（页眉/页脚/题注/谱例）写到 `run_dir/annotations.json`；阶段 2 用 `kb_ocr_annotate` 补人工标注到 `annotations.manual.json`；归档时合并进 `meta.ocr.page_annotations`，阅读器逐页模式按归一化 `bbox` 叠加高亮。原 PDF 字节不变，库内只留 `extracted/*.md` + `originals/*.pdf`；`/ocr/aux-audit` 只报告、`/ocr/aux-cleanup` 只删运行目录临时 PDF。
+
 为什么 OCR 一定要走子进程：`server/kb/service.py:207 _load_ocr_module()` 把 `server.ocr` 缓存在 daemon 里，阶段 1 改过的代码不会生效；而 worker 每次新起 Python 进程，导入的就是磁盘上的新代码，同时崩溃也炸不到 daemon。
 
 阶段 1 允许改代码，所以验收门是**结构性**的：只许 `server/ocr/` 与 `tests/ocr_core.py` 出现在 `git status` 新增改动里（批次创建前的脏文件记进 `baseline_paths`，不算），再跑 `compileall` 与 `tests/ocr_core.py`；不通过就 `needs_human`，并提供 `restore-src` 用快照回滚。
@@ -118,7 +121,7 @@ MCP server 是 stdio 子进程，随 DSH 起落，生命周期短且可能被多
 - API key：只在 `ctx.credentials` 里；Host 每次转发时从内存塞进 `x-kb-key`；daemon 只存内存；`runtime.json`、日志、`collection.json`、`audit.log` 都不含密钥。
 - daemon 只监听 `127.0.0.1`，所有请求必须带 `runtime.json` 里的 Bearer；面板无法直连，必须过 Host。
 - 路径：上传文件名、`rel_path`、`x-kb-filename` 全部过「必须落在仓库内」的校验，拒绝 `..`、绝对路径、符号链接逃逸。
-- 写边界：agent 只能写 `notes/` 和 `progress/`；没有删除工具；面板删除只是移到 `.kb-butler/trash/`，14 天后才清理。
+- 写边界：agent 的笔记只能写全局 `<runtime>/notes/`，学习线只能写各 collection 的 `progress/`；笔记删除/清空移到 `<runtime>/.kb-butler/trash/`。
 - 原始资料：`~/Documents/Books/...`、`~/Documents/Note/...` 只读复制，从不移动或删除。
 
 ## 6. 目录
