@@ -8,6 +8,7 @@
 退出码 0 = 全绿。任何断言失败会打印 ✗ 与响应原文。
 """
 
+import io
 import json
 import os
 import pathlib
@@ -173,6 +174,8 @@ def run_suite(store_path):
         assert health.get("version"), "health 缺 version"
         assert health.get("pid"), "health 缺 pid"
         assert health.get("daemon_state") in ("ready", "degraded"), health.get("daemon_state")
+        for store in health.get("stores") or []:
+            assert isinstance(store.get("collections"), list), "health store 缺 collections"
         print(f"       version={health.get('version')} state={health.get('daemon_state')} degraded={health.get('degraded')}")
     check("未带 token 的请求被拒绝", lambda: call_unauth())
     check("open-external 的 AppleScript 路径不拼进脚本", check_open_in_app_argv)
@@ -241,6 +244,54 @@ def run_suite(store_path):
         print(f"       {d0.get('slug')} status={d0.get('status')} pages={d0.get('pages')} chars={d0.get('chars')}")
         # 契约：indexed|needs_ocr|error|missing；当前 daemon 用 done 表示已索引（已记录为偏差）
         assert d0.get("status") in ("indexed", "done", "queued", "error", "needs_ocr", "missing"), d0.get("status")
+        # 列表要说清两件「状态」的事：正文从哪来（text_source）与向量覆盖（chunks/vectors/vector_status）。
+        # 只回 status 的旧版会把「切了块没算 embedding」的新书显示成「已索引」，用户看不出要补算。
+        assert d0.get("text_source") in ("file", "text_layer", "scan_ocr", "ocr", "none"), d0.get("text_source")
+        assert isinstance(d0.get("chunks"), int), d0.get("chunks")
+        assert isinstance(d0.get("vectors"), int), d0.get("vectors")
+        assert d0.get("vector_status") in (
+            "ok",
+            "empty",
+            "partial",
+            "no_chunks",
+            "model_mismatch",
+            "dim_mismatch",
+        ), d0.get("vector_status")
+        assert isinstance(d0.get("needs_vectors"), bool), d0.get("needs_vectors")
+        # 文本质量：OCR 过的书才有 quality（质检分 + 引用解析率）；没跑过是 None，
+        # 页面按「未质检」显示，不再让「已索引」冒充「正文干净」。
+        assert "quality" in d0, sorted(d0.keys())
+        if d0.get("quality") is not None:
+            q = d0["quality"]
+            assert set(("score", "passed", "reviewed", "citation_rate", "checks", "checks_ok")) <= set(
+                q
+            ), q
+        assert isinstance(d0.get("anchors"), int), d0.get("anchors")
+        # 扫描件判定：整页图 + 自带 OCR 叠层 → scan_pdf=True、text_source=scan_ocr，
+        # 页面据此提示「待核 OCR」，而不是让「已索引」冒充可信正文。
+        assert isinstance(d0.get("scan_pdf"), bool), d0.get("scan_pdf")
+        env_embedding = docs.get("embedding") or {}
+        env_vectors = docs.get("vectors") or {}
+        assert set(("model", "dim", "has_key")) <= set(env_embedding), env_embedding
+        assert set(
+            (
+                "missing_docs",
+                "missing_chunks",
+                "mismatch_docs",
+                "needs_backfill",
+                "needs_rebuild",
+            )
+        ) <= set(env_vectors), env_vectors
+        print(
+            "       text_source=%s chunks=%s vectors=%s vector_status=%s 库级 %s"
+            % (
+                d0.get("text_source"),
+                d0.get("chunks"),
+                d0.get("vectors"),
+                d0.get("vector_status"),
+                env_vectors,
+            )
+        )
 
     doc = None
     if d0:
@@ -686,16 +737,28 @@ def run_suite(store_path):
         lambda d: d.get("exists") is False or (d.get("error") or {}).get("code") == "path_escape",
     ))
 
-    print("\n[删除 → 回收站]")
+    print("\n[删除 → 永久删除]")
     if d0 and d0.get("doc_id"):
         d0id = d0["doc_id"]
-        check(
-            "DELETE /docs/{id} 移到 .kb-butler/trash",
-            lambda: call("DELETE", f"/docs/{d0id}?store={store_id}&collection={collection_id}"),
-        )
-        trash = os.path.join(store_path, ".kb-butler", "trash")
-        assert os.path.isdir(trash), "缺 trash 目录"
-        assert any(os.scandir(trash)), "trash 目录为空，文件没有进回收站"
+        d0_rel = d0.get("rel_path") or ""
+        d0_path = os.path.join(store_path, collection_id, d0_rel) if d0_rel else ""
+
+        def delete_doc_permanently():
+            data = call(
+                "DELETE",
+                f"/docs/{d0id}?store={store_id}&collection={collection_id}",
+            )
+            assert data.get("deleted") is True, data
+            # 正文直接从磁盘消失，不再进回收站
+            if d0_path:
+                assert not os.path.exists(d0_path), f"文件还在：{d0_path}"
+            trash = os.path.join(store_path, ".kb-butler", "trash")
+            if os.path.isdir(trash):
+                names = os.listdir(trash)
+                assert not any((d0_rel or "\0") in n for n in names), names
+            return data
+
+        check("DELETE /docs/{id} 就地永久删除（不进回收站）", delete_doc_permanently)
 
     print("\n[audit]")
     audit = os.path.join(store_path, ".kb-butler", "audit.log")
@@ -959,7 +1022,7 @@ def suite_http_extras(store_id, collection_id, store_root):
 
     check("纯文本资料请求 pdfinfo 有明确错误", page_png_on_text_doc)
 
-    suite_pdf(store_id, collection_id)
+    suite_pdf(store_id, collection_id, store_root)
 
 
 def make_test_pdf(pages=3):
@@ -987,7 +1050,7 @@ def make_test_pdf(pages=3):
     return data
 
 
-def suite_pdf(store_id, collection_id):
+def suite_pdf(store_id, collection_id, store_path):
     """PDF 全链路：上传进 originals → 阅读器要的 Range → 逐页出图 → 删资料库。"""
     print("\n[pdf]")
     pdf = make_test_pdf()
@@ -1126,6 +1189,20 @@ def suite_pdf(store_id, collection_id):
 
     check("OCR 任务跑完会把正文挂回资料并重建索引", ocr_pipeline)
 
+    def ocr_keeps_pdf_link():
+        """OCR 把正文改成 extracted/*.md 之后，PDF 关联不能跟着丢。
+
+        旧版上传的 meta.pdf 里没有 rel_path，写完 OCR 之后 doc.rel_path 变成
+        extracted/*.md，pdfinfo 就再也找不到原件（阅读器跳页失效，原件成孤儿）。
+        """
+        info = call("GET", "/docs/%s/pdfinfo%s" % (doc_id, q))
+        rel = info.get("rel_path") or ""
+        assert rel.startswith("originals/"), rel
+        assert os.path.isfile(os.path.join(store_path, "pdftest", rel)), rel
+        return rel
+
+    check("OCR 写回正文之后仍保留 PDF 关联", ocr_keeps_pdf_link)
+
     def catalogue_indexed():
         data = call("POST", f"/collections/{collection_id}/catalogue", {})
         indexed = data.get("indexed") or {}
@@ -1175,18 +1252,132 @@ def suite_pdf(store_id, collection_id):
 
     check("attach-pdf 把已有资料关联到仓库外 PDF，并按书页换算 PDF 页", attach_external_pdf)
 
+    def delete_trashes_pdf_and_ocr_runs():
+        """删一本 PDF 资料：原件、正文、OCR 工作目录一起从磁盘删掉，并重建 catalogue。
+
+        旧实现只看 doc.rel_path，语料导入的书 rel_path 是 sources/*.md，
+        originals/ 里的 PDF 会留在磁盘上变成孤儿；OCR runs 也永远不清。
+        现在没有回收站：删掉就是删掉。
+        """
+        docs = call("GET", "/collections/pdftest/docs" + q)["docs"]
+        row = [d for d in docs if d["doc_id"] == doc_id][0]
+        slug = row["slug"]
+        info = call("GET", "/docs/%s/pdfinfo%s" % (doc_id, q))
+        original = os.path.join(store_path, "pdftest", info["rel_path"])
+        assert os.path.isfile(original), original
+        runs = os.path.join(store_path, "pdftest", ".kb-butler", "ocr", "runs")
+        assert any(n.startswith(doc_id + "-") for n in os.listdir(runs)), "OCR 目录缺失"
+        data = call("DELETE", "/docs/%s%s&rebuild_catalogue=1" % (doc_id, q))
+        assert data.get("deleted") is True, data
+        assert not os.path.exists(original), "originals/ 里的原件没有删掉：%s" % original
+        assert any(
+            (f or {}).get("path") == info["rel_path"] for f in data.get("files") or []
+        ), data
+        assert not any(
+            n.startswith(doc_id + "-") for n in os.listdir(runs)
+        ), "OCR 工作目录没有跟着删掉"
+        trash = os.path.join(store_path, ".kb-butler", "trash")
+        base = os.path.basename(info["rel_path"])
+        if os.path.isdir(trash):
+            assert not any(base in n for n in os.listdir(trash)), "文件进了回收站"
+        rebuilt = data.get("catalogue") or {}
+        assert rebuilt.get("files"), "catalogue 没有重建：%s" % rebuilt
+        index_md = os.path.join(store_path, "pdftest", "catalogue", "00_INDEX.md")
+        if os.path.isfile(index_md):
+            text = io.open(index_md, encoding="utf-8").read()
+            assert slug not in text, "catalogue 里还留着已删的 %s" % slug
+        return "files=%d ocr_runs=%d" % (
+            len(data.get("files") or []),
+            len(data.get("ocr_runs") or []),
+        )
+
+    check("删 PDF 资料永久删除原件与 OCR 目录，并重建 catalogue", delete_trashes_pdf_and_ocr_runs)
+
+    def shared_pdf_kept():
+        """两本书共用一份被复制进 originals/ 的 PDF：删一本不能搬走原件。"""
+        tmpdir = tempfile.mkdtemp(prefix="kb-share-")
+        path = os.path.join(tmpdir, "shared.pdf")
+        with open(path, "wb") as handle:
+            handle.write(make_test_pdf(2))
+        try:
+            first = call(
+                "POST",
+                "/collections/pdftest/upload",
+                "# 共用原件 A\n\n〔p.1〕第一本的正文。\n".encode("utf-8"),
+                headers={"x-kb-filename": "share_a.md"},
+            )
+            second = call(
+                "POST",
+                "/collections/pdftest/upload",
+                "# 共用原件 B\n\n〔p.1〕第二本的正文。\n".encode("utf-8"),
+                headers={"x-kb-filename": "share_b.md"},
+            )
+            one = call(
+                "POST",
+                "/collections/pdftest/attach-pdf",
+                {"doc_id": first["doc_id"], "path": path, "copy": True},
+            )
+            two = call(
+                "POST",
+                "/collections/pdftest/attach-pdf",
+                {"doc_id": second["doc_id"], "path": path, "copy": True},
+            )
+            # attach-pdf 的响应是 {"pdf": block, ...}，原件路径在 block 里
+            rel = one["pdf"]["rel_path"]
+            assert rel == two["pdf"]["rel_path"], (one, two)
+            target = os.path.join(store_path, "pdftest", rel)
+            assert os.path.isfile(target), target
+            data = call("DELETE", "/docs/%s%s" % (first["doc_id"], q))
+            assert os.path.isfile(target), "共用原件被删掉的那本一起搬走了"
+            assert any(
+                (f or {}).get("reason") == "shared" for f in data.get("shared_files") or []
+            ), data
+            info = call("GET", "/docs/%s/pdfinfo%s" % (second["doc_id"], q))
+            assert info["pages"] == 2, info
+            raw = call("GET", "/docs/%s/pdf%s" % (second["doc_id"], q), raw=True)
+            assert raw[:5] == b"%PDF-", raw[:20]
+            # 最后一本删掉时没有别人引用它了，原件才该真的被删掉。
+            call("DELETE", "/docs/%s%s" % (second["doc_id"], q))
+            assert not os.path.exists(target), "最后一本删了原件还在"
+            return "rel_path=%s" % rel
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+    check("共用 originals 原件：删一本只解引用，另一本仍可读", shared_pdf_kept)
+
     def remove_collection():
+        """永久删除资料库：整个目录（含 originals/ 与 index.sqlite）从磁盘消失。"""
+        col_path = os.path.join(store_path, "pdftest")
+        assert os.path.isdir(col_path), col_path
         data = call("DELETE", "/collections/pdftest")
-        trashed = data["trashed_to"]
-        assert os.path.basename(trashed).endswith("collection-pdftest"), trashed
-        assert os.path.isdir(trashed), "回收站里没有这个目录"
-        assert ".kb-butler/trash" in trashed, trashed
+        assert os.path.realpath(data["removed"]) == os.path.realpath(col_path), data
+        assert not os.path.exists(col_path), "资料库目录还在"
         assert "pdftest" not in data["remaining"], data["remaining"]
         cols = call("GET", f"/stores/{store_id}/collections")["collections"]
         assert all(c["collection_id"] != "pdftest" for c in cols), "还列在仓库里"
-        return "已移入回收站"
+        trash = os.path.join(store_path, ".kb-butler", "trash")
+        if os.path.isdir(trash):
+            assert not any("pdftest" in n for n in os.listdir(trash)), "进了回收站"
+        return "已永久删除"
 
-    check("DELETE /collections/{id} 移入回收站并摘掉登记", remove_collection)
+    check("DELETE /collections/{id} 永久删除并摘掉登记", remove_collection)
+
+    def empty_trash():
+        """旧版本遗留的回收站仍要能清：里层的 originals/ 与 index.sqlite 也要删掉。"""
+        trash = os.path.join(store_path, ".kb-butler", "trash")
+        legacy = os.path.join(trash, "20240101-000000-collection-legacy")
+        os.makedirs(os.path.join(legacy, "originals"), exist_ok=True)
+        with open(os.path.join(legacy, "originals", "old.pdf"), "wb") as fh:
+            fh.write(b"%PDF-1.4 legacy")
+        before = [n for n in os.listdir(trash)] if os.path.isdir(trash) else []
+        data = call("POST", "/storage/prune", {"store": store_id, "empty_trash": True})
+        left = [n for n in os.listdir(trash)] if os.path.isdir(trash) else []
+        assert not left, "回收站没清干净：%s" % left[:5]
+        assert not os.path.exists(legacy), "回收站目录里的文件没删掉"
+        assert data["freed_bytes"] > 0, data
+        return "freed=%s 项=%d" % (data["freed_bytes"], len(before))
+
+    check("POST /storage/prune empty_trash 清空旧回收站", empty_trash)
 
 
 SAMPLE_MD = """---

@@ -839,6 +839,98 @@ def book_page_to_pdf(info, book_page):
     return pdf_page
 
 
+def pdf_page_to_book(info, pdf_page):
+    """按 ``info`` 里的映射把 PDF 页反查成书页；无法确定返回 ``None``。
+
+    反查顺序与 :func:`book_page_to_pdf` 相反，但同样只认能往返一致的页：
+
+    1. 有 ``book_to_pdf`` 逐页映射时先反查：收集映射到该 PDF 页的书页，
+       再用 :func:`book_page_to_pdf` 复核；恰好一个才返回。
+    2. 否则按 ``page_offset`` 反算：``offset`` 为 ``book = pdf + delta``，
+       ``same`` 为 ``book = pdf``。
+    3. 跨页扫描按 ``ceil/floor`` 反推并复核；仍多解返回 ``None``。
+    4. ``kind=unknown``（分段公式）不反推，返回 ``None``，绝不猜。
+    """
+    if not isinstance(info, dict):
+        return None
+    try:
+        number = int(pdf_page)
+    except (TypeError, ValueError):
+        return None
+    if number <= 0:
+        return None
+    pages = util.int_or(info.get("pages"), 0)
+    if pages > 0 and number > pages:
+        return None
+
+    # 1) 逐页映射反查：跨页扫描里同一 PDF 页可能对应左右两个书页，两个书页
+    # 都能往返一致时无法判断用户指哪一页，按多解返回 None，绝不猜。
+    mapping = info.get("book_to_pdf")
+    if isinstance(mapping, dict) and mapping:
+        candidates = []
+        for key, value in mapping.items():
+            if util.int_or(value, 0) != number:
+                continue
+            try:
+                book = int(key)
+            except (TypeError, ValueError):
+                continue
+            if book > 0 and book not in candidates:
+                candidates.append(book)
+        verified = [
+            book for book in candidates if book_page_to_pdf(info, book) == number
+        ]
+        if len(verified) == 1:
+            return verified[0]
+        if len(verified) > 1:
+            return None
+
+    offset = info.get("page_offset")
+    if not isinstance(offset, dict):
+        offset = normalize_page_offset(offset)
+    kind = offset.get("kind") or "same"
+    delta = util.int_or(offset.get("delta"), 0)
+    spread = bool(info.get("spread")) or bool(offset.get("spread")) or kind == "spread"
+
+    if kind == "unknown":
+        # 分段公式只有 ``book → pdf`` 方向；反推会把段边界上的书页猜错，放弃。
+        return None
+
+    book_range = _book_range(info.get("book_pages"))
+    if spread:
+        if not book_range or pages <= 0:
+            return None
+        span = book_range[1] - book_range[0] + 1
+        if span <= pages * 1.2:
+            # 一页扫描对应一页书页：书页标注就是 PDF 页。
+            candidates = [number]
+        elif abs(span - pages * 2) <= max(1, int(round(pages * 0.02))):
+            # 一本书页对应半页扫描：候选是左右两个书页，交给往返校验消歧。
+            candidates = [2 * number - 1, 2 * number]
+        else:
+            # 其余非线性情况无法确定，按契约返回 None，绝不猜。
+            return None
+    elif kind == "offset":
+        candidates = [number + delta]
+    elif kind == "same":
+        candidates = [number]
+    else:
+        return None
+
+    top = book_range[1] if book_range else 0
+    verified = []
+    for book in candidates:
+        if book <= 0:
+            continue
+        if top and book > top:
+            continue
+        if book not in verified and book_page_to_pdf(info, book) == number:
+            verified.append(book)
+    if len(verified) == 1:
+        return verified[0]
+    return None
+
+
 # ---------------------------------------------------------------------------
 # 入库
 # ---------------------------------------------------------------------------

@@ -3,7 +3,10 @@
  * 深色模式由宿主替换变量值，插件内不写 prefers-color-scheme。
  */
 
-.kb-root {
+/* 变量定义在 .kb-root 与 .kb-portal 上：弹窗/toast 会被 portal 到 document.body，
+ * 落在 .kb-root 之外，不共用这一份就会「白底白字」（P16 面 B 保存按钮事故）。 */
+.kb-root,
+.kb-portal {
   --kb-fg: var(--dsw-alias-label-primary, #1a1a1a);
   --kb-fg-2: var(--dsw-alias-label-secondary, #4d4d4d);
   --kb-fg-3: var(--dsw-alias-label-tertiary, #808080);
@@ -23,6 +26,8 @@
   --kb-radius: 12px;
   --kb-radius-sm: 8px;
   --kb-gap: 16px;
+}
+.kb-root {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -33,9 +38,18 @@
   line-height: 1.6;
   box-sizing: border-box;
 }
+.kb-portal {
+  color: var(--kb-fg);
+  font-size: 13px;
+  line-height: 1.6;
+  box-sizing: border-box;
+}
 .kb-root *,
 .kb-root *::before,
-.kb-root *::after {
+.kb-root *::after,
+.kb-portal *,
+.kb-portal *::before,
+.kb-portal *::after {
   box-sizing: border-box;
 }
 

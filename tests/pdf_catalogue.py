@@ -342,6 +342,78 @@ def main():
         )
         eq("book_page_to_pdf 非数字", pdflink.book_page_to_pdf(same_info, "x"), None)
 
+        # ---- P0：pdf_page_to_book 反向映射 --------------------------------
+        eq("pdf_page_to_book same", pdflink.pdf_page_to_book(same_info, 13), 13)
+        eq("pdf_page_to_book offset", pdflink.pdf_page_to_book(plus_info, 15), 30)
+        eq("pdf_page_to_book 非数字", pdflink.pdf_page_to_book(same_info, "x"), None)
+        eq("pdf_page_to_book 坏 info", pdflink.pdf_page_to_book(None, 13), None)
+        eq("pdf_page_to_book 非正页", pdflink.pdf_page_to_book(same_info, 0), None)
+        eq("pdf_page_to_book 超 PDF 页数", pdflink.pdf_page_to_book(same_info, 72), None)
+        eq(
+            "pdf_page_to_book unknown 不猜",
+            pdflink.pdf_page_to_book(
+                {
+                    "pages": 80,
+                    "spread": False,
+                    "page_offset": pdflink.normalize_page_offset("分段"),
+                },
+                13,
+            ),
+            None,
+        )
+
+        mapped_rev = {
+            "pages": 120,
+            "spread": False,
+            "book_pages": [1, 100],
+            "page_offset": pdflink.normalize_page_offset("book = pdf + 15"),
+            "book_to_pdf": {"12": 100, 13: 101},
+        }
+        eq("pdf_page_to_book 映射 str 键", pdflink.pdf_page_to_book(mapped_rev, 100), 12)
+        eq("pdf_page_to_book 映射 int 键", pdflink.pdf_page_to_book(mapped_rev, 101), 13)
+        eq(
+            "pdf_page_to_book 映射未命中走 offset",
+            pdflink.pdf_page_to_book(mapped_rev, 50),
+            65,
+        )
+        dup_rev = {
+            "pages": 71,
+            "spread": False,
+            "page_offset": pdflink.normalize_page_offset("book = pdf"),
+            "book_to_pdf": {"5": 13, "6": 13},
+        }
+        eq("pdf_page_to_book 映射多解不猜", pdflink.pdf_page_to_book(dup_rev, 13), None)
+
+        eq("pdf_page_to_book spread 同页", pdflink.pdf_page_to_book(spread_same, 13), 13)
+        eq(
+            "pdf_page_to_book spread 双页多解不猜",
+            pdflink.pdf_page_to_book(spread_half, 21),
+            None,
+        )
+        eq(
+            "pdf_page_to_book spread 非线性不猜",
+            pdflink.pdf_page_to_book(spread_far, 13),
+            None,
+        )
+        eq(
+            "pdf_page_to_book spread 缺 book_pages",
+            pdflink.pdf_page_to_book(
+                {"pages": 71, "spread": True, "page_offset": span}, 13
+            ),
+            None,
+        )
+        spread_edge = {
+            "pages": 100,
+            "spread": True,
+            "book_pages": [1, 199],
+            "page_offset": span,
+        }
+        eq(
+            "pdf_page_to_book spread 越界候选剔除",
+            pdflink.pdf_page_to_book(spread_edge, 100),
+            199,
+        )
+
         # ---- P1-R4：老书 page_offset.raw 分段公式兜底 ----------------------
         bach_raw = (
             "pdf 5-53: book = 2 × pdf - 8；"
@@ -355,6 +427,11 @@ def main():
             "page_offset": pdflink.normalize_page_offset(bach_raw),
         }
         eq("R4 公式 kind=unknown", bach_info["page_offset"]["kind"], "unknown")
+        eq(
+            "pdf_page_to_book 分段公式不反推",
+            pdflink.pdf_page_to_book(bach_info, 28),
+            None,
+        )
         for book_page, pdf_page in (
             (48, 28),
             (49, 28),

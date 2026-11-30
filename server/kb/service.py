@@ -38,6 +38,11 @@ from .registry import Registry
 
 SERVICE_NAME = "knowledge-butler"
 
+# 删除一份资料时跟着一起删掉的目录。这些是「这本书自己的产物」。
+# catalogue/ 这类由索引生成的目录刻意不在里面：删一本书不该把生成文件也删掉
+# （重建 catalogue 会重写它们，见 catalogue.rebuild）。
+_DOC_OWNED_DIRS = ("sources", "extracted", "originals", "notes")
+
 
 def _content_disposition(name):
     """RFC 5987 下载头：ASCII fallback + UTF-8 百分号编码的中文文件名。"""
@@ -49,15 +54,6 @@ def _content_disposition(name):
         fallback,
         quote(raw, safe=""),
     )
-
-
-def _stamp_trash_time(path):
-    """回收站条目的 mtime 记为删除时间，供 TTL 判断（P2-09）。"""
-    now = time.time()
-    try:
-        os.utime(path, (now, now))
-    except OSError:
-        pass
 
 
 def _compute_build_id(plugin_root):
@@ -122,9 +118,23 @@ def _fix_ocr_markdown(text, doc, pdf_block):
         key = key.strip()
         if key in _FRONTMATTER_KEYS:
             values[key] = value.strip()
-    values["book"] = '"%s"' % str(doc.get("title") or doc.get("slug") or "").replace('"', "'")
+    # doc.title 在上传时常常就是文件名 slug；这种情况下保留 OCR 运行稿里
+    # 识别出的真实书名，避免归档把 "From Partimento..." 改写成
+    # "Serebrennikov-PartimentoFugueThoroughbass-2009"。
+    doc_slug = str(doc.get("slug") or "")
+    doc_title = str(doc.get("title") or "").strip()
+    if doc_title and doc_title != doc_slug and doc_title != str(doc.get("doc_id") or ""):
+        values["book"] = '"%s"' % doc_title.replace('"', "'")
+    elif not values.get("book"):
+        values["book"] = '"%s"' % (doc_title or doc_slug).replace('"', "'")
     values["slug"] = '"%s"' % (doc.get("slug") or doc.get("doc_id") or "")
-    source = doc.get("source_path") or ""
+    # source_pdf 必须是原始 PDF：第一次归档后 doc.source_path 已经变成
+    # extracted/*.md，二次归档不能再拿它当 source_pdf。
+    source = pdf_block.get("rel_path") or pdf_block.get("source_path") or ""
+    if not str(source).lower().endswith(".pdf"):
+        doc_source = str(doc.get("source_path") or "")
+        if doc_source.lower().endswith(".pdf"):
+            source = doc_source
     if source:
         values["source_pdf"] = '"%s"' % os.path.basename(source)
     else:
@@ -201,6 +211,57 @@ def _open_in_app(path, page, app):
         "app": "default",
         "page": None,
         "warning": "系统默认阅读器不支持指定页码；要按页跳转请用面板里的阅读器",
+    }
+
+
+def _ocr_quality(ocr):
+    """把 OCR 质检报告压成列表页要的几个数字。
+
+    真库里的结构（``apply_assembled`` 写回）::
+
+        meta.ocr = {
+          "run_dir": ..., "pages": 164, "reviewed": True,
+          "passed": False, "score": 0.833,
+          "qa": {"checks": [{"id": "reference_resolution", "ok": True,
+                             "value": 97.6, "detail": "正文引用 42 条，解析 41 条"}, ...],
+                 "passed": False, "score": 0.833, "summary": "5/6 项通过",
+                 "stats": {"refs": 42, "resolved": 41, "anchors": 40, ...}},
+        }
+
+    列表行只需要回答两件事：**正文有多脏**（质检分/通过项）与**能不能按页
+    引用**（引用解析率）。整份 QA 报告不进列表响应（一本书几十个 check 太肥）。
+    """
+    if not isinstance(ocr, dict):
+        return None
+    qa = ocr.get("qa") if isinstance(ocr.get("qa"), dict) else {}
+    checks = qa.get("checks") if isinstance(qa.get("checks"), list) else []
+    stats = qa.get("stats") if isinstance(qa.get("stats"), dict) else {}
+    citation_rate = None
+    for check in checks:
+        if isinstance(check, dict) and check.get("id") == "reference_resolution":
+            value = check.get("value")
+            if isinstance(value, (int, float)):
+                citation_rate = float(value)
+    refs = stats.get("refs")
+    resolved = stats.get("resolved")
+    if citation_rate is None and isinstance(refs, (int, float)) and refs:
+        if isinstance(resolved, (int, float)):
+            citation_rate = round(float(resolved) / float(refs) * 100.0, 2)
+    ok_checks = sum(1 for check in checks if isinstance(check, dict) and check.get("ok"))
+    anchors = stats.get("anchors")
+    return {
+        "score": ocr.get("score"),
+        "passed": ocr.get("passed") if ocr.get("passed") is not None else None,
+        "reviewed": bool(ocr.get("reviewed")),
+        "pages": ocr.get("pages"),
+        # checks 是「有几项质检、过了几项」；没跑质检时两者都是 None。
+        "checks": len(checks) or None,
+        "checks_ok": ok_checks if checks else None,
+        "citation_rate": citation_rate,
+        "refs": refs if isinstance(refs, (int, float)) else None,
+        "resolved": resolved if isinstance(resolved, (int, float)) else None,
+        "anchors": anchors if isinstance(anchors, (int, float)) else None,
+        "summary": qa.get("summary"),
     }
 
 
@@ -300,6 +361,9 @@ class Service:
         )
         # 任务落盘：daemon 重启后能把 running/queued 标成 interrupted 并给出续跑入口。
         self.jobs = jobs_mod.JobManager(os.path.join(runtime_dir, "jobs"))
+        from . import batches as batches_mod
+
+        self.batches = batches_mod.BatchManager(self)
         try:
             resumed = self.jobs.load_pending()
             if resumed:
@@ -376,6 +440,25 @@ class Service:
                 "exists": exists,
                 "is_default": entry["store_id"] == self.registry.default_store,
             }
+            # host 的「全部资料库」范围要靠这里拿到 collection 列表；只给
+            # collections_count 时 host 拿不到 id，默认范围会退化成空集合。
+            collections = []
+            if exists:
+                try:
+                    store = self._load_store(entry)
+                    collections = [
+                        {
+                            "collection_id": col.collection_id,
+                            "id": col.collection_id,
+                            "name": col.name,
+                            "description": col.description,
+                        }
+                        for col in store.collections()
+                    ]
+                except Exception:  # noqa: BLE001 - 单个仓库读坏不应让 /health 失败
+                    collections = []
+            item["collections"] = collections
+            item["collections_count"] = len(collections)
             stores.append(item)
             if not exists:
                 degraded.append("store_missing")
@@ -817,11 +900,110 @@ class Service:
 
     # ---- docs -------------------------------------------------------
 
+    def _text_layer_info(self, collection, row, meta):
+        """这本书的正文是不是「整页扫描图 + 别人那次 OCR 的叠层」。
+
+        老库没有记过这个判定（`meta.text_layer`），所以列表第一次遇到就补算
+        一次并写回 meta：开 PDF 只在这个兜底分支发生，之后都命中缓存。
+        判定失败一律当作「不是扫描件」——不敢凭空说一本书要重 OCR。
+        """
+        cached = meta.get("text_layer")
+        if isinstance(cached, dict):
+            return cached
+        if str(row.get("format") or "").lower() != "pdf":
+            return {}
+        if row.get("status") == "needs_ocr" or isinstance(meta.get("ocr"), dict):
+            return {}
+        pdf_meta = meta.get("pdf")
+        if not isinstance(pdf_meta, dict):
+            pdf_meta = {}
+        rel = pdf_meta.get("rel_path") or row.get("source_path") or row.get("rel_path") or ""
+        if not rel:
+            return {}
+        try:
+            path = util.safe_join(collection.path, rel)
+        except Exception:  # noqa: BLE001 - 路径不合法就当没有原件
+            return {}
+        if not os.path.isfile(path):
+            return {}
+        try:
+            info = ingest.pdf_layer_scan(path)
+        except Exception:  # noqa: BLE001 - 判定失败不影响列表
+            return {}
+        try:
+            patched = dict(meta)
+            patched["text_layer"] = info
+            collection.db.set_doc_meta(row.get("doc_id"), patched)
+        except Exception:  # noqa: BLE001 - 写回失败只是下次再算一遍
+            pass
+        return info
+
     def list_docs(self, store_selector, collection_selector):
+        """资料列表：除了 doc 行本身的字段，还要说清两件「状态」的事。
+
+        1. **正文从哪来**（``text_source``）：PDF 自带文本层 / OCR 识别 / 还没有
+           可用正文。以前只回 ``status``，于是「有文本层的 PDF」和「OCR 过的
+           PDF」在列表里长得一模一样，"是不是扫描件、要不要 OCR" 全靠猜。
+        2. **向量算没算**（``chunks`` / ``vectors`` / ``vector_status``）：新加
+           的书通常切块了但没算 embedding，列表却只写「已索引」，用户看不出
+           需要补算——补算入口还藏在设置里。按 doc 给出覆盖率，页面才能逐行
+           标「需补算」，并在顶上给一个直接补算的按钮。
+        """
         store = self.resolve_store(store_selector)
         col = self.resolve_collection(store, collection_selector)
+        embedding = col.embedding or {}
+        current_model = embedding.get("model")
+        dim = embedding.get("dim")
+        expected_dim = int(dim) if str(dim or "").isdigit() else None
+        try:
+            vstats = col.db.doc_vector_stats(
+                current_model=current_model, expected_dim=expected_dim
+            )
+        except Exception:  # noqa: BLE001 - 统计失败不能拖垮列表
+            vstats = {}
         docs = []
+        missing_docs = 0
+        missing_chunks = 0
+        mismatch_docs = 0
         for row in col.db.list_docs():
+            try:
+                meta = json.loads(row.get("meta_json") or "{}")
+            except (TypeError, ValueError):
+                meta = {}
+            if not isinstance(meta, dict):
+                meta = {}
+            anchors_meta = meta.get("anchors")
+            if not isinstance(anchors_meta, (list, tuple)):
+                anchors_meta = []
+            fmt = str(row.get("format") or "").lower()
+            ocr = meta.get("ocr") if isinstance(meta.get("ocr"), dict) else None
+            layer = self._text_layer_info(col, row, meta)
+            if fmt == "pdf":
+                if row.get("status") == "needs_ocr" or not (
+                    meta.get("extracted") or ocr
+                ):
+                    text_source = "none"
+                elif ocr:
+                    text_source = "ocr"
+                elif layer.get("scan"):
+                    # 扫描页 + 别人那次 OCR 的叠层：抽得出字，但正文不可信。
+                    text_source = "scan_ocr"
+                else:
+                    text_source = "text_layer"
+            else:
+                text_source = "file"
+            vec = vstats.get(str(row.get("doc_id") or "")) or {}
+            # 统计里没有这一行 = 这篇还没有任何 chunk（扫描件、或还没切块）。
+            # 明说 no_chunks，别让页面显示 "unknown" 让人以为统计坏了。
+            vec_status = vec.get("status") or "no_chunks"
+            chunks = int(vec.get("chunks") or 0)
+            vectors = int(vec.get("vectors") or 0)
+            needs = vec_status in ("empty", "partial")
+            if needs and chunks > 0:
+                missing_docs += 1
+                missing_chunks += max(0, chunks - vectors)
+            if vec_status in ("model_mismatch", "dim_mismatch"):
+                mismatch_docs += 1
             docs.append(
                 {
                     "doc_id": row.get("doc_id"),
@@ -834,9 +1016,51 @@ class Service:
                     "status": row.get("status"),
                     "line_id": row.get("line_id"),
                     "updated_at": row.get("updated_at"),
+                    # 正文来源：file=文本文件 / text_layer=PDF 自带（排版出来的）
+                    # 文本层 / scan_ocr=扫描页 + PDF 自带的 OCR 叠层 / ocr=本站
+                    # OCR 识别出来的 / none=没有可用正文（需 OCR）。
+                    "text_source": text_source,
+                    # 扫描件判定（整页图 + 文本层）：页面据此提示「文本层是别家
+                    # 的 OCR，建议勾选后重做」，和「需补算」是两件事。
+                    "scan_pdf": bool(layer.get("scan")),
+                    "ocr": (
+                        {
+                            "passed": bool(ocr.get("passed")),
+                            "score": ocr.get("score"),
+                            "reviewed": bool(ocr.get("reviewed")),
+                        }
+                        if ocr
+                        else None
+                    ),
+                    # 文本质量：OCR 质检分 + 引用解析率（能不能按页引用）。
+                    # 没有 OCR 记录（纯文本层 / md）时为 None，页面显示「未质检」。
+                    "quality": _ocr_quality(ocr),
+                    # 锚点数（meta.anchors）：谱例/页码锚点，引用解析的原料。
+                    "anchors": len(anchors_meta) if anchors_meta else 0,
+                    # 向量覆盖：chunks 是「应该算多少块」，vectors 是「算了几块」。
+                    "chunks": chunks,
+                    "vectors": vectors,
+                    "vector_status": vec_status,
+                    "needs_vectors": bool(needs and chunks > 0),
                 }
             )
-        return {"docs": docs, "total": len(docs)}
+        return {
+            "docs": docs,
+            "total": len(docs),
+            "embedding": {
+                "model": current_model,
+                "dim": expected_dim,
+                "has_key": self.provider.has_key,
+            },
+            # 页面顶部的「N 份资料需补算」直接读这里，不用自己再数一遍。
+            "vectors": {
+                "missing_docs": missing_docs,
+                "missing_chunks": missing_chunks,
+                "mismatch_docs": mismatch_docs,
+                "needs_backfill": bool(missing_docs > 0),
+                "needs_rebuild": bool(mismatch_docs > 0),
+            },
+        }
 
     def _find_doc(self, store, doc_id, collection_selector=None):
         if collection_selector not in (None, ""):
@@ -888,46 +1112,164 @@ class Service:
             data["available_pages"] = available[:50]
         return data
 
-    def delete_doc(self, doc_id, store_selector, collection_selector=None):
+    def delete_doc(self, doc_id, store_selector, collection_selector=None,
+                   rebuild_catalogue=False):
+        """永久删除一份资料：文件就地删掉 + 数据库行级删除。
+
+        删的是这本书自己的产物，不是整个仓库的：``rel_path``（语料书是
+        ``sources/*.md``、上传的 PDF 是 ``originals/*.pdf``）、``meta.extracted``、
+        ``meta.pdf.rel_path`` 三处引用一起删；**被别的资料共用的原件不删**
+        （``attach_pdf(copy=True)`` 按 sha256 复用同一份原件，删一本不能连累另一本）。
+        没有回收站：文件删掉即不可恢复。
+        """
         store = self.resolve_store(store_selector)
         col, doc = self._find_doc(store, doc_id, collection_selector)
+        removed = []
+        kept = []
         with col.lock:
-            rel_path = doc.get("rel_path") or ""
-            if rel_path:
-                path = util.safe_join(col.path, rel_path)
-                self._trash_file(store, col, path)
-            meta = ingest._doc_meta(doc)
-            extracted = meta.get("extracted")
-            if extracted:
+            shared = self._referenced_rel_paths(col, doc_id)
+            for role, rel in self._doc_file_refs(doc):
+                if self._norm_rel(rel) in shared:
+                    kept.append({"role": role, "path": rel, "reason": "shared"})
+                    continue
                 try:
-                    path = util.safe_join(col.path, extracted)
-                    self._trash_file(store, col, path)
-                except Exception:
-                    pass
+                    path = util.safe_join(col.path, rel)
+                except Exception:  # noqa: BLE001 - 非法路径不该挡住删除
+                    continue
+                if self._delete_file(path):
+                    removed.append({"role": role, "path": rel})
+            # OCR 工作目录（页图 + 中间产物）跟着资料走，否则会永远留在磁盘上。
+            ocr_removed = self._delete_ocr_runs(col, doc_id)
             col.db.delete_doc(doc_id)
             self._catalogue().invalidate_anchors(col)
+            catalogue = (
+                self._rebuild_catalogue_after_delete(col) if rebuild_catalogue else None
+            )
         store.audit(
             {
                 "tool": "docs.delete",
                 "collection": col.collection_id,
-                "target": rel_path,
+                "target": doc.get("rel_path"),
                 "doc_id": doc_id,
-                "result": "ok",
+                "result": "deleted",
+                "files": len(removed),
+                "kept_shared": len(kept),
+                "ocr_runs": len(ocr_removed),
+                "catalogue_rebuilt": bool(catalogue),
             }
         )
-        return {"doc_id": doc_id, "trashed": True}
+        return {
+            "doc_id": doc_id,
+            "deleted": True,
+            "files": removed,
+            "shared_files": kept,
+            "ocr_runs": ocr_removed,
+            "catalogue": catalogue,
+        }
+
+    @staticmethod
+    def _delete_file(path):
+        """删掉一个文件；本来就不在就当删过了（幂等）。"""
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            return False
+        return True
+
+    @staticmethod
+    def _norm_rel(value):
+        """把 rel_path 归一化成可比较的键（Windows 分隔符与大小写都不敏感）。"""
+        if not isinstance(value, str):
+            return ""
+        text = value.strip()
+        if not text:
+            return ""
+        return os.path.normcase(os.path.normpath(text.replace("\\", "/")))
+
+    def _doc_file_refs(self, doc):
+        """doc 行引用到的、属于这本书的仓库内文件：``[(角色, 相对路径)]``。"""
+        meta = ingest._doc_meta(doc)
+        refs = []
+        seen = set()
+
+        def _add(value, role):
+            if not isinstance(value, str):
+                return
+            raw = value.strip()
+            if not raw or os.path.isabs(raw):
+                return
+            if raw.replace("\\", "/").split("/", 1)[0] not in _DOC_OWNED_DIRS:
+                return
+            key = self._norm_rel(raw)
+            if not key or key in seen:
+                return
+            seen.add(key)
+            refs.append((role, raw))
+
+        _add(doc.get("rel_path"), "source")
+        _add(meta.get("extracted"), "extracted")
+        pdf_meta = meta.get("pdf")
+        if isinstance(pdf_meta, dict):
+            _add(pdf_meta.get("rel_path"), "pdf")
+        return refs
+
+    def _referenced_rel_paths(self, col, doc_id):
+        """除 doc_id 之外，同一资料库里其它资料引用到的文件（相对路径集合）。"""
+        refs = set()
+        for row in col.db.list_docs():
+            if row.get("doc_id") == doc_id:
+                continue
+            meta = ingest._doc_meta(row)
+            values = [row.get("rel_path"), meta.get("extracted")]
+            pdf_meta = meta.get("pdf")
+            if isinstance(pdf_meta, dict):
+                values.append(pdf_meta.get("rel_path"))
+            for value in values:
+                key = self._norm_rel(value)
+                if key:
+                    refs.add(key)
+        return refs
+
+    def _delete_ocr_runs(self, col, doc_id):
+        """删掉这份资料的 OCR 工作目录，返回删掉的目录名。"""
+        runs = os.path.join(col.path, ".kb-butler", "ocr", "runs")
+        try:
+            names = sorted(os.listdir(runs))
+        except OSError:
+            return []
+        removed = []
+        for name in names:
+            if not name.startswith(doc_id + "-"):
+                continue
+            try:
+                shutil.rmtree(os.path.join(runs, name))
+            except OSError:
+                continue
+            removed.append(name)
+        return removed
+
+    def _rebuild_catalogue_after_delete(self, col):
+        """删完资料重建 catalogue；失败只记录，不回滚已经生效的删除。"""
+        try:
+            result = self._catalogue().rebuild(col)
+        except Exception as exc:  # noqa: BLE001 - 删除已经生效，目录晚点重建也行
+            return {"error": "internal", "message": str(exc)[:200]}
+        try:
+            result["indexed"] = ingest.index_catalogue(col, provider=self.provider)
+        except Exception as exc:  # noqa: BLE001 - 总索引进检索失败不影响删除
+            result["indexed"] = {"error": "internal", "message": str(exc)[:200]}
+        return result
 
     def remove_collection(self, collection_selector, store_selector=None):
-        """把一个资料库整体挪进回收站并从登记表摘掉。
+        """永久删除一个资料库：整目录删掉并从登记表摘掉。
 
-        不直接删：资料库里有原件（originals/）与笔记，误删代价太大；
-        挪进 ``.kb-butler/trash/`` 之后仍可用「加入仓库」救回。
+        没有回收站：``originals/`` 原件、笔记、索引一起消失，误删只能靠备份。
+        「最后一个库不许删」的检查和删除动作必须在一个锁里：否则并发下两个请求
+        都能通过检查，最后把库删空（P2-11）。
         """
         store = self.resolve_store(store_selector)
         col = self.resolve_collection(store, collection_selector)
         with store.lock:
-            # 「最后一个资料库」检查必须和删除动作在同一个锁里：否则并发下两个
-            # 请求都能通过检查，最后把库删空（P2-11）。
             remaining = [
                 c for c in store.collections() if c.collection_id != col.collection_id
             ]
@@ -942,14 +1284,9 @@ class Service:
                     closer()
                 except Exception:  # noqa: BLE001 - 关连接失败不该挡住磁盘操作
                     pass
-            trash_dir = util.ensure_dir(os.path.join(store.butler_dir, "trash"), 0o700)
-            stamp = time.strftime("%Y%m%d-%H%M%S")
-            target = util.unique_path(
-                os.path.join(trash_dir, "%s-collection-%s" % (stamp, col.collection_id))
-            )
-            os.replace(col.path, target)
-            # 回收站 TTL 从「删除时刻」算：目录内文件保留的是旧的 mtime（P2-09）。
-            _stamp_trash_time(target)
+            path = col.path
+            if os.path.isdir(path):
+                shutil.rmtree(path)
             store.remove_collection_meta_entry(col.collection_id)
             with self._lock:
                 for key in [k for k in self._collections if k[0] == store.store_id and k[1] == col.collection_id]:
@@ -959,27 +1296,14 @@ class Service:
                 "tool": "collections.remove",
                 "collection": col.collection_id,
                 "target": col.collection_id,
-                "result": "trashed",
+                "result": "deleted",
             }
         )
         return {
             "collection_id": col.collection_id,
-            "trashed_to": target,
+            "removed": path,
             "remaining": [c.collection_id for c in remaining],
         }
-
-    def _trash_file(self, store, col, path):
-        if not os.path.isfile(path):
-            return None
-        trash_dir = os.path.join(store.butler_dir, "trash")
-        util.ensure_dir(trash_dir, 0o700)
-        stamp = time.strftime("%Y%m%d-%H%M%S")
-        base = "%s-%s-%s" % (stamp, col.collection_id, os.path.basename(path))
-        target = util.unique_path(os.path.join(trash_dir, base))
-        os.replace(path, target)
-        _stamp_trash_time(target)
-        util.chmod_file(target, 0o600)
-        return target
 
     # ---- 上传 -------------------------------------------------------
 
@@ -1150,7 +1474,7 @@ class Service:
     ):
         store = self.resolve_store(store_selector)
         col = self.resolve_collection(store, collection_selector)
-        return search_mod.search(
+        data = search_mod.search(
             col,
             query,
             k=k,
@@ -1160,6 +1484,75 @@ class Service:
             provider=self.provider,
             debug=bool(debug),
         )
+        # 只补 pdf_page / anchor，不改命中已有字段；补字段失败也不能让检索挂掉。
+        try:
+            self._enrich_search_pdf(col, data.get("results") if isinstance(data, dict) else None)
+        except Exception:  # noqa: BLE001 - 检索结果优先于跳转信息
+            pass
+        return data
+
+    def _enrich_search_pdf(self, col, hits):
+        """给检索命中补 ``pdf_page`` 与谱例锚点 ``anchor``。
+
+        一份资料只算一次 PDF 映射；同一 collection 的 anchors 也只读一次，
+        按 ``(doc_id, book_page)`` 建索引。任何一步失败都静默跳过。
+        """
+        if not isinstance(hits, list) or not hits:
+            return
+        targets = [
+            hit
+            for hit in hits
+            if isinstance(hit, dict) and hit.get("doc_id") and hit.get("page")
+        ]
+        if not targets:
+            return
+        pdflink = self._pdflink()
+        info_by_doc = {}
+        anchor_index = None
+        for hit in targets:
+            doc_id = str(hit.get("doc_id"))
+            if doc_id not in info_by_doc:
+                try:
+                    doc_row = col.db.doc(doc_id)
+                except Exception:  # noqa: BLE001 - 单条资料查不到就跳过
+                    doc_row = None
+                if doc_row is None:
+                    info_by_doc[doc_id] = None
+                else:
+                    try:
+                        info_by_doc[doc_id] = pdflink.doc_pdf_info(col, doc_row) or {}
+                    except Exception:  # noqa: BLE001 - 没有 PDF 的资料静默跳过
+                        info_by_doc[doc_id] = None
+            info = info_by_doc.get(doc_id)
+            if not info:
+                continue
+            try:
+                book_page = int(hit.get("page"))
+            except (TypeError, ValueError):
+                continue
+            hit["pdf_page"] = pdflink.book_page_to_pdf(info, book_page)
+            if anchor_index is None:
+                anchor_index = {}
+                try:
+                    anchors = self._catalogue().anchors(col) or []
+                except Exception:  # noqa: BLE001 - 锚点缺失不影响检索
+                    anchors = []
+                for anchor in anchors:
+                    if not isinstance(anchor, dict):
+                        continue
+                    raw_page = anchor.get("book_page")
+                    try:
+                        anchor_page = int(raw_page)
+                    except (TypeError, ValueError):
+                        continue
+                    label = anchor.get("label")
+                    if not label:
+                        continue
+                    key = (str(anchor.get("doc_id")), anchor_page)
+                    anchor_index.setdefault(key, label)
+            label = anchor_index.get((doc_id, book_page))
+            if label:
+                hit["anchor"] = label
 
     def outline(self, store_selector, collection_selector, doc):
         store = self.resolve_store(store_selector)
@@ -1196,16 +1589,39 @@ class Service:
         """
         return {"jobs": self.jobs.list(state=state, kind=kind, resumable=resumable)}
 
-    def reindex(self, store_selector=None, collection_selector=None, mode="full"):
+    def reindex(
+        self,
+        store_selector=None,
+        collection_selector=None,
+        mode="full",
+        docs=None,
+    ):
         """重建索引。
 
         mode="full"    —— 重新切块 + 重算向量（换 embedding 模型后用）。
         mode="vectors" —— 只给缺向量的文档补算，不动 chunk，快得多；
                           典型场景是「先用关键词模式建的库，现在配了密钥」。
+
+        docs 可选，给定时只重建列出的资料（doc_id 或 slug）；配合 full 模式
+        用于修补个别页标/切块有问题的书，不必整库重扫。
         """
         mode = (mode or "full").strip().lower()
         if mode not in ("full", "vectors"):
             raise bad_request("mode 只能是 full 或 vectors", {"mode": mode})
+        doc_keys = None
+        if docs is not None:
+            if not isinstance(docs, list) or not docs:
+                raise bad_request("docs 必须是非空的 id/slug 数组", {"docs": docs})
+            cleaned = []
+            for item in docs:
+                if not isinstance(item, str) or not item.strip():
+                    raise bad_request("docs 里只能放资料 id 或 slug", {"docs": docs})
+                key = item.strip()
+                if key not in cleaned:
+                    cleaned.append(key)
+            if mode != "full":
+                raise bad_request("docs 过滤只支持 mode=full", {"mode": mode})
+            doc_keys = cleaned
         store = self.resolve_store(store_selector)
         if collection_selector not in (None, ""):
             cols = [self.resolve_collection(store, collection_selector)]
@@ -1213,6 +1629,21 @@ class Service:
             cols = self.all_collections(store)
         if not cols:
             raise invalid_collection("该仓库还没有合集", {"store_id": store.store_id})
+        if doc_keys is not None:
+            if len(cols) != 1:
+                raise bad_request(
+                    "docs 过滤只能配合单个 collection 使用",
+                    {"docs": doc_keys, "collections": [c.collection_id for c in cols]},
+                )
+            known = set()
+            for doc in cols[0].db.list_docs():
+                if doc.get("doc_id"):
+                    known.add(doc["doc_id"])
+                if doc.get("slug"):
+                    known.add(doc["slug"])
+            missing = [key for key in doc_keys if key not in known]
+            if missing:
+                raise not_found("资料不存在", {"docs": missing})
         provider = self.provider
 
         def run(handle):
@@ -1231,7 +1662,10 @@ class Service:
                         )
                     else:
                         result = ingest.reindex_collection(
-                            col, provider=provider, handle=handle
+                            col,
+                            provider=provider,
+                            handle=handle,
+                            doc_keys=doc_keys,
                         )
                 result["collection_id"] = col.collection_id
                 results.append(result)
@@ -1248,6 +1682,7 @@ class Service:
                 "store_name": store.name,
                 "collection": cols[0].collection_id if len(cols) == 1 else None,
                 "collections": [col.collection_id for col in cols],
+                "docs": doc_keys,
             },
         )
         return {"job_id": job_id, "mode": mode}
@@ -1338,7 +1773,14 @@ class Service:
             headers={"X-KB-Page": str(page), "X-KB-Pdf-Page": str(pdf_page)},
         )
 
-    def doc_pdf_info(self, doc_id, store_selector, collection_selector=None, page=None):
+    def doc_pdf_info(
+        self,
+        doc_id,
+        store_selector,
+        collection_selector=None,
+        page=None,
+        pdf_page=None,
+    ):
         store = self.resolve_store(store_selector)
         col, doc = self._find_doc(store, doc_id, collection_selector)
         pdflink = self._pdflink()
@@ -1361,6 +1803,14 @@ class Service:
         if page not in (None, ""):
             payload["page"] = int(page)
             payload["pdf_page"] = pdflink.book_page_to_pdf(info, page)
+        elif pdf_page not in (None, ""):
+            # 只有 PDF 页时反查书页；查不到就给 None，调用方不要猜书页。
+            try:
+                number = int(pdf_page)
+            except (TypeError, ValueError):
+                raise bad_request("pdf_page 必须是整数")
+            payload["pdf_page"] = number
+            payload["book_page"] = pdflink.pdf_page_to_book(info, number)
         anchors = []
         try:
             anchors = self._catalogue().anchors(col, doc_id=doc.get("doc_id"))
@@ -1444,12 +1894,18 @@ class Service:
             "book_to_pdf_pages": len(block.get("book_to_pdf") or {}),
         }
 
-    def storage_prune(self, store_selector=None, keep_ocr=False, max_bytes=None, dry_run=False):
+    def storage_prune(self, store_selector=None, keep_ocr=False, max_bytes=None,
+                      dry_run=False, empty_trash=False):
+        """清缓存与旧回收站：删除资料本身已经是就地永久删除，这里只收尾。"""
         from . import quota
 
         store = self.resolve_store(store_selector)
         result = quota.prune(
-            store, keep_ocr=bool(keep_ocr), max_bytes=max_bytes, dry_run=bool(dry_run)
+            store,
+            keep_ocr=bool(keep_ocr),
+            max_bytes=max_bytes,
+            dry_run=bool(dry_run),
+            empty_trash=bool(empty_trash),
         )
         store.audit(
             {
@@ -1457,6 +1913,7 @@ class Service:
                 "target": store.store_id,
                 "result": "ok",
                 "dry_run": bool(dry_run),
+                "empty_trash": bool(empty_trash),
                 "freed_bytes": result.get("freed_bytes"),
             }
         )
@@ -1495,6 +1952,93 @@ class Service:
         store = self.resolve_store(store_selector)
         col = self.resolve_collection(store, collection_selector)
         return {"anchors": self._catalogue().anchors(col, doc_id=doc_id, q=q)}
+
+    def apply_ocr_output(self, col, doc_id, doc, run_dir, assembled, qa,
+                         *, reviewed=False, quality="verified"):
+        """把一次 OCR 组稿写回资料库。
+
+        start_ocr 的同步路径和批次管理器的归档路径共用这一段：建 book_to_pdf、
+        合并 pdf_block、修 frontmatter，然后在 collection 锁内 apply_extracted。
+        """
+        book_to_pdf = {}
+        book_pages = []
+        for row in assembled.get("page_map") or []:
+            bp = row.get("book_page")
+            pp = row.get("pdf_page")
+            if not bp or not pp:
+                continue
+            book_pages.append(int(bp))
+            key = str(int(bp))
+            if key not in book_to_pdf:
+                book_to_pdf[key] = int(pp)
+        current = {}
+        try:
+            current = json.loads(doc.get("meta_json") or "{}").get("pdf") or {}
+        except (TypeError, ValueError):
+            current = {}
+        pdf_block = dict(current)
+        frontmatter = assembled.get("frontmatter") or {}
+        if not pdf_block.get("rel_path") and not pdf_block.get("source_path"):
+            # 老版本上传的 PDF 只记了页数没记原件路径；这次写回是从
+            # doc.rel_path（originals/*.pdf）改成 extracted/*.md 的最后机会，
+            # 不补上这份书就永久丢掉 PDF 关联（原件留在磁盘上没人认领）。
+            doc_rel = str(doc.get("rel_path") or "").replace("\\", "/")
+            if doc_rel.lower().endswith(".pdf"):
+                pdf_block["rel_path"] = doc_rel
+                pdf_block["exists"] = True
+        if frontmatter.get("page_offset"):
+            pdf_block["page_offset"] = frontmatter["page_offset"]
+        if pdf_block.get("spread") is None:
+            segs = (assembled.get("meta") or {}).get("segments") or []
+            if any(int(seg.get("step") or 1) == 2 for seg in segs) or \
+                    "跨页" in str(frontmatter.get("page_offset") or ""):
+                pdf_block["spread"] = True
+        if book_to_pdf:
+            pdf_block["book_to_pdf"] = dict(sorted(book_to_pdf.items(), key=lambda kv: int(kv[0])))
+            pdf_block["book_pages"] = [min(book_pages), max(book_pages)]
+        # 原件已经在仓库里（originals/）就记相对路径，这样它和另外 41 本书的
+        # 结构完全一致：正文是 extracted/*.md，原件在 originals/*.pdf 供核对。
+        source_path = pdf_block.get("source_path")
+        if source_path:
+            try:
+                rel = os.path.relpath(source_path, col.path)
+            except ValueError:
+                rel = None
+            if rel and not rel.startswith(".."):
+                pdf_block["rel_path"] = rel
+                pdf_block.pop("source_path", None)
+                pdf_block["exists"] = True
+        md_text = _fix_ocr_markdown(assembled.get("md") or "", doc, pdf_block)
+        # OCR 的产物要挂回资料本身：否则「跑完了但仍然搜不到」
+        # 只锁 DB 写回这一段：OCR 识别本身很慢，整段持锁会把 upload /
+        # reindex / patch_note 全堵死；写回与它们共用同一把 RLock（P1-D2）。
+        with col.lock:
+            applied = ingest.apply_extracted(
+                col,
+                doc_id,
+                md_text,
+                provider=self.provider,
+                extra_meta={
+                    "ocr": {
+                        "run_dir": run_dir,
+                        "pages": (assembled.get("stats") or {}).get("pages"),
+                        "passed": bool((qa or {}).get("passed")),
+                        "score": (qa or {}).get("score"),
+                        "qa": qa,
+                        "reviewed": bool(reviewed),
+                        "quality": str(quality or "verified"),
+                    },
+                    "frontmatter": assembled.get("frontmatter") or {},
+                    "anchors": assembled.get("anchors") or [],
+                    "pdf": pdf_block,
+                },
+            )
+            self._catalogue().invalidate_anchors(col)
+        return {
+            "assembled": {k: v for k, v in assembled.items() if k != "md"},
+            "qa": qa,
+            "applied": applied,
+        }
 
     def start_ocr(self, doc_id, store_selector=None, collection_selector=None, force=False):
         """给一份 PDF 起 OCR 任务；真正的循环在 jobs 线程里跑，页面切走也不会停。"""
@@ -1566,75 +2110,10 @@ class Service:
                     "applied": None,
                     "run_dir": run_dir,
                 }
-            # OCR 自己算出来的「书页 → PDF 页」表要跟着资料一起存下来：
-            # 跨页扫描/分段偏移的书没有常数偏移，只有这张表能让引用跳到对的那一页。
-            book_to_pdf = {}
-            book_pages = []
-            for row in assembled.get("page_map") or []:
-                bp = row.get("book_page")
-                pp = row.get("pdf_page")
-                if not bp or not pp:
-                    continue
-                book_pages.append(int(bp))
-                key = str(int(bp))
-                if key not in book_to_pdf:
-                    book_to_pdf[key] = int(pp)
-            current = {}
-            try:
-                current = json.loads(doc.get("meta_json") or "{}").get("pdf") or {}
-            except (TypeError, ValueError):
-                current = {}
-            pdf_block = dict(current)
-            frontmatter = assembled.get("frontmatter") or {}
-            if frontmatter.get("page_offset"):
-                pdf_block["page_offset"] = frontmatter["page_offset"]
-            if pdf_block.get("spread") is None:
-                segs = (assembled.get("meta") or {}).get("segments") or []
-                if any(int(seg.get("step") or 1) == 2 for seg in segs) or \
-                        "跨页" in str(frontmatter.get("page_offset") or ""):
-                    pdf_block["spread"] = True
-            if book_to_pdf:
-                pdf_block["book_to_pdf"] = dict(sorted(book_to_pdf.items(), key=lambda kv: int(kv[0])))
-                pdf_block["book_pages"] = [min(book_pages), max(book_pages)]
-            # 原件已经在仓库里（originals/）就记相对路径，这样它和另外 41 本书的
-            # 结构完全一致：正文是 extracted/*.md，原件在 originals/*.pdf 供核对。
-            source_path = pdf_block.get("source_path")
-            if source_path:
-                try:
-                    rel = os.path.relpath(source_path, col.path)
-                except ValueError:
-                    rel = None
-                if rel and not rel.startswith(".."):
-                    pdf_block["rel_path"] = rel
-                    pdf_block.pop("source_path", None)
-                    pdf_block["exists"] = True
-            md_text = _fix_ocr_markdown(assembled.get("md") or "", doc, pdf_block)
-            # OCR 的产物要挂回资料本身：否则「跑完了但仍然搜不到」
             handle.update(message="写入资料并重建索引")
-            # 只锁 DB 写回这一段：OCR 识别本身很慢，整段持锁会把 upload /
-            # reindex / patch_note 全堵死；写回与它们共用同一把 RLock（P1-D2）。
-            with col.lock:
-                applied = ingest.apply_extracted(
-                    col,
-                    doc_id,
-                    md_text,
-                    provider=self.provider,
-                    extra_meta={
-                        "ocr": {
-                            "run_dir": run_dir,
-                            "pages": (assembled.get("stats") or {}).get("pages"),
-                            "passed": bool((qa or {}).get("passed")),
-                            "score": (qa or {}).get("score"),
-                            "qa": qa,
-                        },
-                        "frontmatter": assembled.get("frontmatter") or {},
-                        "anchors": assembled.get("anchors") or [],
-                        "pdf": pdf_block,
-                    },
-                )
-                self._catalogue().invalidate_anchors(col)
-            return {"assembled": {k: v for k, v in assembled.items() if k != "md"},
-                    "qa": qa, "applied": applied}
+            return self.apply_ocr_output(
+                col, doc_id, doc, run_dir, assembled, qa
+            )
 
         job_id = self.jobs.submit(
             "ocr",
@@ -1659,6 +2138,10 @@ class Service:
         except Exception:
             pass
         self.jobs.cancel_all()
+        try:
+            self.batches.cancel_all()
+        except Exception:
+            pass
         return {"stopping": True}
 
     def close(self):
@@ -1668,6 +2151,10 @@ class Service:
         except Exception:
             pass
         self.jobs.cancel_all()
+        try:
+            self.batches.cancel_all()
+        except Exception:
+            pass
         with self._lock:
             collections = list(self._collections.values())
             self._collections.clear()

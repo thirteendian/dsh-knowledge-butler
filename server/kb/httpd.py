@@ -661,6 +661,7 @@ class Handler(BaseHTTPRequestHandler):
                     store_sel,
                     col_sel,
                     page=self._int_param(query.get("page")),
+                    pdf_page=self._int_param(query.get("pdf_page")),
                 )
             if tail == "page.png":
                 return lambda: svc.doc_page_png(
@@ -690,6 +691,7 @@ class Handler(BaseHTTPRequestHandler):
                 keep_ocr=bool(body.get("keep_ocr")),
                 max_bytes=self._int_param_text(body.get("max_bytes")),
                 dry_run=bool(body.get("dry_run")),
+                empty_trash=bool(body.get("empty_trash")),
             )
 
         if length == 1 and parts[0] == "anchors" and method == "GET":
@@ -704,6 +706,8 @@ class Handler(BaseHTTPRequestHandler):
                 parts[1],
                 self._store_param(None, query),
                 (query.get("collection") or [None])[0],
+                rebuild_catalogue=(query.get("rebuild_catalogue") or ["0"])[0]
+                in ("1", "true", "yes"),
             )
         if length == 3 and parts[0] == "docs" and parts[2] == "ocr" and method == "POST":
             body = self._json_body() if self._has_body() else {}
@@ -765,9 +769,106 @@ class Handler(BaseHTTPRequestHandler):
                     body.get("store"),
                     body.get("collection"),
                     body.get("mode") or "full",
+                    body.get("docs"),
                 )
             if parts[1] == "key":
                 return lambda: svc.admin_key(self.headers.get("x-kb-key"))
+        if parts and parts[0] == "ocr" and len(parts) >= 2 and parts[1] == "batches":
+            mgr = svc.batches
+            tail = parts[2:]
+            if not tail:
+                if method == "GET":
+                    raw_active = (query.get("active") or ["0"])[0]
+                    raw_all = (query.get("all") or query.get("include_all") or ["0"])[0]
+                    active = raw_active in ("1", "true", "yes") and raw_all not in ("1", "true", "yes")
+                    return lambda: mgr.list(active=active)
+                if method == "POST":
+                    body = self._json_body()
+                    return lambda: mgr.create(
+                        body.get("doc_ids") or [],
+                        self._store_param(body, query),
+                        body.get("collection") or (query.get("collection") or [None])[0],
+                        force=bool(body.get("force")),
+                    )
+            if len(tail) == 1 and method == "GET":
+                return lambda: mgr.get(tail[0])
+            if len(tail) == 2:
+                batch_id, action = tail
+                if action == "cancel" and method == "POST":
+                    return lambda: mgr.cancel(batch_id)
+                if action == "retry" and method == "POST":
+                    body = self._json_body() if self._has_body() else {}
+                    return lambda: mgr.retry(batch_id, body.get("doc_ids"), body)
+                if action == "restore-src" and method == "POST":
+                    return lambda: mgr.restore_src(batch_id)
+                if action == "sessions" and method == "POST":
+                    body = self._json_body()
+                    return lambda: mgr.set_sessions(batch_id, body)
+            if len(tail) == 3 and tail[1] == "stage1" and tail[2] == "done" and method == "POST":
+                body = self._json_body() if self._has_body() else {}
+                return lambda: mgr.stage1_done(tail[0], body)
+            if len(tail) == 3 and tail[1] == "stage2" and tail[2] == "reopen" and method == "POST":
+                return lambda: mgr.reopen_stage2(tail[0])
+            if len(tail) >= 3 and tail[1] == "books":
+                batch_id, doc_id = tail[0], tail[2]
+                rest = tail[3:]
+                if not rest and method == "GET":
+                    return lambda: mgr.review(batch_id, doc_id)
+                if rest and rest[0] == "review" and method == "GET":
+                    try:
+                        offset = int((query.get("offset") or ["0"])[0])
+                    except ValueError:
+                        raise bad_request("offset 必须是整数")
+                    raw_limit = (query.get("limit") or [""])[0]
+                    limit = None
+                    if raw_limit:
+                        try:
+                            limit = int(raw_limit)
+                        except ValueError:
+                            raise bad_request("limit 必须是整数")
+                    return lambda: mgr.review(batch_id, doc_id, offset=offset, limit=limit)
+                if rest and rest[0] == "verify" and method == "GET":
+                    return lambda: mgr.verify(batch_id, doc_id)
+                if rest and rest[0] == "release" and method == "POST":
+                    body = self._json_body() if self._has_body() else {}
+                    waived = body.get("waived") or []
+                    if not isinstance(waived, list):
+                        raise bad_request("waived 必须是 finding id 数组")
+                    return lambda: mgr.release(
+                        batch_id,
+                        doc_id,
+                        body.get("reason") or "",
+                        [str(x) for x in waived],
+                        by=body.get("by") or "local",
+                        override=bool(body.get("override")),
+                        acknowledge=body.get("acknowledge") or "",
+                    )
+                if rest and rest[0] == "sample" and method == "GET":
+                    raw = (query.get("pages") or [""])[0]
+                    pages = []
+                    for part in raw.split(","):
+                        part = part.strip()
+                        if part:
+                            try:
+                                pages.append(int(part))
+                            except ValueError:
+                                raise bad_request("pages 必须是逗号分隔的整数")
+                    return lambda: mgr.sample(batch_id, doc_id, pages or None)
+                if rest and rest[0] == "pages" and len(rest) == 3 and rest[1] == "pdf" and method == "GET":
+                    return lambda: mgr.page(batch_id, doc_id, pdf_page=rest[2])
+                if rest and rest[0] == "pages" and len(rest) == 2 and method == "GET":
+                    return lambda: mgr.page(batch_id, doc_id, rest[1])
+                if rest and rest[0] == "fix" and method == "POST":
+                    body = self._json_body()
+                    return lambda: mgr.fix(batch_id, doc_id, body.get("fixes") or [])
+                if rest and rest[0] == "reassemble" and method == "POST":
+                    return lambda: mgr.reassemble(batch_id, doc_id)
+                if rest and rest[0] == "archive" and method == "POST":
+                    body = self._json_body() if self._has_body() else {}
+                    return lambda: mgr.archive(batch_id, doc_id, force=bool(body.get("force")))
+                if rest and rest[0] == "park" and method == "POST":
+                    body = self._json_body() if self._has_body() else {}
+                    return lambda: mgr.park(batch_id, doc_id, body.get("reason") or "")
         if parts == ["shutdown"] and method == "POST":
             return self._shutdown
         if length == 2 and parts[0] == "provider" and parts[1] == "test" and method == "POST":

@@ -11,6 +11,7 @@
  *   - GET /session/{sid}/message/{mid}：404 not_found，以及从会话日志取纯文本
  *   - 设置白名单 7 键、POST /settings 拒未知键/空 patch/非布尔；kb_activity 计数
  *   - 密钥只经 credentials 与 x-kb-key 头传递，不出现在 /ping 或响应体里
+ *   - daemon 换进程（丢失内存密钥）后，下一次 /ping 自动补推（healKey）
  *   - dispose() 只停自己拉起的 daemon
  *
  * 用法：node tests/host.mjs [--keep]
@@ -21,7 +22,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { SETTING_KEYS } from '../src/host/settings.js';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const KEEP = process.argv.includes('--keep');
@@ -257,6 +260,63 @@ function expectOk(name, method, route, body, extra = {}) {
   });
 }
 
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function waitUntil(probe, tries = 50, gap = 100) {
+  for (let i = 0; i < tries; i++) {
+    if (await probe()) return true;
+    await new Promise((r) => setTimeout(r, gap));
+  }
+  return false;
+}
+
+function readRuntime() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(process.env.KB_RUNTIME_DIR, 'runtime.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+// 直连 daemon（带 Bearer 但不带 x-kb-key）：用来观察 daemon 内存里有没有密钥。
+function daemonGet(pathname) {
+  const rt = readRuntime();
+  if (!rt || !rt.port || !rt.token) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const req = http.request(
+      { host: '127.0.0.1', port: rt.port, path: pathname, method: 'GET', headers: { authorization: `Bearer ${rt.token}` } },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          text += chunk;
+        });
+        res.on('end', () => {
+          try {
+            const envelope = JSON.parse(text);
+            resolve(envelope && envelope.ok ? envelope.data : null);
+          } catch {
+            resolve(null);
+          }
+        });
+      }
+    );
+    req.on('error', () => resolve(null));
+    req.setTimeout(1500, () => {
+      req.destroy();
+      resolve(null);
+    });
+    req.end();
+  });
+}
+
 /* ------------------------------------------------------------------ main */
 
 const mod = await import(path.join(ROOT, 'index.js'));
@@ -310,10 +370,56 @@ await check('GET /session/{sid}/state 在 daemon 未就绪时也返回 200', asy
   const d = res.json.data;
   assert(d.daemon && ['down', 'ready', 'degraded'].includes(d.daemon.state), `daemon.state=${d.daemon && d.daemon.state}`);
   assert(Array.isArray(d.collections), 'collections 不是数组');
-  assert(d.settings && Object.keys(d.settings).length === 7, `settings 键数=${d.settings && Object.keys(d.settings).length}`);
+  assert(
+    d.settings && Object.keys(d.settings).length === SETTING_KEYS.length,
+    `settings 键数=${d.settings && Object.keys(d.settings).length}（白名单 ${SETTING_KEYS.length}）`
+  );
   assert(d.activity && ['searches', 'cites', 'turn'].every((k) => typeof d.activity[k] === 'number'), 'activity 缺字段');
   assert(d.notes && typeof d.notes.total === 'number' && Array.isArray(d.notes.recent), 'notes 形状不对');
   return `daemon=${d.daemon.state} store=${d.store ? d.store.store_id : 'null'}`;
+});
+
+// PDF 跳转不依赖 daemon：灰态也要有 jumps 字段，开关/扫码接口不能因 daemon 未起而 500。
+await check('state 灰态里带 jumps {enabled:true,total:0}', async () => {
+  const res = await request('GET', `${PREFIX}/session/test-session/state`);
+  assert(res.status === 200, `HTTP ${res.status}：${res.text.slice(0, 200)}`);
+  const d = res.json.data;
+  assert(d.jumps && d.jumps.enabled === true, `jumps=${JSON.stringify(d.jumps)}`);
+  assert(d.jumps.total === 0, `jumps.total=${d.jumps.total}`);
+  return `jumps=${JSON.stringify(d.jumps)}`;
+});
+
+await check('jumps settings 默认开启，POST false 后 GET false', async () => {
+  const sid = 'jumps-settings-session';
+  const route = `${PREFIX}/session/${sid}/jumps/settings`;
+  const first = await request('GET', route);
+  assert(first.status === 200, `GET HTTP ${first.status}：${first.text.slice(0, 200)}`);
+  assert(first.json.data.enabled === true, `默认 enabled=${JSON.stringify(first.json.data)}`);
+  const off = await request('POST', route, { enabled: false });
+  assert(off.status === 200, `POST HTTP ${off.status}：${off.text.slice(0, 200)}`);
+  assert(off.json.data.enabled === false, `POST enabled=${JSON.stringify(off.json.data)}`);
+  const read = await request('GET', route);
+  assert(read.json.data.enabled === false, `GET enabled=${JSON.stringify(read.json.data)}`);
+  const bad = await request('POST', route, { enabled: 'no' });
+  assert(bad.status === 400, `非 boolean 应该 400，实际 ${bad.status}`);
+  await request('POST', route, { enabled: true }); // 还原，避免影响后续用例
+});
+
+await check('jumps scan 非法 turn 返回 400', async () => {
+  const route = `${PREFIX}/session/test-session/jumps/scan`;
+  const text = await request('POST', route, { turn: 'x' });
+  assert(text.status === 400, `turn='x' HTTP ${text.status}`);
+  assert(text.json && text.json.ok === false && text.json.error.code === 'bad_request', text.text.slice(0, 200));
+  const zero = await request('POST', route, { turn: 0 });
+  assert(zero.status === 400, `turn=0 HTTP ${zero.status}`);
+});
+
+await check('jumps scan 无正文会话 graceful 返回 no-answer', async () => {
+  const res = await request('POST', `${PREFIX}/session/never-seen-session/jumps/scan`, { turn: 1 });
+  assert(res.status === 200, `HTTP ${res.status}：${res.text.slice(0, 200)}`);
+  const d = res.json.data;
+  assert(d.enabled === true && Array.isArray(d.jumps) && d.jumps.length === 0, `payload=${JSON.stringify(d)}`);
+  assert(d.skipped.some((item) => item.reason === 'no-answer'), `skipped=${JSON.stringify(d.skipped)}`);
 });
 
 // 第一次访问应该把 daemon 拉起来
@@ -452,25 +558,22 @@ await check('方法不允许返回 405 或 404', async () => {
 
 // ---- 插件设置 & agent 集成 ----
 
-await check('GET /settings 返回白名单里的 7 个开关', async () => {
+await check('GET /settings 返回白名单里的全部开关', async () => {
   const res = await request('GET', `${PREFIX}/settings`);
   assert(res.status === 200, `HTTP ${res.status}`);
   const d = res.json.data;
   const keys = Object.keys(d).sort();
-  const want = [
-    'agentAutoAttach',
-    'agentPrompt',
-    'agentTools',
-    'dockBar',
-    'noteSuggest',
-    'saveAction',
-    'turnSuggest',
-  ];
+  // 白名单以 SETTING_KEYS 为准（OCR 等后续阶段会往里加键，硬编码清单只会越来越旧）。
+  const want = SETTING_KEYS.slice().sort();
   assert(keys.join(',') === want.join(','), `键=${keys.join(',')}`);
   assert(d.agentTools === true, `agentTools=${d.agentTools}`);
   assert(d.noteSuggest === true, `noteSuggest=${d.noteSuggest}`);
-  assert(keys.every((key) => d[key] === true), '默认值不全是 true');
-  return `${keys.length} 个键全是默认 true`;
+  // 布尔开关默认都开；非布尔键（如超时秒数）不参与这条断言。
+  assert(
+    keys.filter((key) => typeof d[key] === 'boolean').every((key) => d[key] === true),
+    '布尔开关默认不全是 true'
+  );
+  return `${keys.length} 个键（布尔开关默认全开）`;
 });
 
 await check('P1-H6：settings.json 外部修改后无需重启即生效（mtime 缓存失效）', async () => {
@@ -570,6 +673,84 @@ await check('GET /session/{sid}/state 聚合 daemon 数据（?collection= 认名
   return `docs=${collection.docs} vectors=${collection.vectors.count} 笔记=${d.notes.total} 活动=${d.activity.searches}/${d.activity.cites}`;
 });
 
+// ---- 会话级资料库范围（面板里的「全部资料库 / 某一条」下拉）----
+// 用户诉求：选「全部」时会话可以跨库检索；选某一库时只能查这一库。
+// 服务端把选择落到会话上，state 与四个 kb_* 工具都按它收窄。
+
+await check('POST /session/{sid}/scope 切到单库后 state 跟着该库走', async () => {
+  // 再加一个库：「全部 / 单个」在 state 上才有区别。
+  const second = await request('POST', `${PREFIX}/collections`, { store: storeId, name: 'renaissance' });
+  assert(second.status === 200, `建第二个库 HTTP ${second.status}：${second.text.slice(0, 200)}`);
+  const secondData = second.json.data || {};
+  const secondId = secondData.collection_id || secondData.id || 'renaissance';
+
+  const before = await request('GET', `${PREFIX}/session/test-session/scope`);
+  assert(before.status === 200, `HTTP ${before.status}：${before.text.slice(0, 200)}`);
+  assert(before.json.data.scope.mode === 'all', `默认应是全部：${JSON.stringify(before.json.data.scope)}`);
+
+  const allState = (await request('GET', `${PREFIX}/session/test-session/state`)).json.data;
+  assert(allState.collections.length === 2, `「全部」时应看到 2 个库：${allState.collections.length}`);
+
+  const posted = await request('POST', `${PREFIX}/session/test-session/scope`, {
+    mode: 'one',
+    collection: secondId,
+    collection_name: 'renaissance'
+  });
+  assert(posted.status === 200, `HTTP ${posted.status}：${posted.text.slice(0, 200)}`);
+  const written = posted.json.data.scope;
+  assert(written.mode === 'one' && written.collection === secondId, `写回=${JSON.stringify(written)}`);
+
+  // 换进程也要读得到：落盘在 <runtime>/session-scope.json。
+  const file = path.join(process.env.KB_RUNTIME_DIR, 'session-scope.json');
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert(saved['test-session'] && saved['test-session'].collection === secondId, `落盘=${JSON.stringify(saved)}`);
+
+  // 不带 ?collection= 也要落到选中的库：selected 只标这一个，line/notes 也跟它走。
+  const scoped = (await request('GET', `${PREFIX}/session/test-session/state`)).json.data;
+  assert(scoped.scope && scoped.scope.mode === 'one', `state.scope=${JSON.stringify(scoped.scope)}`);
+  const marked = scoped.collections.filter((c) => c.selected).map((c) => c.id);
+  assert(marked.length === 1 && marked[0] === secondId, `selected=${JSON.stringify(marked)}（期望 ${secondId}）`);
+
+  // 单库模式缺 collection 必须 400，别静默当「全部」。
+  const bad = await request('POST', `${PREFIX}/session/test-session/scope`, { mode: 'one' });
+  assert(bad.status === 400, `缺 collection 应 400，实际 ${bad.status}`);
+  const badMode = await request('POST', `${PREFIX}/session/test-session/scope`, { mode: 'two' });
+  assert(badMode.status === 400, `未知 mode 应 400，实际 ${badMode.status}`);
+
+  // 收回「全部」：state 又回到不限定。
+  await request('POST', `${PREFIX}/session/test-session/scope`, { mode: 'all' });
+  const back = await request('GET', `${PREFIX}/session/test-session/scope`);
+  assert(back.json.data.scope.mode === 'all', `复原失败：${JSON.stringify(back.json.data.scope)}`);
+  return `全部 2 库 → 限定 ${secondId}（selected 只有一个）→ 400 校验 → 收回`;
+});
+
+await check('系统提示按会话切库：选了单库就只写这一个库', async () => {
+  const sid = 'scope-prompt-session';
+  const section = promptSections[0];
+  assert(section, '没有注册提示段');
+  const before = section.text({ agent: { id: sid } });
+  assert(before.includes('**全部资料库**'), `默认应写「全部」：${before.slice(0, 200)}`);
+
+  await request('POST', `${PREFIX}/session/${sid}/scope`, {
+    mode: 'one',
+    collection: collectionId,
+    collection_name: 'baroque'
+  });
+  const after = section.text({ agent: { id: sid } });
+  assert(after.includes('只有「baroque」'), `限定库没写进提示段：${after.slice(0, 300)}`);
+  assert(!after.includes('**全部资料库**'), '选了单库之后提示里还写着「全部」');
+
+  // 范围是「按会话」的：别的会话不受影响。
+  const other = section.text({ agent: { id: 'another-session' } });
+  assert(other.includes('**全部资料库**'), 'scope 泄漏到别的会话了');
+  // 空 context / 老装配也要能同步取到字符串（DSH 不 await section.text）。
+  const empty = section.text({});
+  assert(typeof empty === 'string' && empty.includes('kb_search'), '空 context 取不到提示段');
+
+  await request('POST', `${PREFIX}/session/${sid}/scope`, { mode: 'all' });
+  return '全部 → 只有「baroque」→ 别的会话仍是全部';
+});
+
 await check('GET /session/{sid}/message/{mid} 找不到时 404 not_found', async () => {
   const res = await request('GET', `${PREFIX}/session/test-session/message/no-such-message`);
   assert(res.status === 404, `HTTP ${res.status}：${res.text.slice(0, 200)}`);
@@ -593,6 +774,64 @@ await check('GET /session/{sid}/message/{mid} 能解多帧 zstd 日志', async (
   assert(res.status === 200, `HTTP ${res.status}：${res.text.slice(0, 200)}`);
   assert(res.json.data.text === '多帧 zstd 也能读。', `text=${JSON.stringify(res.json.data.text)}`);
   return 'multi-frame zstd';
+});
+
+// ---- 需求 4：存笔记要的是「摘要」，不是把整段回答原样塞进去 ----
+
+await check('summarizeMessage 抽结论/要点/引用，标题不带句末标点', async () => {
+  const { summarizeMessage, citationsOf } = await import(path.join(ROOT, 'src/host/summary.js'));
+
+  const short = summarizeMessage('第一段回答。第二段说明。', { at: '2024-01-01T00:00:00.000Z' });
+  assert(short.title === '第一段回答', `短回答标题=${JSON.stringify(short.title)}`);
+  assert(short.body.includes('2024-01-01'), `摘要没带日期：${short.body}`);
+  assert(short.type === 'answer' && short.citations.length === 0, `无引用时 type=${short.type}`);
+
+  const raw = [
+    '## 终止式的两种写法',
+    '',
+    '原位终止式在低音上解决到主音（bach_precepts_1994 p.49）。',
+    '',
+    '- 正格终止：V–I',
+    '- 变格终止：IV–I',
+    '',
+    '结论：先看低音，再看七音解决。'
+  ].join('\n');
+  const full = summarizeMessage(raw, { at: '2024-02-02T00:00:00.000Z' });
+  assert(full.title === '终止式的两种写法', `标题=${JSON.stringify(full.title)}`);
+  assert(/\*\*结论\*\*/.test(full.body) && /\*\*要点\*\*/.test(full.body), `摘要缺结论/要点段：${full.body}`);
+  assert(/\*\*引用\*\*/.test(full.body) && full.body.includes('bach_precepts_1994 p.49'), `摘要缺引用段：${full.body}`);
+  assert(full.type === 'concept', `有引用时 type=${full.type}`);
+  assert(full.tags.includes('bach_precepts_1994'), `tags=${JSON.stringify(full.tags)}`);
+  assert(full.body.length <= 1700, `摘要太长：${full.body.length}`);
+  // 摘要是「重新组织」，不是原文搬运：列表项保留，但代码块不进笔记。
+  assert(!full.body.includes('```'), '代码块不该进笔记');
+  const withFence = summarizeMessage('## 标题\n\n```bash\nls -la\n```\n\n正文说明在这里。');
+  assert(!withFence.body.includes('ls -la'), `代码块漏进摘要：${withFence.body}`);
+
+  // [[slug#pN]] 与行内 slug p.N 都要认，且顺序稳定、去重。
+  const cites = citationsOf('见 [[C011#p49]] 与 bach_precepts_1994 p.49，还有 [[C011#p49]]。');
+  assert(cites.length === 2, `引用去重后应 2 条：${JSON.stringify(cites)}`);
+  assert(cites[0].slug === 'C011' && cites[0].page === 49, `第一条=${JSON.stringify(cites[0])}`);
+  assert(cites[1].slug === 'bach_precepts_1994' && cites[1].page === 49, `第二条=${JSON.stringify(cites[1])}`);
+  return `${short.title} / ${full.title} / 引用 ${cites.length} 条`;
+});
+
+await check('GET /message/{mid}/summary 返回结构化摘要，找不到 404', async () => {
+  const res = await request('GET', `${PREFIX}/session/${PLAIN_SID}/message/${PLAIN_MID}/summary`);
+  assert(res.status === 200, `HTTP ${res.status}：${res.text.slice(0, 200)}`);
+  const d = res.json.data;
+  assert(d.title && typeof d.title === 'string', `title=${JSON.stringify(d.title)}`);
+  assert(typeof d.body === 'string' && d.body.length > 0, `body=${JSON.stringify(d.body)}`);
+  // 摘要而不是原文：正文由「结论/要点/引用」组成，并带日期抬头。
+  assert(d.body.includes('由对话自动整理'), `不是摘要正文：${d.body.slice(0, 120)}`);
+  assert(d.at === new Date(EVENT_TIME).toISOString(), `at=${d.at}`);
+  assert(d.session_id === PLAIN_SID && d.message_id === PLAIN_MID, '摘要没标注来源消息');
+  assert(Array.isArray(d.citations) && Array.isArray(d.tags), '缺 citations/tags');
+
+  const missing = await request('GET', `${PREFIX}/session/${PLAIN_SID}/message/no-such-message/summary`);
+  assert(missing.status === 404, `找不到时应 404，实际 ${missing.status}`);
+  assert(missing.json.error.code === 'not_found', `错误码=${missing.json.error.code}`);
+  return `title=${d.title} type=${d.type} 摘要 ${d.body.length} 字`;
 });
 
 await check('P1-H4：session/message 的路径穿越段被 400 拒绝', async () => {
@@ -620,6 +859,9 @@ await check('agent 集成注册了系统提示段与 4 个工具', async () => {
   }
   const get = hostTools.get('kb_get');
   assert(!get.parameters.required || !get.parameters.required.includes('page'), 'kb_get 不应必填 page');
+  const jump = hostTools.get('kb_jump');
+  assert(jump.parameters.properties.recommend, 'kb_jump 缺 recommend 参数');
+  assert(jump.parameters.properties.recommend.type === 'boolean', 'recommend 应为 boolean');
   const note = hostTools.get('kb_note_save');
   assert(note.parameters.properties.sources, 'kb_note_save 缺 sources（P1-M1）');
   assert(note.parameters.properties.dedupe_key, 'kb_note_save 缺 dedupe_key（P1-M1）');
@@ -667,6 +909,7 @@ await check('提示段 text 同步返回 string（DSH 不会 await section.text�
   const probed = sectionProbes.get(section.name);
   assert(typeof probed === 'string', `注册瞬间取到的 text 也不是 string：${Object.prototype.toString.call(probed)}`);
   assert(value.includes('kb_search') && value.includes('kb_get'), '提示段没有引导使用 kb_search / kb_get');
+  assert(value.includes('recommend: true'), '提示段没有引导 kb_jump 带 recommend: true');
   return `string, ${value.length} 字符`;
 });
 
@@ -680,9 +923,76 @@ await check('关掉开关后工具的 when() 返回 false（会话里彻底下�
   return 'when(): true → false → true';
 });
 
+// daemon 换了进程（插件重载、崩溃重启、别的路径拉起）时，密钥只在 daemon 内存里，
+// 必须由宿主补推；否则界面会误报「没有可用的 API Key」，补算向量被拦下。
+await check('daemon 重启丢了内存密钥时，下一次 /ping 自动补推（healKey）', async () => {
+  // 先确保宿主这一侧确实配了密钥（前一阶段的 DELETE 用例把它清掉了）。
+  const set = await request('POST', `${PREFIX}/credential`, { value: KEY });
+  assert(set.status === 200, `POST /credential HTTP ${set.status}：${set.text.slice(0, 200)}`);
+  const configured = (await request('GET', `${PREFIX}/credential`)).json;
+  assert(configured && configured.data && configured.data.configured === true, '密钥没存下来');
+
+  const before = readRuntime();
+  assert(before && Number.isFinite(before.pid), `runtime.json 里没有 pid：${JSON.stringify(before)}`);
+  const info = (await request('GET', `${PREFIX}/ping`)).json;
+  const python = info && info.data && info.data.python;
+  assert(typeof python === 'string' && python, '/ping 没给出 python 路径');
+  const script = path.join(ROOT, 'server', 'butlerd.py');
+  assert(fs.existsSync(script), `找不到 ${script}`);
+
+  try {
+    try {
+      process.kill(before.pid, 'SIGTERM');
+    } catch {
+      /* 已经退出也行 */
+    }
+    const died = await waitUntil(() => !alive(before.pid), 60);
+    assert(died, `pid ${before.pid} 没有退出`);
+
+    // 模拟「daemon 被插件之外的路径拉起」：直接 spawn，内存里没有密钥。
+    const child = spawn(python, [script, '--runtime-dir', process.env.KB_RUNTIME_DIR, '--port', '0'], {
+      cwd: ROOT,
+      detached: true,
+      stdio: 'ignore',
+      env: { ...process.env, KB_RUNTIME_DIR: process.env.KB_RUNTIME_DIR, PYTHONUNBUFFERED: '1' }
+    });
+    child.unref();
+    const wrote = await waitUntil(() => {
+      const rt = readRuntime();
+      return Boolean(rt && rt.pid !== before.pid && rt.port && rt.token);
+    }, 150);
+    assert(wrote, '新 daemon 没有写出 runtime.json');
+
+    // 注意：经插件代理的 /health 会带 x-kb-key，daemon 收到就顺手收下密钥了。
+    // 要观察「daemon 内存里到底有没有密钥」，必须绕开代理直连它。
+    const coldBody = await daemonGet('/health');
+    assert(coldBody, 'health 不可用');
+    assert(coldBody.has_key === false, `新 daemon 不应该是带密钥的：has_key=${coldBody.has_key}`);
+
+    const healedPing = await request('GET', `${PREFIX}/ping`);
+    assert(healedPing.status === 200, `HTTP ${healedPing.status}`);
+    const afterBody = await daemonGet('/health');
+    assert(afterBody && afterBody.has_key === true, `密钥没被补推：has_key=${afterBody && afterBody.has_key}`);
+  } finally {
+    // 收尾：停掉我们拉起的 daemon，再让插件自己拉起一个，后面的 dispose 测试才有得测。
+    const ours = readRuntime();
+    if (ours && Number.isFinite(ours.pid) && ours.pid !== before.pid) {
+      try {
+        process.kill(ours.pid, 'SIGTERM');
+      } catch {
+        /* ignore */
+      }
+      await waitUntil(() => !alive(ours.pid), 60);
+    }
+    await request('GET', `${PREFIX}/ping`).catch(() => null);
+  }
+  return 'has_key false → true，随后由插件重新拉起';
+});
+
 // ---- dispose ----
 await check('dispose() 移除路由并停掉自己拉起的 daemon', async () => {
-  const pid = ping && ping.daemon && ping.daemon.pid;
+  const rt = readRuntime();
+  const pid = rt && Number.isFinite(rt.pid) ? rt.pid : null;
   dispose();
   assert(registered.length === 0, '路由没有被移除');
   assert(hostTools.size === 0, `工具没有撤销：${[...hostTools.keys()].join(',')}`);
@@ -741,10 +1051,13 @@ await check('P1-M1：kb_search 透传 mode/line/debug，k 夹到 1..12；kb_get 
     if (sub === '/notes') return { note_id: 'n1', title: '测试笔记' };
     if (/\/collections\/[^/]+\/docs\?/.test(sub)) {
       // 按 slug 取正文时先列一遍资料，拿 doc_id。
-      return { docs: [{ doc_id: 'd1', slug: 'C011', title: '示例资料' }] };
+      return { docs: [{ doc_id: 'd1', slug: 'C011', title: '示例资料', format: 'pdf', pages: 100 }] };
     }
     if (/^\/docs\/d1\?/.test(sub)) {
       return { slug: 'C011', title: '示例资料', page: 3, span: 1, body: '整段正文', pages: 100 };
+    }
+    if (/^\/docs\/d1\/pdfinfo\?/.test(sub)) {
+      return { pages: 100, book_pages: [1, 100], book_to_pdf: { 49: 49 } };
     }
     return {};
   }
@@ -780,6 +1093,16 @@ await check('P1-M1：kb_search 透传 mode/line/debug，k 夹到 1..12；kb_get 
     assert(/[?&]page=3(&|$)/.test(pageCall.sub), `有 page 时应透传：${pageCall.sub}`);
     assert(withPage.includes('[[C011#3]]'), `有页引用=${withPage}`);
 
+    // 回归：recommend:true 会写「已记入…」；不带 recommend 不写。
+    // 这条同时防「recommendedBook 只在别的工具里声明」的 ReferenceError。
+    const jump = tools.get('kb_jump');
+    assert(jump, '没有注册 kb_jump');
+    const recommended = await jump.execute({ slug: 'C011', page: 49, recommend: true }, exec);
+    assert(recommended.includes('书 p.49 → PDF 第 49 页'), `kb_jump 换算=${recommended}`);
+    assert(recommended.includes('已记入本对话'), `recommend:true 没写标记=${recommended}`);
+    const plain = await jump.execute({ slug: 'C011', page: 49 }, exec);
+    assert(!plain.includes('已记入本对话'), `没带 recommend 也写了标记=${plain}`);
+
     const note = tools.get('kb_note_save');
     await note.execute(
       { title: '测试笔记', body: '正文', sources: ['C011#p49'], dedupe_key: 'k1' },
@@ -793,6 +1116,110 @@ await check('P1-M1：kb_search 透传 mode/line/debug，k 夹到 1..12；kb_get 
       `sources 没写进正文：${JSON.stringify(noteCall.body)}`
     );
     return 'mode/line/debug/k/store 透传 + 无页整段 + sources/dedupe_key';
+  } finally {
+    layer.dispose();
+  }
+});
+
+// 需求 1 的另一半：用户在状态条里选了单库，工具就**只能**查那个库——
+// 模型传进来的 collection 被忽略，输出里也要写明范围（否则回答看起来像查了很多库）。
+await check('scope=one 时 kb_* 只碰这一个库；scope=all 时跨库合并', async () => {
+  const calls = [];
+  const tools = new Map();
+  const fakeCtx = {
+    get(name) {
+      if (name === 'tools') {
+        return {
+          register(definition) {
+            tools.set(definition.name, definition);
+            return () => tools.delete(definition.name);
+          }
+        };
+      }
+      if (name === 'systemPrompt') return { section: () => () => {} };
+      return undefined;
+    }
+  };
+  const healthPayload = {
+    default_store: 'S1',
+    stores: [
+      {
+        store_id: 'S1',
+        name: '本地库',
+        collections: [
+          { collection_id: 'C011', name: 'C011' },
+          { collection_id: 'C012', name: 'C012' }
+        ]
+      }
+    ]
+  };
+  const docsByCollection = {
+    C011: [{ doc_id: 'd11', slug: 'C011', title: '巴洛克资料' }],
+    C012: [{ doc_id: 'd12', slug: 'C012', title: '文艺复兴资料' }]
+  };
+  async function fakeCallDaemon(method, sub, body) {
+    calls.push({ method, sub, body });
+    if (sub === '/health') return healthPayload;
+    const search = /\/collections\/([^/]+)\/search\?/.exec(sub);
+    if (search) return { results: [{ doc_id: 'x', slug: search[1], page: 1, title: `命中 ${search[1]}`, score: 1 }], degraded: [] };
+    const listing = /\/collections\/([^/]+)\/docs\?/.exec(sub);
+    if (listing) return { docs: docsByCollection[listing[1]] || [] };
+    if (/^\/docs\/d1[12]\?/.test(sub)) {
+      const slug = /\/docs\/d(1[12])/.exec(sub)[1] === '11' ? 'C011' : 'C012';
+      return { slug, title: `${slug} 资料`, page: 1, span: 1, body: `${slug} 正文`, pages: 10 };
+    }
+    if (method === 'POST' && /\/notes$/.test(sub)) return { note_id: 'n-scope' };
+    return {};
+  }
+  const bound = { read: (sid) => (sid === 'sess-one' ? { mode: 'one', store: 'S1', collection: 'C012', collection_name: 'C012' } : { mode: 'all' }) };
+  const layer = agentMod.installAgentLayer({
+    ctx: fakeCtx,
+    callDaemon: fakeCallDaemon,
+    settings: { read: () => ({ agentTools: true, agentPrompt: true }) },
+    log: () => {},
+    scope: bound
+  });
+  const one = { agent: { id: 'sess-one' } };
+  const all = { agent: { id: 'sess-all' } };
+  try {
+    const search = tools.get('kb_search');
+    const get = tools.get('kb_get');
+    const note = tools.get('kb_note_save');
+
+    // 单库：模型点名 C011 也必须落到 C012，并且输出里写明范围。
+    const locked = await search.execute({ query: '终止式', collection: 'C011' }, one);
+    assert(calls.some((c) => /\/collections\/C012\/search\?/.test(c.sub)), '限定 C012 时没有查 C012');
+    assert(!calls.some((c) => /\/collections\/C011\/search\?/.test(c.sub)), '限定 C012 时仍然查了 C011');
+    assert(locked.includes('本会话限定资料库'), `输出没写范围：${locked.slice(0, 160)}`);
+    assert(locked.includes('C012'), `输出没写库名：${locked.slice(0, 160)}`);
+
+    // 单库：kb_get 只在 C012 里按 slug 找。
+    calls.length = 0;
+    await get.execute({ slug: 'C012' }, one);
+    assert(calls.some((c) => /\/collections\/C012\/docs\?/.test(c.sub)), 'kb_get 没在 C012 里找');
+    assert(!calls.some((c) => /\/collections\/C011\/docs\?/.test(c.sub)), 'kb_get 越界去 C011 找了');
+
+    // 全部：不给 collection 时默认跨库合并，输出写「全部 N 个资料库」。
+    calls.length = 0;
+    const merged = await search.execute({ query: '终止式' }, all);
+    assert(calls.some((c) => /\/collections\/C011\/search\?/.test(c.sub)), '全部模式没查 C011');
+    assert(calls.some((c) => /\/collections\/C012\/search\?/.test(c.sub)), '全部模式没查 C012');
+    assert(merged.includes('全部 2 个资料库'), `全部模式没写范围：${merged.slice(0, 160)}`);
+    assert(/〔/.test(merged), `跨库命中没标出所属库：${merged.slice(0, 240)}`);
+
+    // 全部：点名 collection 时只查那一个（不跨库）。
+    calls.length = 0;
+    await search.execute({ query: '终止式', collection: 'C011' }, all);
+    assert(calls.some((c) => /\/collections\/C011\/search\?/.test(c.sub)), '点名 C011 没查 C011');
+    assert(!calls.some((c) => /\/collections\/C012\/search\?/.test(c.sub)), '点名 C011 不该再跨到 C012');
+
+    // 全部 + 没点名：存笔记按引用里的 slug 落到对应库（C011 的笔记不该写进 C012）。
+    calls.length = 0;
+    await note.execute({ title: '跨库笔记', body: '正文', sources: ['C011#p49'] }, all);
+    const wrote = calls.find((c) => c.method === 'POST' && /\/notes$/.test(c.sub));
+    assert(wrote, 'kb_note_save 没有落盘');
+    assert(/\/collections\/C011\/notes/.test(wrote.sub), `笔记落到了错的库：${wrote.sub}`);
+    return '限定 C012 忽略 C011 参数 + 全部跨 2 库合并 + 点名单库 + 笔记按引用落库';
   } finally {
     layer.dispose();
   }

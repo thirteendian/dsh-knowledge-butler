@@ -162,6 +162,38 @@ def build_text_pdf(name="text.pdf", **kwargs):
     return path
 
 
+def make_wide_layout_pdf(path):
+    """3 页文本层 PDF：前两页正文排到页盒之外（JSTOR 扫描件的坏文字层）。
+
+    这类文字层页内那几行是短的，长行整行排在页外；按页取字时页外的行
+    被整行丢掉，字符数、乱码率却都正常。
+    """
+    import fitz
+
+    doc = fitz.open()
+    for idx in (1, 2):
+        page = doc.new_page(width=595, height=842)
+        page.insert_text((72, 100), "Example %d. Wide Layout Test" % idx,
+                         fontsize=11)
+        for k in range(3):
+            page.insert_text((72, 130 + k * 22),
+                             "Inside line %d of broken page %d." % (k + 1, idx),
+                             fontsize=11)
+        for k in range(4):
+            page.insert_text(
+                (1200, 240 + k * 22),
+                "Outside line %d of broken page %d dropped by clipping." % (k + 1, idx),
+                fontsize=11)
+    page = doc.new_page(width=595, height=842)
+    page.insert_text((72, 100), "A Clean Page", fontsize=13)
+    for k in range(6):
+        page.insert_text((72, 130 + k * 22),
+                         "Normal line %d of the clean page." % (k + 1),
+                         fontsize=11)
+    doc.save(path)
+    doc.close()
+
+
 def parse_frontmatter(md):
     lines = md.splitlines()
     if not lines or lines[0] != "---":
@@ -244,9 +276,42 @@ def test_sample_cache(prep, run):
               all(r["cached"] for r in s2["results"]))
         check("sample 对 text_layer 不产页图",
               all(r["image"] is None for r in s2["results"]))
+        check("sample 标出 source=text_layer",
+              all(r.get("source") == "text_layer" for r in s2["results"]))
         return s1
     finally:
         pass
+
+
+def test_text_layer_page_fallback():
+    """kind=text_layer 的书里出现空白/扫描插页时，单页回退 OCR。"""
+    import fitz
+    pdf = os.path.join(TMP, "mixed-text.pdf")
+    doc = fitz.open()
+    p1 = doc.new_page(width=595, height=842)
+    lines = ["This page has a usable text layer.",
+             "The lines fit inside the page geometry.",
+             "It should be read without OCR.",
+             "A fourth line makes the block unambiguous."]
+    for i, line in enumerate(lines):
+        p1.insert_text((72, 100 + i * 22), line, fontsize=11)
+    doc.new_page(width=595, height=842)  # blank page: no text layer
+    doc.save(pdf)
+    doc.close()
+    run = Run("col", pdf, os.path.join(TMP, "run-mixed-text"))
+    try:
+        prep = run.prepare()
+        plan = prep["plan"]
+        if not plan.get("ocr_engine"):
+            return
+        plan["engine"] = "text_layer"
+        got = run.sample(plan, pages=[1, 2])["results"]
+        eq("文本层页仍走 text_layer", got[0]["engine"], "text_layer")
+        eq("文本层页 source", got[0]["source"], "text_layer")
+        eq("空白页回退 OCR", got[1]["engine"], plan["ocr_engine"])
+        eq("空白页 source=ocr", got[1]["source"], "ocr")
+    finally:
+        run.close()
 
 
 def test_page_cache_keys(prep, run):
@@ -438,6 +503,100 @@ def test_offset_page_map():
         run.close()
 
 
+def test_page_map_order_guard():
+    """目录页的条目页码能凑出假分段；与页序冲突时必须丢支持度小的那段。"""
+    from server.ocr.run import _drop_order_conflicts, folio_digits
+
+    # 页码同形字母归一：'31б' -> 316、'l0' -> 10；纯罗马数字与正文词不动。
+    eq("页脚 31б 归一", folio_digits("31б"), "316")
+    eq("页脚 l0 归一", folio_digits("l0"), "10")
+    eq("纯罗马数字不归一", folio_digits("III"), None)
+    eq("正文词不归一", folio_digits("So"), None)
+    eq("单字符不归一", folio_digits("5"), None)
+
+    toc = {"step": 1, "intercept": 222, "first": 2, "last": 4,
+           "support": 3, "weight": 3.0}
+    real = [
+        {"step": 2, "intercept": -7, "first": 10, "last": 50,
+         "support": 41, "weight": 41.0},
+        {"step": 2, "intercept": 116, "first": 79, "last": 164,
+         "support": 80, "weight": 80.0},
+    ]
+    eq("冲突分段被丢弃",
+       [s["intercept"] for s in _drop_order_conflicts([toc] + real)], [-7, 116])
+    eq("无冲突分段全保留", len(_drop_order_conflicts(real)), 2)
+
+    pdf = build_text_pdf("order-guard.pdf")
+    run = Run("col", pdf, os.path.join(TMP, "run-order-guard"))
+    try:
+        def rec(page, nums):
+            lines = []
+            for num, x in nums:
+                lines.append({"text": str(num), "x": x, "y": 0.06,
+                              "h": 0.01, "w": 0.05, "conf": 1.0,
+                              "size": 0.01})
+            return {"page": page, "text": "", "chars": 1, "lines": lines}
+
+        recs = [rec(p, [(222 + p, 0.90)]) for p in (1, 2, 3)]
+        recs += [rec(p, [(2 * p - 2, 0.08), (2 * p - 1, 0.92)])
+                 for p in range(5, 11)]
+        out, meta = run._build_page_map(recs, {"pdf_pages": 10, "prior": None})
+        by_page = {r["page"]: r.get("book_page") for r in out}
+        check("假分段未污染正文章节",
+              [by_page[p] for p in range(5, 11)] == [8, 10, 12, 14, 16, 18],
+              [by_page[p] for p in range(5, 11)])
+        check("没有 225 级假映射",
+              all((v or 0) < 225 for v in by_page.values()), by_page)
+        eq("冲突后仅剩一条分段", len(meta["segments"]), 1)
+    finally:
+        run.close()
+
+
+def test_caption_not_running_head():
+    """题注不能当页眉页脚整批删；补题注标题不能吃掉正文行。"""
+    pdf = build_text_pdf("caption.pdf")
+    run = Run("col", pdf, os.path.join(TMP, "run-caption"))
+    try:
+        def rec(page, caption, extra=None):
+            word = ["one", "two", "three", "four", "five"][page - 1]
+            lines = [
+                {"text": caption, "x": 0.08, "y": 0.09, "h": 0.012,
+                 "w": 0.10, "conf": 1.0, "size": 0.012},
+                {"text": "Body line %s follows the caption and must stay."
+                         % word,
+                 "x": 0.08, "y": 0.12, "h": 0.018, "w": 0.36,
+                 "conf": 1.0, "size": 0.018},
+                {"text": "Second body line %s of ordinary text for weight."
+                         % word,
+                 "x": 0.08, "y": 0.16, "h": 0.018, "w": 0.36,
+                 "conf": 1.0, "size": 0.018},
+            ]
+            if extra:
+                lines.append(extra)
+            return {"page": page, "text": "", "chars": 1, "lines": lines}
+
+        recs = [rec(p, "Figure %d" % (10 + p)) for p in range(1, 6)]
+        hf = Run._hf_keys(recs)
+        check("题注不进页眉页脚集合", "figure #" not in hf, hf)
+        items = run._page_items(recs[0], hf, {}, spread=False)
+        anchors = [i for i in items if i["kind"] == "anchor"]
+        eq("题注成为锚点", len(anchors), 1)
+        eq("锚点编号归一", anchors[0]["display"], "Fig. 11")
+        body = " ".join(i["text"] for i in items if i["kind"] == "para")
+        check("补题注标题不吃正文", "must stay" in body, body[:80])
+
+        # 版心中间出现与页眉同名的行是正文，不能跟着删。
+        mid = rec(1, "Figure 12", {"text": "FINGERING", "x": 0.08,
+                                   "y": 0.50, "h": 0.020, "w": 0.10,
+                                   "conf": 1.0, "size": 0.020})
+        mid_items = run._page_items(mid, {"fingering"}, {}, spread=False)
+        mid_body = " ".join(i["text"] for i in mid_items
+                            if i["kind"] in ("para", "heading"))
+        check("版心同名行不删", "FINGERING" in mid_body, mid_body[:80])
+    finally:
+        run.close()
+
+
 def test_cancel_active():
     """取消/退出时要杀掉取字子进程，不能只置任务标志。"""
     result = {}
@@ -504,6 +663,92 @@ def test_spread_page_map():
         out2, _meta2 = run._build_page_map(right_recs, {"pdf_pages": 4, "prior": None})
         eq("右页检测左页", [r["page_left"] for r in out2], [2, 4, 6, 8])
         eq("右页检测右页", [r["page_right"] for r in out2], [3, 5, 7, 9])
+    finally:
+        run.close()
+
+
+def test_spread_edges_and_dedupe():
+    """跨页：左空白 + 右 p.1、重复扫描去重、页标与 page_map 对齐。"""
+    pdf = build_text_pdf("spread-edge.pdf")
+    run = Run("col", pdf, os.path.join(TMP, "run-spread-edge"))
+    plan = {"pdf_pages": 10, "slug": "spread-edge",
+            "source_pdf": "spread-edge.pdf", "book": "Spread Edge",
+            "author": "A", "year": 2020}
+    try:
+        def folio(num, x):
+            return {"text": str(num), "x": x, "y": 0.95, "h": 0.01,
+                    "w": 0.04, "conf": 1.0, "size": 0.01}
+
+        def rec(page, left, text):
+            return {"page": page, "text": text, "chars": len(text),
+                    "lines": [folio(left, 0.08), folio(left + 1, 0.92)]}
+
+        # p4 = 空白左页 + 右页 p.1；p5..p9 = 2/3 ... 10/11。
+        recs = [{"page": 4, "chars": 30,
+                 "text": "INTRODUCTION body on right page",
+                 "lines": [
+                     {"text": "INTRODUCTION", "x": 0.55, "y": 0.06,
+                      "h": 0.02, "w": 0.2, "conf": 1.0, "size": 0.02},
+                     {"text": "body on right page", "x": 0.55, "y": 0.2,
+                      "h": 0.02, "w": 0.4, "conf": 1.0, "size": 0.02},
+                 ]}]
+        recs += [rec(p, 2 * p - 8, "page %d body" % p) for p in range(5, 10)]
+        out, meta = run._build_page_map(recs, {"pdf_pages": 10, "prior": None})
+        by = {r["page"]: r for r in out}
+        eq("跨页首面右页", by[4].get("page_right"), 1)
+        eq("跨页首面左页未知", by[4].get("book_page"), None)
+        check("跨页首面左页缺失标记", by[4].get("page_left_absent") is True)
+        eq("跨页首面后续左页", by[5].get("page_left"), 2)
+        md, _anchors, _stats = run._render_markdown(plan, out, meta)
+        check("跨页首面 p.1 页标",
+              "〔p.1〕" in md and "〔p.??/pdf.4〕" not in md, md[:120])
+        eq("跨页首面 p.1 前无假页", md.count("〔p.1〕"), 1)
+
+        # 同一对书页被扫两次，后续书页整体前移两面（真实 p53/p54）：
+        # 保留先出现的一页，后一页不再进正文/页标。
+        dup = "same words in a different order for duplicate scan test"
+        recs = [rec(1, 2, "page one unique body words"),
+                rec(2, 4, "page two unique body words"),
+                rec(3, 6, "page three unique body words"),
+                rec(4, 8, dup),
+                rec(5, 8, " ".join(reversed(dup.split()))),
+                rec(6, 10, "page six unique body words"),
+                rec(7, 12, "page seven unique body words")]
+        out2, meta2 = run._build_page_map(recs, {"pdf_pages": 10, "prior": None})
+        eq("重复跨页保留首页", [r["page"] for r in out2],
+           [1, 2, 3, 4, 6, 7])
+        eq("重复跨页记录", meta2.get("duplicates"),
+           [{"pdf": 5, "of": 4, "book_left": 8, "book_right": 9}])
+    finally:
+        run.close()
+
+
+def test_cover_page_and_header_band():
+    """天头 13%–14% 的页码要能读到；第一页无页码时不能反推出假页。"""
+    pdf = build_text_pdf("cover-band.pdf")
+    run = Run("col", pdf, os.path.join(TMP, "run-cover-band"))
+    try:
+        def rec(page, num=None):
+            lines = []
+            if num is not None:
+                lines.append({"text": str(num), "x": 0.9, "y": 0.14,
+                              "h": 0.01, "w": 0.04, "conf": 1.0, "size": 0.01})
+            return {"page": page, "text": "", "chars": 1, "lines": lines}
+
+        recs = [rec(1)] + [rec(p, 20 + p) for p in range(2, 7)]
+        out, meta = run._build_page_map(recs, {"pdf_pages": 6, "prior": None})
+        by = {r["page"]: r for r in out}
+        eq("天头页码分段截距", meta["segments"][0]["intercept"], 20)
+        eq("天头页码分段首末", (meta["segments"][0]["first"],
+                               meta["segments"][0]["last"]), (2, 6))
+        eq("第一页无页码不反推", by[1].get("book_page"), None)
+        eq("第一页 source unknown", by[1].get("page_source"), "unknown")
+        eq("第二页按页码映射", by[2].get("book_page"), 22)
+        plan = {"pdf_pages": 6, "slug": "cover-band",
+                "source_pdf": "cover-band.pdf", "book": "Cover Band",
+                "author": "A", "year": 2020}
+        md, _anchors, _stats = run._render_markdown(plan, out, meta)
+        check("天头页码不进正文", "\n22\n" not in md, md)
     finally:
         run.close()
 
@@ -654,6 +899,41 @@ def test_qa_negative():
     r = qa_mod.run_qa("〔p.1〕" + body + "\n", [], [{"pdf_page": 1}], 1)
     eq("QA 负例异常字符", checks_by_id(r)["abnormal_chars"]["ok"], False)
 
+    # 书页口径：page_map 有 2 个书页时，pdf_pages 不应再当预期
+    pm = [{"pdf_page": 1, "book_page": 1}, {"pdf_page": 2, "book_page": 2}]
+    r = qa_mod.run_qa("〔p.1〕a\n\n〔p.2〕b\n", [], pm, 100)
+    eq("QA 书页守恒按 page_map", checks_by_id(r)["page_conservation"]["ok"], True)
+    eq("QA 书页守恒期望值", checks_by_id(r)["page_conservation"]["threshold"], 2)
+    # 已知页 + 未知页（封面/罗马数字前言）各占一个页标，预期要相加
+    pm = [{"pdf_page": 1, "book_page": 1},
+          {"pdf_page": 2, "book_page": 2},
+          {"pdf_page": 3, "book_page": None}]
+    r = qa_mod.run_qa("〔p.1〕a\n\n〔p.2〕b\n\n〔p.??/pdf.3〕c\n",
+                      [], pm, 3)
+    eq("QA 已知+未知页守恒",
+       checks_by_id(r)["page_conservation"]["ok"], True)
+    eq("QA 已知+未知页预期",
+       checks_by_id(r)["page_conservation"]["threshold"], 3)
+    # 重复页标：p.1 出现两次，即使总数对也要 fail
+    pm = [{"pdf_page": 1, "book_page": 1}]
+    r = qa_mod.run_qa("〔p.1〕a\n\n〔p.1〕b\n", [], pm, 1)
+    eq("QA 重复页标 fail", checks_by_id(r)["page_conservation"]["ok"], False)
+    # 源书缺页：page_map 里没有 2–4，p.1 -> p.5 应允许
+    pm = [{"pdf_page": 1, "book_page": 1}, {"pdf_page": 2, "book_page": 5}]
+    r = qa_mod.run_qa("〔p.1〕a\n\n〔p.5〕b\n", [], pm, 2)
+    eq("QA 源缺页跳变允许", checks_by_id(r)["page_monotonic"]["ok"], True)
+    # 假引用：Figure 2. 31 不能拼成 fig-2.31
+    anchors = [{"id": "fig-2", "kind": "figure", "page": 1}]
+    r = qa_mod.run_qa("〔p.1〕Figure 2. 31 shows the cadence.\n", anchors,
+                      [{"pdf_page": 1, "book_page": 1}], 1)
+    eq("QA 假引用不合并", checks_by_id(r)["reference_resolution"]["ok"], True)
+    # 谱例页裸数字不算噪声
+    anchors = [{"id": "ex-1", "kind": "example", "page": 1}]
+    body = "\n".join(["12"] * 12)
+    r = qa_mod.run_qa("〔p.1〕" + body + "\n", anchors,
+                      [{"pdf_page": 1, "book_page": 1}], 1)
+    eq("QA 谱例页数字不记噪声", checks_by_id(r)["noise_residue"]["ok"], True)
+
 
 def test_pdf_changed_and_pages():
     pdf = build_text_pdf("plan-check.pdf")
@@ -719,6 +999,173 @@ def test_text_pdf_engine_unavailable():
             os.environ["DSH_VISION_OCR_BIN"] = old_env
 
 
+def test_text_layer_layout_fit():
+    """文本层按另一版心排版（长行落在页外）时，取字会整行丢字，必须改走 OCR。"""
+    pdf = os.path.join(TMP, "wide-layout.pdf")
+    make_wide_layout_pdf(pdf)
+
+    wide = engines.extract_page("text_layer", pdf, "en-US", 10, page=1)
+    clean = engines.extract_page("text_layer", pdf, "en-US", 10, page=3)
+    check("坏文字层页外的行也能取到",
+          "Outside line 4 of broken page 1" in (wide.get("text") or ""),
+          (wide.get("text") or "")[:120])
+    check("坏文字层页溢出比例超阈值",
+          float(wide.get("layout_overflow") or 0) > engines.TEXT_FIT_MAX,
+          wide.get("layout_overflow"))
+    check("正常文字层页溢出比例为 0",
+          float(clean.get("layout_overflow") or 0) <= engines.TEXT_FIT_MAX,
+          clean.get("layout_overflow"))
+    eq("正常文字层页引擎", clean.get("engine"), "text_layer")
+
+    prof = profile_mod.classify(pdf)
+    by_page = {s["page"]: s for s in prof["samples"]}
+    check("坏文字层页不算可用文本页",
+          float(by_page[1]["text_overflow"]) > engines.TEXT_FIT_MAX, by_page[1])
+    check("正常文字层页仍算可用文本页",
+          float(by_page[3]["text_overflow"]) <= engines.TEXT_FIT_MAX, by_page[3])
+    check("文本覆盖率只算能用的页",
+          prof["text_coverage"] < 1.0, prof["text_coverage"])
+    check("profile 标注页面几何不匹配",
+          any("页面几何不匹配" in n for n in prof["notes"]), prof["notes"])
+    check("坏文字层页 kind 不是 text_layer",
+          prof["kind"] != "text_layer", prof["kind"])
+
+    if not (engines.vision_available() or engines.tesseract_available()):
+        print("SKIP mixed 逐页回退（没有 OCR 引擎）")
+        return
+    run = Run("col", pdf, os.path.join(TMP, "run-wide"), engine="mixed")
+    try:
+        plan = run.prepare()["plan"]
+        eq("mixed plan 引擎", plan["engine"], "mixed")
+        s = run.sample(plan, pages=[1, 3])
+        eq("mixed 抽样无错误", s["metrics"]["errors"], 0)
+        got = {r["page"]: r for r in s["results"]}
+        eq("坏文字层页改走 OCR", got[1]["engine"], plan["ocr_engine"])
+        eq("正常文字层页仍取字", got[3]["engine"], "text_layer")
+        rec = run.cache.get(1, engine="mixed", params_hash=run._param_hash(plan),
+                            pdf_sha256=plan["pdf_sha256"])
+        eq("坏文字层页记录退回原因",
+           (rec or {}).get("text_layer_rejected"), "layout")
+        eq("坏文字层页记录 source=ocr", (rec or {}).get("source"), "ocr")
+        rec3 = run.cache.get(3, engine="mixed", params_hash=run._param_hash(plan),
+                             pdf_sha256=plan["pdf_sha256"])
+        check("正常文字层页没有退回标记",
+              not (rec3 or {}).get("text_layer_rejected"), rec3)
+    finally:
+        run.close()
+
+
+def test_vision_banding():
+    """Vision 整页识别会整段丢行，切带识别要能补回来且不重不漏。"""
+    import fitz
+
+    # 纯规则：按页图高度决定切几带
+    eq("vision 矮页不切带", engines.vision_band_count(900), 1)
+    eq("vision 200dpi A4 切 3 带", engines.vision_band_count(2339), 3)
+    eq("vision 单页最多 4 带", engines.vision_band_count(9000),
+       engines.VISION_BAND_MAX)
+    check("vision 高页至少 2 带", engines.vision_band_count(1430) >= 2)
+
+    # 造一张 40 行正文的页图（200 dpi）：整页识别容易丢行的高密度版面
+    src = fitz.open()
+    page = src.new_page(width=595, height=842)
+    page.insert_text((72, 90), "TOPMARK of the banded page", fontsize=12)
+    for k in range(38):
+        page.insert_text((72, 120 + k * 17),
+                         "body line %02d of the banded test page" % (k + 1),
+                         fontsize=9)
+    page.insert_text((72, 800), "BOTTOMMARK closes the banded page",
+                     fontsize=12)
+    pix = page.get_pixmap(dpi=200)
+    img = os.path.join(TMP, "banded.png")
+    pix.save(img)
+    width, height = int(pix.width), int(pix.height)
+    del pix
+    src.close()
+
+    bands = engines.vision_band_count(height)
+    check("banded 页图需要切带", bands >= 2, {"height": height, "bands": bands})
+
+    # 裁带：像素 1:1，宽度不变、高度按比例
+    crop = os.path.join(TMP, "banded-crop.png")
+    engines._crop_image(img, crop, 0.0, 0.5)
+    cw, ch = engines.image_size(crop)
+    eq("裁带宽度不变", cw, width)
+    check("裁带高度约半页", abs(ch - height * 0.5) <= max(4, height * 0.01),
+          {"crop_h": ch, "page_h": height})
+
+    # 矮页仍走整页识别
+    tiny = fitz.open()
+    tpage = tiny.new_page(width=200, height=120)
+    tpage.insert_text((20, 60), "small page", fontsize=10)
+    tpng = os.path.join(TMP, "tiny.png")
+    tpage.get_pixmap(dpi=72).save(tpng)
+    tiny.close()
+
+    if not engines.vision_available():
+        print("SKIP vision 切带识别（vision 不可用）")
+        return
+
+    eq("矮页整页识别带数", engines.extract_page("vision", tpng, "en-US",
+                                               120).get("bands"), 1)
+
+    rec = engines.extract_page("vision", img, "en-US", 120)
+    eq("切带识别引擎", rec["engine"], "vision")
+    eq("切带识别带数", rec.get("bands"), bands)
+    texts = [l["text"] for l in rec["lines"]]
+    check("切带识别首行不丢", any("TOPMARK" in t for t in texts), texts[:3])
+    check("切带识别末行不丢", any("BOTTOMMARK" in t for t in texts), texts[-3:])
+    got = sum(1 for k in range(38)
+              if any(("body line %02d" % (k + 1)) in t for t in texts))
+    check("切带识别覆盖全部正文行", got >= 36, {"got": got, "lines": len(texts)})
+    check("切带识别行坐标归一化",
+          all(0.0 <= float(l["y"]) <= 1.0 and 0.0 <= float(l["h"]) <= 1.0
+              for l in rec["lines"]))
+    check("切带识别 y 单调",
+          [l["y"] for l in rec["lines"]] == sorted(l["y"] for l in rec["lines"]))
+    check("切带识别无重复行",
+          len({(round(float(l["y"]), 3), l["text"]) for l in rec["lines"]})
+          == len(rec["lines"]))
+    check("切带识别文字含首尾标记",
+          "TOPMARK" in (rec.get("text") or "")
+          and "BOTTOMMARK" in (rec.get("text") or ""))
+
+    # 某一带识别失败时退回整页，不要让整页失败
+    real_crop = engines._crop_image
+    calls = {"n": 0}
+
+    def flaky_crop(src_path, dst, y0, y1):
+        calls["n"] += 1
+        if calls["n"] >= 2:
+            raise engines.EngineFailed("band boom", {"engine": "vision"})
+        return real_crop(src_path, dst, y0, y1)
+
+    engines._crop_image = flaky_crop
+    try:
+        fb = engines.extract_page("vision", img, "en-US", 120)
+    finally:
+        engines._crop_image = real_crop
+    check("切带失败退回整页", bool(fb.get("band_fallback")),
+          {"bands": fb.get("bands"), "error": fb.get("error")})
+    check("退回整页仍有文字", "TOPMARK" in (fb.get("text") or ""))
+
+
+def test_duplicate_scan_pages():
+    """两页完全相同的扫描件应被 aHash 报成重复。"""
+    pdf = os.path.join(TMP, "dup.pdf")
+    make_scan_pdf(pdf, "Duplicate page test")
+    run = Run("col", pdf, os.path.join(TMP, "run-dup"))
+    try:
+        run.prepare()
+        pairs = run.duplicates()
+        check("重复扫描检出", len(pairs) >= 1, pairs)
+        if pairs:
+            eq("重复扫描页码", (pairs[0]["a"], pairs[0]["b"]), (1, 2))
+            check("重复扫描距离小", pairs[0]["distance"] <= 2, pairs[0])
+    finally:
+        run.close()
+
+
 def main():
     global TMP
     TMP = tempfile.mkdtemp(prefix="dsh-ocr-core-")
@@ -737,9 +1184,17 @@ def main():
 
             test_offset_page_map()
             test_spread_page_map()
+            test_spread_edges_and_dedupe()
+            test_cover_page_and_header_band()
+            test_page_map_order_guard()
+            test_caption_not_running_head()
             test_cancel_active()
             test_allow_missing()
             test_scan_and_engines()
+            test_text_layer_layout_fit()
+            test_vision_banding()
+            test_duplicate_scan_pages()
+            test_text_layer_page_fallback()
             test_text_layer_engine_errors()
             test_profile_callback()
             test_qa_negative()

@@ -688,9 +688,12 @@ def _bytes_check(value, name, limit):
         )
 
 
-def _int_arg(args, name, default=None, minimum=None, maximum=None):
+def _int_arg(args, name, default=None, minimum=None, maximum=None,
+             required=False):
     value = args.get(name)
     if value is None or value == "":
+        if required:
+            raise ToolError("bad_request", "缺少必填参数 %s" % name)
         return default
     if isinstance(value, bool):
         raise ToolError("bad_request", "参数 %s 必须是整数" % name)
@@ -2125,6 +2128,159 @@ def tool_kb_line_create(args, client):
     return data
 
 
+def _batch_url(batch_id, suffix=""):
+    base = "/ocr/batches/%s" % urlparse.quote(str(batch_id), safe="")
+    return base + suffix
+
+
+def _pages_arg(args):
+    value = args.get("pages")
+    if value in (None, ""):
+        return []
+    if isinstance(value, str):
+        parts = value.split(",")
+    elif isinstance(value, list):
+        parts = value
+    else:
+        raise ToolError("bad_request", "pages 必须是数组或逗号分隔的页码")
+    pages = []
+    for part in parts:
+        try:
+            pages.append(int(str(part).strip()))
+        except (TypeError, ValueError):
+            raise ToolError("bad_request", "pages 只能包含整数页码")
+    return [p for p in pages if p >= 1]
+
+
+def tool_kb_ocr_batch_info(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    data = client.request("GET", _batch_url(batch_id))
+    data.setdefault("batch_id", batch_id)
+    return data
+
+
+def tool_kb_ocr_sample(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    doc_id = _str_arg(args, "doc_id", required=True)
+    pages = _pages_arg(args)
+    query = ""
+    if pages:
+        query = "?pages=" + urlparse.quote(",".join(str(p) for p in pages))
+    data = client.request("GET", _batch_url(
+        batch_id, "/books/%s/sample%s" % (
+            urlparse.quote(str(doc_id), safe=""), query)))
+    data.setdefault("batch_id", batch_id)
+    # 页图是绝对路径；提示 agent 用 read 工具看图
+    data["note"] = "image 字段是绝对路径；用 read_image 工具看图（read 可能把 PNG 当二进制）"
+    return data
+
+
+def tool_kb_ocr_stage1_done(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    body = {}
+    timeout_s = args.get("test_timeout_s")
+    if timeout_s is not None:
+        body["test_timeout_s"] = _int_arg(args, "test_timeout_s", minimum=60, maximum=3600)
+    data = client.request("POST", _batch_url(batch_id, "/stage1/done"), body=body)
+    data.setdefault("batch_id", batch_id)
+    return data
+
+
+def tool_kb_ocr_review(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    doc_id = _str_arg(args, "doc_id", required=True)
+    offset = _int_arg(args, "offset", minimum=0) or 0
+    limit = _int_arg(args, "limit", minimum=1) or 60000
+    suffix = "/books/%s/review?offset=%d&limit=%d" % (
+        urlparse.quote(str(doc_id), safe=""), offset, limit)
+    data = client.request("GET", _batch_url(batch_id, suffix))
+    data.setdefault("batch_id", batch_id)
+    data["hint"] = ("md 只是当前窗口；用 offset/limit 继续读，或直接 read md_path。"
+                    "先看 verify，再决定 fix/park。")
+    return data
+
+
+def tool_kb_ocr_page(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    doc_id = _str_arg(args, "doc_id", required=True)
+    page = _int_arg(args, "page", minimum=1)
+    pdf_page = _int_arg(args, "pdf_page", minimum=1)
+    if pdf_page is not None:
+        suffix = "/books/%s/pages/pdf/%d" % (
+            urlparse.quote(str(doc_id), safe=""), pdf_page)
+    elif page is not None:
+        suffix = "/books/%s/pages/%d" % (
+            urlparse.quote(str(doc_id), safe=""), page)
+    else:
+        raise ToolError("bad_request", "page 与 pdf_page 至少给一个")
+    data = client.request("GET", _batch_url(batch_id, suffix))
+    data["note"] = "image 字段是绝对路径；用 read_image 工具看图（read 可能把 PNG 当二进制）"
+    return data
+
+
+def tool_kb_ocr_fix(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    doc_id = _str_arg(args, "doc_id", required=True)
+    fixes = args.get("fixes")
+    if not isinstance(fixes, list) or not fixes:
+        raise ToolError("bad_request", "fixes 必须是非空数组")
+    data = client.request("POST", _batch_url(
+        batch_id, "/books/%s/fix" % urlparse.quote(str(doc_id), safe="")),
+        body={"fixes": fixes})
+    return data
+
+
+def tool_kb_ocr_reassemble(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    doc_id = _str_arg(args, "doc_id", required=True)
+    return client.request("POST", _batch_url(
+        batch_id, "/books/%s/reassemble" % urlparse.quote(str(doc_id), safe="")))
+
+
+def tool_kb_ocr_archive(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    doc_id = _str_arg(args, "doc_id", required=True)
+    return client.request("POST", _batch_url(
+        batch_id, "/books/%s/archive" % urlparse.quote(str(doc_id), safe="")),
+        body={})
+
+
+def tool_kb_ocr_verify(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    doc_id = _str_arg(args, "doc_id", required=True)
+    return client.request("GET", _batch_url(
+        batch_id, "/books/%s/verify" % urlparse.quote(str(doc_id), safe="")))
+
+
+def tool_kb_ocr_park(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    doc_id = _str_arg(args, "doc_id", required=True)
+    reason = _str_arg(args, "reason")
+    return client.request("POST", _batch_url(
+        batch_id, "/books/%s/park" % urlparse.quote(str(doc_id), safe="")),
+        body={"reason": reason or ""})
+
+
+def tool_kb_ocr_release(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    doc_id = _str_arg(args, "doc_id", required=True)
+    reason = _str_arg(args, "reason", required=True)
+    waived = args.get("waived") or []
+    if not isinstance(waived, list):
+        raise ToolError("bad_request", "waived 必须是 finding id 数组")
+    return client.request("POST", _batch_url(
+        batch_id, "/books/%s/release" % urlparse.quote(str(doc_id), safe="")),
+        body={"reason": reason, "waived": waived,
+              "by": _str_arg(args, "by") or "local",
+              "override": bool(args.get("override")),
+              "acknowledge": _str_arg(args, "acknowledge") or ""})
+
+
+def tool_kb_ocr_reopen(args, client):
+    batch_id = _str_arg(args, "batch_id", required=True)
+    return client.request("POST", _batch_url(batch_id, "/stage2/reopen"))
+
+
 TOOL_HANDLERS = {
     "kb_list": tool_kb_list,
     "kb_search": tool_kb_search,
@@ -2141,6 +2297,18 @@ TOOL_HANDLERS = {
     "kb_session_log": tool_kb_session_log,
     "kb_progress_update": tool_kb_progress_update,
     "kb_line_create": tool_kb_line_create,
+    "kb_ocr_batch_info": tool_kb_ocr_batch_info,
+    "kb_ocr_sample": tool_kb_ocr_sample,
+    "kb_ocr_stage1_done": tool_kb_ocr_stage1_done,
+    "kb_ocr_review": tool_kb_ocr_review,
+    "kb_ocr_page": tool_kb_ocr_page,
+    "kb_ocr_fix": tool_kb_ocr_fix,
+    "kb_ocr_reassemble": tool_kb_ocr_reassemble,
+    "kb_ocr_verify": tool_kb_ocr_verify,
+    "kb_ocr_archive": tool_kb_ocr_archive,
+    "kb_ocr_park": tool_kb_ocr_park,
+    "kb_ocr_release": tool_kb_ocr_release,
+    "kb_ocr_reopen": tool_kb_ocr_reopen,
 }
 
 
@@ -2613,6 +2781,188 @@ TOOLS = [
                 },
             },
             ["collection", "title"],
+        ),
+    },
+    {
+        "name": "kb_ocr_batch_info",
+        "description": "查看 OCR 批次：状态、每本书的 status/progress/qa/error、阶段 1 验收门。",
+        "inputSchema": _schema(
+            {"batch_id": {"type": "string", "description": "批次 id（b-...）"}},
+            ["batch_id"],
+        ),
+    },
+    {
+        "name": "kb_ocr_sample",
+        "description": (
+            "阶段 1 抽页试跑：返回指定页的识别文本、引擎、置信度和页图绝对路径；"
+            "用 read 工具打开 image 即可看图。"
+        ),
+        "inputSchema": _schema(
+            {
+                "batch_id": {"type": "string", "description": "批次 id"},
+                "doc_id": {"type": "string", "description": "资料 doc_id"},
+                "pages": {
+                    "type": "array",
+                    "items": {"type": "integer", "minimum": 1},
+                    "description": "要抽的 PDF 页号；省略时抽默认样本",
+                },
+            },
+            ["batch_id", "doc_id"],
+        ),
+    },
+    {
+        "name": "kb_ocr_stage1_done",
+        "description": (
+            "阶段 1 完成信号：daemon 跑验收门（git 白名单 + compileall + "
+            "tests/ocr_core.py），通过后才开始批量 OCR。"
+        ),
+        "inputSchema": _schema(
+            {
+                "batch_id": {"type": "string", "description": "批次 id"},
+                "test_timeout_s": {
+                    "type": "integer",
+                    "minimum": 60,
+                    "maximum": 3600,
+                    "description": "契约测试超时（秒），默认 1800",
+                },
+            },
+            ["batch_id"],
+        ),
+    },
+    {
+        "name": "kb_ocr_review",
+        "description": "阶段 2 复核：返回一本书的 md、page_map、QA、anchors 和已有修补。",
+        "inputSchema": _schema(
+            {
+                "batch_id": {"type": "string", "description": "批次 id"},
+                "doc_id": {"type": "string", "description": "资料 doc_id"},
+                "offset": {"type": "integer", "minimum": 0, "default": 0,
+                           "description": "md 起始字符；用 next_offset 续读"},
+                "limit": {"type": "integer", "minimum": 1, "default": 60000,
+                          "description": "本次最多返回的 md 字符数"},
+            },
+            ["batch_id", "doc_id"],
+        ),
+    },
+    {
+        "name": "kb_ocr_page",
+        "description": (
+            "取某本书的一页：识别文本 + 页图绝对路径（用 read 工具看图）。"
+            "page 是书页码；如果只知道 PDF 页码，用 pdf_page。"
+            "返回同时带 book_page 与 pdf_page。"
+        ),
+        "inputSchema": _schema(
+            {
+                "batch_id": {"type": "string", "description": "批次 id"},
+                "doc_id": {"type": "string", "description": "资料 doc_id"},
+                "page": {"type": "integer", "minimum": 1, "description": "书页页码"},
+                "pdf_page": {"type": "integer", "minimum": 1, "description": "PDF 页码"},
+            },
+            ["batch_id", "doc_id"],
+        ),
+    },
+    {
+        "name": "kb_ocr_fix",
+        "description": (
+            "登记阶段 2 的修补：每条 {page, find, replace} 或 {page, text}；"
+            "随后用 kb_ocr_reassemble 应用并重跑 QA。"
+        ),
+        "inputSchema": _schema(
+            {
+                "batch_id": {"type": "string", "description": "批次 id"},
+                "doc_id": {"type": "string", "description": "资料 doc_id"},
+                "fixes": {
+                    "type": "array",
+                    "items": {"type": "object"},
+                    "description": "修补列表",
+                },
+            },
+            ["batch_id", "doc_id", "fixes"],
+        ),
+    },
+    {
+        "name": "kb_ocr_reassemble",
+        "description": "把已登记的修补应用到 book.md 并重跑 QA；返回 applied/missed/qa。",
+        "inputSchema": _schema(
+            {
+                "batch_id": {"type": "string", "description": "批次 id"},
+                "doc_id": {"type": "string", "description": "资料 doc_id"},
+            },
+            ["batch_id", "doc_id"],
+        ),
+    },
+    {
+        "name": "kb_ocr_verify",
+        "description": ("归档前自检：页标/book 页数、重复扫描、missed fix、NUL、QA。"
+                        "ok=False 时先修或 park；archive 非 force 前必须先 ok=True。"),
+        "inputSchema": _schema(
+            {
+                "batch_id": {"type": "string", "description": "批次 id"},
+                "doc_id": {"type": "string", "description": "资料 doc_id"},
+            },
+            ["batch_id", "doc_id"],
+        ),
+    },
+    {
+        "name": "kb_ocr_archive",
+        "description": ("归档一本书：写回 extracted/<slug>.md 并重建索引；保留原始 PDF 与页映射。"
+                        "必须先 kb_ocr_verify ok；批次未开启 force 时不能强制归档。"),
+        "inputSchema": _schema(
+            {
+                "batch_id": {"type": "string", "description": "批次 id"},
+                "doc_id": {"type": "string", "description": "资料 doc_id"},
+            },
+            ["batch_id", "doc_id"],
+        ),
+    },
+    {
+        "name": "kb_ocr_park",
+        "description": "把这本书记为「等人处理」，整批继续；原因写进 park_reason。",
+        "inputSchema": _schema(
+            {
+                "batch_id": {"type": "string", "description": "批次 id"},
+                "doc_id": {"type": "string", "description": "资料 doc_id"},
+                "reason": {"type": "string", "description": "原因"},
+            },
+            ["batch_id", "doc_id"],
+        ),
+    },
+    {
+        "name": "kb_ocr_release",
+        "description": ("逐书人工放行：必须用 waived 覆盖 verify 中全部 blocking "
+                        "finding；软项直接放行，结构硬项需 override=true 并写 "
+                        "acknowledge（会记 quality=incomplete）。放行后仍要 "
+                        "kb_ocr_archive。"),
+        "inputSchema": _schema(
+            {
+                "batch_id": {"type": "string", "description": "批次 id"},
+                "doc_id": {"type": "string", "description": "资料 doc_id"},
+                "reason": {"type": "string", "description": "放行理由（必填，会留痕）"},
+                "waived": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "要豁免的 finding id；必须覆盖全部 blocking 项",
+                },
+                "by": {"type": "string", "description": "放行人，默认 local"},
+                "override": {
+                    "type": "boolean",
+                    "description": "显式接受结构硬项；仅当 waived 含硬项时使用",
+                },
+                "acknowledge": {
+                    "type": "string",
+                    "description": "结构硬项确认语，例如「我接受结构缺陷」",
+                },
+            },
+            ["batch_id", "doc_id", "reason"],
+        ),
+    },
+    {
+        "name": "kb_ocr_reopen",
+        "description": ("重开已完成批次的阶段 2：清空 stage2_session_id、release/verify，"
+                        "parked 书回到 ocr_done；插件会新建阶段 2 会话。"),
+        "inputSchema": _schema(
+            {"batch_id": {"type": "string", "description": "批次 id"}},
+            ["batch_id"],
         ),
     },
 ]
@@ -3441,7 +3791,7 @@ def run_selftest() -> int:
             ),
         )
 
-        # ② tools/list：15 个工具且每个有 inputSchema.properties
+        # ② tools/list：注册的工具全在，且每个有 inputSchema.properties
         tools = (responses.get(2, {}).get("result") or {}).get("tools") or []
         expected = list(TOOL_HANDLERS)
         schema_ok = all(
@@ -3453,7 +3803,7 @@ def run_selftest() -> int:
             for tool in tools
         )
         ok = (
-            len(tools) == 15
+            len(tools) == len(TOOL_HANDLERS)
             and [tool.get("name") for tool in tools] == expected
             and schema_ok
             and all(tool.get("description") for tool in tools)

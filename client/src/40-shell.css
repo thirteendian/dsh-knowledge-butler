@@ -53,6 +53,61 @@
   min-width: 8px;
 }
 
+/* 后台批量 OCR 的顶栏入口：一条细进度 + 百分比，点开回资料页。 */
+.kb-batchpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--kb-border-2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--kb-fg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.kb-batchpill:hover {
+  background: var(--kb-hover);
+}
+
+.kb-batchpill-label {
+  flex: 0 0 auto;
+  color: var(--kb-fg-2);
+}
+
+.kb-batchpill-track {
+  position: relative;
+  display: inline-block;
+  width: 64px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--kb-bg-3);
+  overflow: hidden;
+}
+
+.kb-batchpill-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--kb-brand);
+  transition: width 0.4s ease;
+}
+
+.kb-batchpill-pct {
+  flex: 0 0 auto;
+  color: var(--kb-fg-2);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 900px) {
+  .kb-batchpill-track {
+    width: 40px;
+  }
+}
+
 .kb-topbar-field {
   display: flex;
   align-items: center;

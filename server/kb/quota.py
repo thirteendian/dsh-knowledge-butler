@@ -22,7 +22,8 @@ CATEGORIES = {
     "trash": ".kb-butler/trash/",
 }
 
-# trash 里的文件超过这个年龄才清（秒）
+# 回收站条目超过这个年龄才清（秒）。新版本删除是就地永久删除，不再产生
+# 新条目；这一段只为清掉旧版本留下的 .kb-butler/trash/。
 TRASH_MAX_AGE_S = 14 * 24 * 3600
 
 # 这些目录/文件的路径段出现即拒绝删除（纵深防御，正常流程不会碰到）
@@ -102,8 +103,13 @@ def usage(store):
 # ---- prune ---------------------------------------------------------
 
 
-def _delete_file(path, root, store_root, freed, dry_run=False):
-    """删一个文件；只允许删 root 内、且不碰保护路径。"""
+def _delete_file(path, root, store_root, freed, dry_run=False, allow_protected=False):
+    """删一个文件；只允许删 root 内、且不碰保护路径。
+
+    ``allow_protected=True`` 只给回收站用：被删资料库的整目录进了 trash 之后，
+    里面照样有 ``originals/`` 与 ``index.sqlite``，按保护规则会一个字节都清不掉，
+    回收站就成了只进不出。live 目录仍然由这套保护兜住。
+    """
     real_root = os.path.realpath(root)
     real = os.path.realpath(path)
     try:
@@ -114,10 +120,11 @@ def _delete_file(path, root, store_root, freed, dry_run=False):
     if real == real_root:
         return 0
     parts = os.path.relpath(real, os.path.realpath(store_root)).split(os.sep)
-    if any(part in _PROTECTED_SEGMENTS for part in parts):
-        return 0
-    if os.path.basename(real) in _PROTECTED_NAMES:
-        return 0
+    if not allow_protected:
+        if any(part in _PROTECTED_SEGMENTS for part in parts):
+            return 0
+        if os.path.basename(real) in _PROTECTED_NAMES:
+            return 0
     if not os.path.isfile(real):
         return 0
     try:
@@ -151,11 +158,15 @@ def _wanted(total, max_bytes):
     return total > int(max_bytes)
 
 
-def prune(store, keep_ocr=False, max_bytes=None, dry_run=False):
+def prune(store, keep_ocr=False, max_bytes=None, dry_run=False, empty_trash=False):
     """按固定顺序清理；返回 {freed_bytes, removed:[相对 store 的路径]}。
 
-    顺序：trash（>14 天）→ OCR 页图 images/ → OCR 页中间产物 pages/*.json.gz。
+    顺序：旧回收站（>14 天）→ OCR 页图 images/ → OCR 页中间产物 pages/*.json.gz。
     keep_ocr=True 时只清 trash。max_bytes 给了就删到 total<=max_bytes 为止。
+    empty_trash=True 时不再等 TTL，旧回收站里的条目当场清空（界面上要二次确认）。
+
+    自 P24 起删除资料/资料库都是就地永久删除，不再往回收站里放东西；trash 这一
+    类只为清理旧版本遗留目录而保留。
     绝不删除 originals / sources / index。
     """
     if os.path.realpath(store.path) == os.sep:
@@ -166,8 +177,15 @@ def prune(store, keep_ocr=False, max_bytes=None, dry_run=False):
     if not _wanted(total, max_bytes):
         return {"freed_bytes": 0, "removed": [], "dry_run": bool(dry_run)}
 
-    def _remove(path, root):
-        size = _delete_file(path, root, store.path, freed, dry_run=dry_run)
+    def _remove(path, root, allow_protected=False):
+        size = _delete_file(
+            path,
+            root,
+            store.path,
+            freed,
+            dry_run=dry_run,
+            allow_protected=allow_protected,
+        )
         if size:
             removed.append(os.path.relpath(path, store.path))
             return size
@@ -187,6 +205,10 @@ def prune(store, keep_ocr=False, max_bytes=None, dry_run=False):
         except OSError:
             entries = []
         for path in entries:
+            if empty_trash:
+                # 手动「清空回收站」：跳过 TTL，删掉的资料不再可恢复。
+                victims.append(path)
+                continue
             try:
                 if os.path.getmtime(path) < deadline:
                     victims.append(path)
@@ -201,7 +223,12 @@ def prune(store, keep_ocr=False, max_bytes=None, dry_run=False):
                     if not _wanted(total, max_bytes):
                         break
                     size = _delete_file(
-                        full, trash_root, store.path, freed, dry_run=dry_run
+                        full,
+                        trash_root,
+                        store.path,
+                        freed,
+                        dry_run=dry_run,
+                        allow_protected=True,
                     )
                     if size:
                         total -= size
@@ -213,7 +240,7 @@ def prune(store, keep_ocr=False, max_bytes=None, dry_run=False):
                     except OSError:
                         pass
             else:
-                total -= _remove(path, trash_root)
+                total -= _remove(path, trash_root, allow_protected=True)
         if not dry_run:
             _trim_empty_dirs(trash_root)
 

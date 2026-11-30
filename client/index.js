@@ -1,12 +1,12 @@
 /* 由 scripts/build-client.mjs 生成，请勿直接编辑。
  * 源文件：client/src/*.js + client/src/*.css + locale/*.json
- * 生成时间：2026-11-28 08:44:32
+ * 生成时间：2026-11-30 09:02:05
  */
 window.__ModuleLoader__.load({
   id: '@local/dsh-knowledge-butler',
   factory: function (require) {
     var React = require('react');
-    var __KB_CSS__ = "/* ---- 20-common.css ---- */\n/* 知识管家 · 共享样式\n * 颜色一律走 DSH 设计变量（--dsw-alias-*），第二个参数是浅色兜底；\n * 深色模式由宿主替换变量值，插件内不写 prefers-color-scheme。\n */\n\n.kb-root {\n  --kb-fg: var(--dsw-alias-label-primary, #1a1a1a);\n  --kb-fg-2: var(--dsw-alias-label-secondary, #4d4d4d);\n  --kb-fg-3: var(--dsw-alias-label-tertiary, #808080);\n  --kb-bg: var(--dsw-alias-bg-base, #ffffff);\n  --kb-bg-1: var(--dsw-alias-bg-layer-1, #ffffff);\n  --kb-bg-2: var(--dsw-alias-bg-layer-2, #f5f5f5);\n  --kb-bg-3: var(--dsw-alias-bg-layer-3, #f0f0f0);\n  --kb-border: var(--dsw-alias-border-l1, #e6e6e6);\n  --kb-border-2: var(--dsw-alias-border-l2, #d9d9d9);\n  --kb-brand: var(--dsw-alias-brand-primary, #1476ff);\n  --kb-hover: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04));\n  --kb-danger: var(--dsw-alias-state-error-primary, #e02128);\n  --kb-success: var(--dsw-alias-state-success-primary, #0d9458);\n  --kb-warn: var(--dsw-alias-state-warn-primary, #ff7500);\n  --kb-code-bg: var(--dsw-alias-markdown-code-block, var(--kb-bg-2));\n  --kb-inline-code: var(--dsw-alias-markdown-inline-code, var(--kb-bg-2));\n  --kb-radius: 12px;\n  --kb-radius-sm: 8px;\n  --kb-gap: 16px;\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  color: var(--kb-fg);\n  background: var(--kb-bg);\n  font-size: 13px;\n  line-height: 1.6;\n  box-sizing: border-box;\n}\n.kb-root *,\n.kb-root *::before,\n.kb-root *::after {\n  box-sizing: border-box;\n}\n\n/* ---------- 按钮 ---------- */\n.kb-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 30px;\n  padding: 0 12px;\n  border-radius: var(--kb-radius-sm);\n  border: 1px solid var(--kb-border-2);\n  background: transparent;\n  color: var(--kb-fg);\n  font-size: 13px;\n  font-family: inherit;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;\n}\n.kb-btn:hover:not(:disabled) {\n  background: var(--kb-hover);\n}\n.kb-btn:disabled {\n  opacity: 0.5;\n  cursor: not-allowed;\n}\n.kb-btn-primary {\n  background: var(--kb-brand);\n  border-color: var(--kb-brand);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n}\n.kb-btn-primary:hover:not(:disabled) {\n  filter: brightness(1.06);\n  background: var(--kb-brand);\n}\n.kb-btn-danger {\n  border-color: var(--kb-danger);\n  color: var(--kb-danger);\n}\n.kb-btn-ghost {\n  border-color: transparent;\n  padding: 0 8px;\n}\n.kb-btn-sm {\n  height: 24px;\n  padding: 0 8px;\n  font-size: 12px;\n}\n.kb-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 26px;\n  height: 26px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--kb-fg-2);\n  cursor: pointer;\n  padding: 0;\n}\n.kb-icon-btn:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kb-icon {\n  flex: none;\n  display: block;\n}\n\n/* ---------- 表单 ---------- */\n.kb-input,\n.kb-textarea,\n.kb-select {\n  width: 100%;\n  border: 1px solid var(--kb-border-2);\n  border-radius: var(--kb-radius-sm);\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  font-family: inherit;\n  font-size: 13px;\n  padding: 0 10px;\n  height: 30px;\n  outline: none;\n  transition: border-color 0.12s ease;\n}\n.kb-textarea {\n  height: auto;\n  padding: 8px 10px;\n  line-height: 1.65;\n  resize: vertical;\n  font-family: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);\n  font-size: 12.5px;\n}\n.kb-input:focus,\n.kb-textarea:focus,\n.kb-select:focus {\n  border-color: var(--kb-brand);\n}\n.kb-input::placeholder,\n.kb-textarea::placeholder {\n  color: var(--kb-fg-3);\n}\n.kb-select {\n  cursor: pointer;\n}\n.kb-field {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  margin-bottom: 14px;\n}\n.kb-field-label {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  font-size: 12.5px;\n  color: var(--kb-fg-2);\n  font-weight: 500;\n}\n.kb-field-hint {\n  color: var(--kb-fg-3);\n  font-weight: 400;\n  font-size: 12px;\n}\n.kb-req {\n  color: var(--kb-danger);\n}\n.kb-field-error {\n  color: var(--kb-danger);\n  font-size: 12px;\n}\n.kb-switch {\n  width: 34px;\n  height: 20px;\n  border-radius: 10px;\n  border: 1px solid var(--kb-border-2);\n  background: var(--kb-bg-3);\n  padding: 0;\n  position: relative;\n  cursor: pointer;\n}\n.kb-switch-on {\n  background: var(--kb-brand);\n  border-color: var(--kb-brand);\n}\n.kb-switch-dot {\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 14px;\n  height: 14px;\n  border-radius: 50%;\n  background: var(--kb-bg-1);\n  transition: transform 0.15s ease;\n}\n.kb-switch-on .kb-switch-dot {\n  transform: translateX(14px);\n}\n\n/* ---------- 容器 ---------- */\n.kb-card {\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  background: var(--kb-bg-1);\n  margin-bottom: var(--kb-gap);\n  overflow: hidden;\n}\n.kb-card-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kb-border);\n  flex-wrap: wrap;\n}\n.kb-card-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  color: var(--kb-fg);\n}\n.kb-card-desc {\n  color: var(--kb-fg-3);\n  font-size: 12px;\n}\n.kb-card-extra {\n  margin-left: auto;\n  display: flex;\n  gap: 8px;\n  align-items: center;\n}\n.kb-card-body {\n  padding: 16px;\n}\n.kb-card-dense .kb-card-body {\n  padding: 0;\n}\n.kb-section {\n  margin-bottom: 22px;\n}\n.kb-section-head {\n  display: flex;\n  align-items: flex-end;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 12px;\n}\n.kb-section-title {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 600;\n}\n.kb-section-desc {\n  margin: 2px 0 0;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n}\n.kb-section-actions {\n  display: flex;\n  gap: 8px;\n}\n\n/* ---------- 状态 ---------- */\n.kb-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  padding: 44px 24px;\n  color: var(--kb-fg-3);\n  text-align: center;\n}\n.kb-empty-title {\n  font-size: 13px;\n  color: var(--kb-fg-2);\n}\n.kb-empty-desc {\n  font-size: 12px;\n  max-width: 420px;\n}\n.kb-loading {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  color: var(--kb-fg-3);\n  padding: 18px 4px;\n  font-size: 12.5px;\n}\n.kb-spin {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  border: 1.6px solid var(--kb-border-2);\n  border-top-color: var(--kb-brand);\n  display: inline-block;\n  animation: kb-spin 0.7s linear infinite;\n  flex: none;\n}\n@keyframes kb-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n.kb-error {\n  display: flex;\n  align-items: flex-start;\n  gap: 10px;\n  border: 1px solid var(--kb-danger);\n  border-radius: var(--kb-radius-sm);\n  padding: 10px 12px;\n  color: var(--kb-fg);\n  background: var(--kb-bg-1);\n  margin-bottom: 12px;\n}\n.kb-error .kb-icon {\n  color: var(--kb-danger);\n  margin-top: 2px;\n}\n.kb-error-body {\n  flex: 1;\n  min-width: 0;\n}\n.kb-error-msg {\n  font-size: 12.5px;\n}\n.kb-error-code {\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n  margin-top: 2px;\n}\n.kb-dot-wrap {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kb-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: var(--kb-fg-3);\n}\n.kb-dot-ready {\n  background: var(--kb-success);\n}\n.kb-dot-degraded,\n.kb-dot-stale {\n  background: var(--kb-warn);\n}\n.kb-dot-down,\n.kb-dot-error {\n  background: var(--kb-danger);\n}\n\n/* ---------- 标签 / 键值 / 页签 ---------- */\n.kb-tag {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border-radius: 4px;\n  background: var(--kb-bg-3);\n  color: var(--kb-fg-2);\n  font-size: 11.5px;\n  white-space: nowrap;\n}\n.kb-tag-brand {\n  background: transparent;\n  color: var(--kb-brand);\n  border: 1px solid var(--kb-brand);\n}\n.kb-tag-warn {\n  color: var(--kb-warn);\n  border: 1px solid var(--kb-warn);\n  background: transparent;\n}\n.kb-tag-err {\n  color: var(--kb-danger);\n  border: 1px solid var(--kb-danger);\n  background: transparent;\n}\n.kb-kv {\n  margin: 0;\n  display: grid;\n  grid-template-columns: minmax(88px, max-content) 1fr;\n  gap: 6px 14px;\n  font-size: 12.5px;\n}\n.kb-kv-row {\n  display: contents;\n}\n.kb-kv dt {\n  color: var(--kb-fg-3);\n  white-space: nowrap;\n}\n.kb-kv dd {\n  margin: 0;\n  color: var(--kb-fg);\n  min-width: 0;\n  word-break: break-word;\n}\n.kb-tabs {\n  display: flex;\n  gap: 2px;\n  border-bottom: 1px solid var(--kb-border);\n  margin-bottom: 14px;\n  overflow-x: auto;\n}\n.kb-tab {\n  border: none;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-family: inherit;\n  font-size: 13px;\n  padding: 8px 12px;\n  cursor: pointer;\n  border-bottom: 2px solid transparent;\n  white-space: nowrap;\n}\n.kb-tab:hover {\n  color: var(--kb-fg);\n}\n.kb-tab-active {\n  color: var(--kb-brand);\n  border-bottom-color: var(--kb-brand);\n}\n.kb-tab-count {\n  margin-left: 5px;\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 弹层 ---------- */\n.kb-modal-mask {\n  position: fixed;\n  inset: 0;\n  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.4));\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 9000;\n  padding: 24px;\n}\n.kb-modal {\n  max-width: 92vw;\n  max-height: 86vh;\n  display: flex;\n  flex-direction: column;\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);\n}\n.kb-modal-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-modal-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  flex: 1;\n}\n.kb-modal-body {\n  padding: 16px;\n  overflow: auto;\n}\n.kb-modal-foot {\n  padding: 12px 16px;\n  border-top: 1px solid var(--kb-border);\n}\n.kb-modal-actions {\n  display: flex;\n  justify-content: flex-end;\n  gap: 8px;\n}\n.kb-confirm-desc {\n  color: var(--kb-fg-2);\n  font-size: 13px;\n  line-height: 1.7;\n}\n\n/* ---------- toast ---------- */\n.kb-toast-host {\n  position: fixed;\n  right: 20px;\n  bottom: 20px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  z-index: 9500;\n  pointer-events: none;\n}\n.kb-toast {\n  max-width: 380px;\n  padding: 9px 14px;\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--dsw-alias-bg-elevated, #2b2b2b);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n  font-size: 12.5px;\n  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);\n  opacity: 1;\n  transform: translateY(0);\n  transition: opacity 0.22s ease, transform 0.22s ease;\n}\n.kb-toast-err {\n  background: var(--dsw-alias-state-error-primary, #e02128);\n}\n.kb-toast-out {\n  opacity: 0;\n  transform: translateY(6px);\n}\n\n/* ---------- Markdown 阅读区（对齐 GitHub 排版） ---------- */\n.kb-md {\n  color: var(--kb-fg);\n  font-size: 14px;\n  line-height: 1.75;\n  word-wrap: break-word;\n  max-width: 100%;\n  overflow-wrap: break-word;\n}\n.kb-md > *:first-child {\n  margin-top: 0;\n}\n.kb-md > *:last-child {\n  margin-bottom: 0;\n}\n.kb-md h1,\n.kb-md h2,\n.kb-md h3,\n.kb-md h4,\n.kb-md h5,\n.kb-md h6 {\n  margin: 1.4em 0 0.6em;\n  font-weight: 600;\n  line-height: 1.35;\n  scroll-margin-top: 60px;\n}\n.kb-md h1 {\n  font-size: 1.7em;\n  padding-bottom: 0.25em;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-md h2 {\n  font-size: 1.4em;\n  padding-bottom: 0.22em;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-md h3 {\n  font-size: 1.18em;\n}\n.kb-md h4 {\n  font-size: 1.02em;\n}\n.kb-md h5,\n.kb-md h6 {\n  font-size: 0.95em;\n  color: var(--kb-fg-2);\n}\n.kb-md p {\n  margin: 0.75em 0;\n}\n.kb-md a {\n  color: var(--dsw-alias-link, var(--kb-brand));\n  text-decoration: none;\n}\n.kb-md a:hover {\n  text-decoration: underline;\n}\n.kb-md strong {\n  font-weight: 600;\n}\n.kb-md ul,\n.kb-md ol {\n  margin: 0.7em 0;\n  padding-left: 1.6em;\n}\n.kb-md li {\n  margin: 0.24em 0;\n}\n.kb-md li > ul,\n.kb-md li > ol {\n  margin: 0.2em 0;\n}\n.kb-md li.task-list-item {\n  list-style: none;\n  margin-left: -1.35em;\n}\n.kb-md li.task-list-item input {\n  margin-right: 6px;\n  vertical-align: middle;\n  accent-color: var(--kb-brand);\n  width: 13px;\n  height: 13px;\n}\n.kb-md ul.contains-task-list,\n.kb-md ol.contains-task-list {\n  list-style: none;\n  padding-left: 1.1em;\n}\n.kb-md blockquote {\n  margin: 0.8em 0;\n  padding: 0.1em 1em;\n  color: var(--kb-fg-2);\n  border-left: 3px solid var(--kb-border-2);\n  background: transparent;\n}\n.kb-md code {\n  font-family: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);\n  font-size: 0.86em;\n  background: var(--kb-inline-code);\n  padding: 0.15em 0.36em;\n  border-radius: 4px;\n}\n.kb-md pre {\n  margin: 0.9em 0;\n  padding: 12px 14px;\n  background: var(--kb-code-bg);\n  border-radius: var(--kb-radius-sm);\n  overflow-x: auto;\n  line-height: 1.55;\n}\n.kb-md pre code {\n  background: transparent;\n  padding: 0;\n  font-size: 12.5px;\n  border-radius: 0;\n}\n.kb-md table {\n  display: block;\n  width: max-content;\n  max-width: 100%;\n  overflow: auto;\n  border-collapse: collapse;\n  margin: 0.9em 0;\n  font-size: 13px;\n}\n.kb-md th,\n.kb-md td {\n  border: 1px solid var(--kb-border-2);\n  padding: 6px 11px;\n}\n.kb-md th {\n  background: var(--kb-bg-2);\n  font-weight: 600;\n}\n.kb-md tr:nth-child(2n) td {\n  background: var(--kb-bg-2);\n}\n.kb-md hr {\n  height: 1px;\n  border: 0;\n  background: var(--kb-border);\n  margin: 1.6em 0;\n}\n.kb-md img {\n  max-width: 100%;\n  border-radius: 6px;\n}\n.kb-md .kb-cite {\n  display: inline-flex;\n  align-items: center;\n  height: 18px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--kb-border-2);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 11.5px;\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  vertical-align: 1px;\n  text-decoration: none;\n  cursor: pointer;\n}\n.kb-md .kb-cite:hover {\n  color: var(--kb-brand);\n  border-color: var(--kb-brand);\n  text-decoration: none;\n}\n.kb-md .kb-pagemark {\n  display: inline-block;\n  font-size: 10.5px;\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  color: var(--kb-fg-3);\n  border: 1px dashed var(--kb-border-2);\n  border-radius: 4px;\n  padding: 0 4px;\n  margin: 0 2px;\n  vertical-align: 1px;\n  user-select: none;\n}\n.kb-md .kb-footnote {\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n\n/* ---- 30-data.css ---- */\n/* 30-data.css —— 资料 / 笔记 / 学习线 / 搜索 视图布局\n * 只负责布局与卡片样式；Markdown 排版由 20-common.css 的 .kb-md 提供。\n * 所有颜色都走 CSS 变量并带 fallback，深色模式随 DSH 变量自动切换。\n */\n\n.kbx {\n  --kbx-fg: var(--kb-fg, var(--dsw-alias-label-primary, #1a1a1a));\n  --kbx-fg-2: var(--kb-fg-2, var(--dsw-alias-label-secondary, #4d4d4d));\n  --kbx-fg-3: var(--kb-fg-3, var(--dsw-alias-label-tertiary, #808080));\n  --kbx-bg-1: var(--kb-bg-1, var(--dsw-alias-bg-layer-1, #ffffff));\n  --kbx-bg-2: var(--kb-bg-2, var(--dsw-alias-bg-layer-2, #f5f5f5));\n  --kbx-bg-3: var(--kb-bg-3, var(--dsw-alias-bg-layer-3, #ededed));\n  --kbx-border: var(--kb-border, var(--dsw-alias-border-l1, #e6e6e6));\n  --kbx-border-2: var(--kb-border-2, var(--dsw-alias-border-l2, #d9d9d9));\n  --kbx-brand: var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n  --kbx-danger: var(--kb-danger, var(--dsw-alias-state-error-primary, #e02128));\n  --kbx-success: var(--kb-success, var(--dsw-alias-state-success-primary, #0d9458));\n  --kbx-warn: var(--kb-warn, var(--dsw-alias-state-warn-primary, #ff7500));\n  --kbx-hover: var(--kb-hover, rgba(0, 0, 0, 0.045));\n  --kbx-mono: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace);\n\n  min-width: 0;\n  font-size: 13px;\n  line-height: 1.6;\n  color: var(--kbx-fg);\n  overflow-x: hidden;\n}\n\n.kbx *,\n.kbx *::before,\n.kbx *::after {\n  box-sizing: border-box;\n}\n\n/* 四个视图的根容器，统一允许收缩，避免窄屏把父级撑宽 */\n.kbx-sources,\n.kbx-notes,\n.kbx-lines,\n.kbx-search {\n  min-width: 0;\n}\n\n/* ---------- 工具条 ---------- */\n\n.kbx-toolbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 12px;\n}\n\n.kbx-tool {\n  flex: 1 1 170px;\n  min-width: 140px;\n}\n\n.kbx-tool-narrow {\n  flex: 0 0 136px;\n}\n\n.kbx-toolbar-plain {\n  align-items: flex-start;\n}\n\n.kbx-toolbar-title {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n.kbx-title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n  line-height: 1.4;\n}\n\n.kbx-toolbar-title .kbx-muted {\n  font-size: 12px;\n}\n\n.kbx-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-toolbar .kb-input,\n.kbx-toolbar .kb-select {\n  height: 30px;\n}\n\n.kbx-spacer {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n.kbx-muted {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-mono {\n  font-family: var(--kbx-mono);\n  font-size: 11.5px;\n}\n\n.kbx-pad {\n  padding: 12px 4px;\n}\n\n.kbx-hint {\n  margin: 8px 0 0;\n  padding: 8px 10px;\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n  line-height: 1.6;\n}\n\n.kbx-hint-list {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  margin: 0 0 10px;\n  padding: 0;\n  font-size: 12px;\n}\n\n/* ---------- 上传 ---------- */\n\n.kbx-drop {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  margin-bottom: 12px;\n  padding: 12px 14px;\n  border: 1px dashed var(--kbx-border-2);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-drop-active {\n  border-color: var(--kbx-brand);\n  background: var(--kbx-hover);\n}\n\n.kbx-drop-icon {\n  display: flex;\n  flex: none;\n  color: var(--kbx-brand);\n}\n\n.kbx-drop-text {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-size: 12.5px;\n  line-height: 1.5;\n}\n\n.kbx-drop-text .kbx-muted {\n  font-size: 11.5px;\n}\n\n.kbx-uploads {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-bottom: 12px;\n}\n\n.kbx-upload {\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-upload-main {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  font-size: 12.5px;\n}\n\n.kbx-upload-name {\n  min-width: 0;\n  max-width: 100%;\n  overflow: hidden;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-upload-state {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-upload-state.is-err {\n  color: var(--kbx-danger);\n}\n\n.kbx-upload-error {\n  margin-top: 4px;\n  color: var(--kbx-danger);\n  font-size: 12px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-upload-actions {\n  display: flex;\n  gap: 8px;\n  margin-top: 6px;\n}\n\n.kbx-progress {\n  height: 5px;\n  margin-top: 8px;\n  overflow: hidden;\n  border-radius: 3px;\n  background: var(--kbx-bg-3);\n}\n\n.kbx-progress-bar {\n  height: 100%;\n  border-radius: 3px;\n  background: var(--kbx-brand);\n  transition: width 0.2s ease;\n}\n\n.kbx-progress-bar-indet {\n  width: 35%;\n  animation: kbx-indet 1.1s ease-in-out infinite;\n}\n\n@keyframes kbx-indet {\n  0% {\n    transform: translateX(-100%);\n  }\n  100% {\n    transform: translateX(300%);\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .kbx-progress-bar-indet {\n    width: 100%;\n    opacity: 0.5;\n    animation: none;\n  }\n}\n\n/* ---------- 左右分栏 ---------- */\n\n.kbx-split {\n  display: grid;\n  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);\n  gap: 16px;\n  align-items: start;\n}\n\n.kbx-notes .kbx-split {\n  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);\n}\n\n.kbx-pane {\n  min-width: 0;\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-listpane {\n  display: flex;\n  flex-direction: column;\n}\n\n.kbx-list {\n  max-height: 62vh;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.kbx-reader {\n  min-height: 240px;\n}\n\n.kbx-reader-inner,\n.kbx-note,\n.kbx-note-edit,\n.kbx-line-detail {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kbx-line-detail {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n/* ---------- 列表行 ---------- */\n\n.kbx-row {\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-row:last-child {\n  border-bottom: none;\n}\n\n.kbx-row:hover {\n  background: var(--kbx-hover);\n}\n\n.kbx-row:focus-visible {\n  box-shadow: inset 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-row-active {\n  background: var(--kbx-hover);\n  box-shadow: inset 3px 0 0 var(--kbx-brand);\n}\n\n.kbx-row-top {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n}\n\n.kbx-row-title {\n  display: -webkit-box;\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  font-weight: 600;\n  font-size: 13px;\n  line-height: 1.45;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n}\n\n.kbx-row-actions {\n  flex: none;\n  opacity: 0;\n  transition: opacity 0.12s ease;\n}\n\n.kbx-row:hover .kbx-row-actions,\n.kbx-row:focus-within .kbx-row-actions,\n.kbx-row-active .kbx-row-actions {\n  opacity: 1;\n}\n\n.kbx-row-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 8px;\n  margin-top: 4px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-row-time {\n  margin-left: auto;\n}\n\n.kbx-row-tags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  margin-top: 6px;\n}\n\n/* ---------- 阅读器 ---------- */\n\n.kbx-reader-head {\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kbx-border);\n  background: var(--kbx-bg-1);\n}\n\n.kbx-reader-top {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n.kbx-reader-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 15px;\n  line-height: 1.45;\n  overflow-wrap: anywhere;\n}\n\n.kbx-meta-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 10px;\n  margin-top: 8px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-meta-chip {\n  display: inline-flex;\n  align-items: center;\n  height: 20px;\n  padding: 0 6px;\n  overflow: hidden;\n  border-radius: 4px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-page-jump {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  margin-left: auto;\n}\n\n.kbx-page-jump .kb-input {\n  width: 72px;\n  height: 24px;\n  padding: 0 6px;\n  font-size: 12px;\n}\n\n.kbx-page-jump .kbx-page-input {\n  width: 72px;\n  height: 24px;\n}\n\n.kbx-page-jump .kb-btn {\n  height: 24px;\n}\n\n.kbx-page-jump .kbx-muted {\n  font-size: 11.5px;\n  white-space: nowrap;\n}\n\n.kbx-reader-body {\n  min-width: 0;\n  max-height: 62vh;\n  padding: 16px 20px 24px;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n/* 阅读行宽：GitHub 风格正文最大宽度，但不改 .kb-md 自身排版 */\n.kbx-reader-body .kb-md {\n  max-width: 860px;\n}\n\n.kbx-reader-body .kb-md > :first-child {\n  margin-top: 0;\n}\n\n.kbx-reader-body .kb-md > :last-child {\n  margin-bottom: 0;\n}\n\n/* ---------- 引用 chip ---------- */\n\n.kbx-chip-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n  font-size: 12px;\n}\n\n.kbx-cite-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  max-width: 100%;\n  height: 22px;\n  padding: 0 7px;\n  overflow: hidden;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 4px;\n  background: transparent;\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.kbx-cite-chip:hover {\n  border-color: var(--kbx-brand);\n  color: var(--kbx-brand);\n}\n\n/* ---------- 笔记编辑 ---------- */\n\n.kbx-note-edit .kb-tabs {\n  padding: 0 16px;\n  border-bottom: 1px solid var(--kbx-border);\n}\n\n.kbx-editor {\n  min-height: 46vh;\n}\n\n.kbx-preview {\n  padding: 4px 0 12px;\n}\n\n.kbx-form-row {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 0 12px;\n}\n\n.kbx-form-actions {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  margin-top: 8px;\n}\n\n.kbx-new-note {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kbx-alert {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  margin: 10px 0;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 8px;\n  background: var(--kbx-bg-1);\n  font-size: 12.5px;\n  line-height: 1.6;\n}\n\n.kbx-alert-danger {\n  border-color: var(--kbx-danger);\n}\n\n.kbx-alert-body {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.kbx-line-detail > .kbx-alert,\n.kbx-reader-inner > .kbx-alert {\n  margin: 12px 16px 0;\n}\n\n/* ---------- 学习线 ---------- */\n\n.kbx-line-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}\n\n.kbx-line-card {\n  min-width: 0;\n  padding: 14px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-line-card:hover {\n  border-color: var(--kbx-border-2);\n}\n\n.kbx-line-card:focus-visible {\n  box-shadow: 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-line-card-active {\n  border-color: var(--kbx-brand);\n}\n\n.kbx-line-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.kbx-line-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 14px;\n  line-height: 1.4;\n  overflow-wrap: anywhere;\n}\n\n.kbx-line-current {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n  font-size: 12px;\n}\n\n.kbx-line-counts {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  margin-top: 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-line-foot {\n  margin-top: 8px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-block {\n  padding: 12px 0 4px;\n  border-top: 1px solid var(--kbx-border);\n}\n\n.kbx-block:first-child {\n  padding-top: 0;\n  border-top: none;\n}\n\n.kbx-block-title {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 8px;\n  margin: 0 0 8px;\n  font-weight: 600;\n  font-size: 13px;\n}\n\n.kbx-block-note {\n  color: var(--kbx-fg-3);\n  font-weight: 400;\n  font-size: 11.5px;\n}\n\n.kbx-text {\n  margin: 0;\n  font-size: 13px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n  white-space: pre-wrap;\n}\n\n.kbx-items {\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.kbx-item {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 0;\n  border-bottom: 1px dashed var(--kbx-border);\n}\n\n.kbx-item:last-child {\n  border-bottom: none;\n}\n\n.kbx-item-main {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-size: 12.5px;\n  line-height: 1.6;\n  overflow-wrap: anywhere;\n}\n\n.kbx-item-sub {\n  flex: none;\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n.kbx-current {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n}\n\n.kbx-current-main {\n  min-width: 0;\n}\n\n.kbx-milestones {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kbx-milestone {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n}\n\n.kbx-milestone .kb-icon {\n  flex: none;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-milestone-done {\n  color: var(--kbx-fg);\n}\n\n.kbx-milestone-done .kb-icon {\n  color: var(--kbx-success);\n}\n\n.kbx-session {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n/* ---------- 学习线追加 ---------- */\n\n.kbx-append {\n  margin-top: 4px;\n}\n\n.kbx-append .kb-tabs {\n  margin-bottom: 10px;\n}\n\n.kbx-append-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-append-text {\n  flex: 1 1 240px;\n  min-width: 160px;\n}\n\n.kbx-append-date {\n  flex: 0 0 154px;\n}\n\n.kbx-append-date .kb-input {\n  height: 30px;\n}\n\n.kbx-append-hint {\n  margin-top: 6px;\n  font-size: 11.5px;\n}\n\n/* ---------- 搜索 ---------- */\n\n.kbx-search-head {\n  margin-bottom: 14px;\n}\n\n.kbx-search-form {\n  display: flex;\n  gap: 8px;\n  margin-bottom: 10px;\n}\n\n.kbx-search-form .kb-input {\n  flex: 1 1 auto;\n  height: 34px;\n}\n\n.kbx-search-form .kb-btn {\n  height: 34px;\n}\n\n.kbx-search-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-results {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.kbx-result {\n  min-width: 0;\n  padding: 12px 14px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-result:hover {\n  border-color: var(--kbx-border-2);\n}\n\n.kbx-result:focus-visible {\n  box-shadow: 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-result-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-result-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 13.5px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-result-sub {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  margin-top: 4px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-snippet {\n  margin: 8px 0 0;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n  white-space: pre-wrap;\n}\n\n.kbx-result-foot {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px 12px;\n  margin-top: 10px;\n}\n\n.kbx-cite-badge {\n  display: inline-flex;\n  align-items: center;\n  height: 22px;\n  padding: 0 8px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 4px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.kbx-cite-badge:hover {\n  border-color: var(--kbx-brand);\n  color: var(--kbx-brand);\n}\n\n.kbx-pagemark {\n  display: inline-block;\n  padding: 0 4px;\n  margin: 0 2px;\n  border: 1px dashed var(--kbx-border-2);\n  border-radius: 4px;\n  color: var(--kbx-fg-3);\n  font-family: var(--kbx-mono);\n  font-size: 10.5px;\n  vertical-align: 1px;\n}\n\n.kb-md .kb-pagemark.kbx-pagemark-hit {\n  border-style: solid;\n  border-color: var(--kbx-brand);\n  background: var(--kbx-hover);\n  color: var(--kbx-brand);\n}\n\n.kb-md h1.kbx-heading-hit,\n.kb-md h2.kbx-heading-hit,\n.kb-md h3.kbx-heading-hit,\n.kb-md h4.kbx-heading-hit,\n.kb-md h5.kbx-heading-hit,\n.kb-md h6.kbx-heading-hit {\n  background: var(--kbx-hover);\n  border-radius: var(--kbx-radius-sm, 4px);\n  box-shadow: 0 0 0 4px var(--kbx-hover);\n}\n\n.kbx-score {\n  display: flex;\n  flex: 1 1 200px;\n  align-items: center;\n  gap: 8px;\n  min-width: 180px;\n  max-width: 320px;\n}\n\n.kbx-score-track {\n  flex: 1 1 auto;\n  height: 4px;\n  overflow: hidden;\n  border-radius: 2px;\n  background: var(--kbx-bg-3);\n}\n\n.kbx-score-bar {\n  height: 100%;\n  border-radius: 2px;\n  background: var(--kbx-brand);\n}\n\n.kbx-score-num {\n  flex: none;\n  color: var(--kbx-fg-3);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n}\n\n.kbx-preview {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-preview .kbx-reader-body {\n  max-height: 58vh;\n}\n\n/* ---------- 资料管理列表 ---------- */\n\n.kbx-doc-stats {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin: -2px 0 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-doc-stat-dot {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-doc-stat-failed {\n  color: var(--kbx-danger);\n}\n\n.kbx-doc-table {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-doc-thead,\n.kbx-doc-row {\n  display: grid;\n  grid-template-columns:\n    minmax(0, 2.4fr)\n    minmax(0, 1.3fr)\n    64px\n    70px\n    86px\n    92px\n    132px\n    44px;\n  align-items: center;\n  gap: 10px;\n}\n\n.kbx-doc-thead {\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n  font-weight: 600;\n  white-space: nowrap;\n}\n\n.kbx-doc-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  outline: none;\n  cursor: pointer;\n}\n\n.kbx-doc-row:last-child {\n  border-bottom: none;\n}\n\n.kbx-doc-row:hover {\n  background: var(--kbx-hover);\n}\n\n.kbx-doc-row:focus-visible {\n  box-shadow: inset 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-doc-row-active {\n  background: var(--kbx-bg-2);\n  box-shadow: inset 3px 0 0 var(--kbx-brand);\n}\n\n.kbx-doc-cell {\n  min-width: 0;\n  overflow: hidden;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-doc-titlecell {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n.kbx-doc-title {\n  overflow: hidden;\n  color: var(--kbx-fg);\n  font-size: 13px;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-doc-subtags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n.kbx-doc-time {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-doc-actions {\n  display: flex;\n  justify-content: flex-end;\n  align-items: center;\n  gap: 6px;\n}\n\n/* OCR 进行中：只占一行文字 + 转圈，避免按钮区跳动 */\n.kbx-doc-ocr-run {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 0 6px;\n  height: 22px;\n  border-radius: 6px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.kbx-doc-ocr-run svg {\n  animation: kbx-spin 1.1s linear infinite;\n}\n\n@keyframes kbx-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n.kbx-selected {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  margin: 0 0 10px;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-2);\n}\n\n.kbx-selected-icon {\n  display: inline-flex;\n  flex: none;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-selected-main {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.kbx-selected-title {\n  overflow: hidden;\n  color: var(--kbx-fg);\n  font-size: 13px;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-selected-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 10px;\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n/* ---------- 原文预览弹层 ---------- */\n\n.kbx-doc-preview {\n  min-width: 0;\n}\n\n.kbx-preview-body {\n  max-height: 60vh;\n  margin-top: 8px;\n  padding: 2px 2px 12px;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.kbx-preview-body .kb-md {\n  max-width: 860px;\n  margin: 0 auto;\n}\n\n.kbx-preview-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n}\n\n/* ---------- 窄屏 ---------- */\n\n@media (max-width: 900px) {\n  .kbx-split,\n  .kbx-notes .kbx-split {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-list {\n    max-height: none;\n  }\n\n  .kbx-reader-body {\n    max-height: none;\n  }\n\n  .kbx-line-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-row-actions {\n    opacity: 1;\n  }\n\n  .kbx-form-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-page-jump {\n    margin-left: 0;\n  }\n\n  .kbx-doc-thead {\n    display: none;\n  }\n\n  .kbx-doc-row {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n    gap: 6px 12px;\n    padding: 12px;\n  }\n\n  .kbx-doc-titlecell {\n    grid-column: 1 / -1;\n  }\n\n  .kbx-doc-cell {\n    overflow: visible;\n    white-space: normal;\n  }\n\n  .kbx-doc-cell::before {\n    content: attr(data-label) \"：\";\n    margin-right: 4px;\n    color: var(--kbx-fg-3);\n    font-size: 11.5px;\n  }\n\n  .kbx-doc-titlecell::before,\n  .kbx-doc-actions::before {\n    display: none;\n  }\n\n  .kbx-doc-actions {\n    justify-content: flex-start;\n  }\n}\n\n@media (max-width: 640px) {\n  .kbx-tool {\n    flex: 1 1 100%;\n  }\n\n  .kbx-tool-narrow {\n    flex: 1 1 calc(50% - 4px);\n  }\n\n  .kbx-toolbar .kbx-actions {\n    width: 100%;\n    justify-content: flex-end;\n  }\n\n  .kbx-search-form {\n    flex-wrap: wrap;\n  }\n\n  .kbx-search-form .kb-btn {\n    flex: 1 1 100%;\n  }\n\n  .kbx-upload-name {\n    width: 100%;\n  }\n\n  .kbx-append-date {\n    flex: 1 1 100%;\n  }\n\n  .kbx-reader-body {\n    padding: 12px 14px 20px;\n  }\n\n  .kbx-reader-head {\n    padding: 10px 12px;\n  }\n\n  .kbx-doc-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-doc-titlecell {\n    grid-column: auto;\n  }\n\n  .kbx-selected {\n    align-items: flex-start;\n  }\n\n  .kbx-preview-body {\n    max-height: none;\n  }\n\n  .kbx-preview-foot {\n    flex-wrap: wrap;\n  }\n}\n\n/* P2-06：列表窗口的「加载更多」条 —— 明说还剩多少条，不做静默截断 */\n.kbx-loadmore {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  padding: 10px 12px 14px;\n}\n\n/* ---- 40-shell.css ---- */\n/* 知识管家 · 面板外壳布局\n * 依赖 20-common.css 在 .kb-root 上定义的 --kb-* 变量；这里只做结构、间距与响应式。\n * 颜色一律经 var()（fallback 也走设计 token），深色模式由 DSH 变量自动切换。\n */\n\n.kb-shell {\n  --sh-fg: var(--kb-fg, var(--dsw-alias-label-primary, #1a1a1a));\n  --sh-fg2: var(--kb-fg-2, var(--dsw-alias-label-secondary, #4d4d4d));\n  --sh-fg3: var(--kb-fg-3, var(--dsw-alias-label-tertiary, #808080));\n  --sh-bg: var(--kb-bg, var(--dsw-alias-bg-base, #ffffff));\n  --sh-bg1: var(--kb-bg-1, var(--dsw-alias-bg-layer-1, #ffffff));\n  --sh-bg2: var(--kb-bg-2, var(--dsw-alias-bg-layer-2, #f5f5f5));\n  --sh-bg3: var(--kb-bg-3, var(--dsw-alias-bg-layer-3, #f0f0f0));\n  --sh-border: var(--kb-border, var(--dsw-alias-border-l1, #e6e6e6));\n  --sh-border2: var(--kb-border-2, var(--dsw-alias-border-l2, #d9d9d9));\n  --sh-brand: var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n  --sh-danger: var(--kb-danger, var(--dsw-alias-state-error-primary, #e02128));\n  --sh-success: var(--kb-success, var(--dsw-alias-state-success-primary, #0d9458));\n  --sh-warn: var(--kb-warn, var(--dsw-alias-state-warn-primary, #d97706));\n  --sh-hover: var(--kb-hover, var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04)));\n  --sh-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n  overflow: hidden;\n}\n\n/* ---------- 顶部条 ---------- */\n\n.kb-topbar {\n  position: sticky;\n  top: 0;\n  z-index: 20;\n  flex: 0 0 52px;\n  height: 52px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 0 12px;\n  border-bottom: 1px solid var(--sh-border);\n  background: var(--sh-bg);\n}\n\n.kb-topbar-title {\n  font-size: 14px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  max-width: 180px;\n}\n\n.kb-topbar-spacer {\n  flex: 1 1 auto;\n  min-width: 8px;\n}\n\n.kb-topbar-field {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n  flex: 0 1 auto;\n}\n\n.kb-topbar-field .kb-select {\n  width: auto;\n  min-width: 118px;\n  max-width: 176px;\n}\n\n.kb-topbar-field-coll .kb-select {\n  min-width: 136px;\n  max-width: 220px;\n}\n\n.kb-nav-toggle {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex: 0 0 auto;\n  width: 28px;\n  height: 28px;\n  padding: 0;\n  border: 0;\n  border-radius: 7px;\n  background: transparent;\n  color: var(--sh-fg2);\n  cursor: pointer;\n}\n\n.kb-nav-toggle:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg);\n}\n\n.kb-nav-toggle:focus-visible,\n.kb-search-trigger:focus-visible,\n.kb-nav-item:focus-visible,\n.kb-quick:focus-visible {\n  outline: 2px solid var(--sh-brand);\n  outline-offset: 1px;\n}\n\n.kb-search-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex: 0 0 auto;\n  height: 28px;\n  padding: 0 9px;\n  border: 1px solid var(--sh-border2);\n  border-radius: 7px;\n  background: var(--sh-bg1);\n  color: var(--sh-fg3);\n  font: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kb-search-trigger:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg2);\n}\n\n.kb-kbd {\n  font-family: var(--sh-mono);\n  font-size: 10.5px;\n  line-height: 1.5;\n  padding: 0 4px;\n  border: 1px solid var(--sh-border2);\n  border-radius: 4px;\n  color: var(--sh-fg3);\n  background: var(--sh-bg2);\n}\n\n.kb-vh {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n/* ---------- 主体 / 导航 ---------- */\n\n.kb-shell-body {\n  position: relative;\n  display: flex;\n  flex: 1 1 auto;\n  min-height: 0;\n}\n\n.kb-nav {\n  flex: 0 0 188px;\n  width: 188px;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  padding: 8px 8px 10px;\n  border-right: 1px solid var(--sh-border);\n  background: var(--sh-bg);\n  overflow-y: auto;\n}\n\n.kb-nav-item {\n  display: flex;\n  align-items: center;\n  gap: 9px;\n  width: 100%;\n  height: 32px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: var(--kb-radius-sm, 8px);\n  background: transparent;\n  color: var(--sh-fg2);\n  font: inherit;\n  font-size: 13px;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-nav-item:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg);\n}\n\n.kb-nav-active {\n  background: var(--sh-hover);\n  color: var(--sh-brand);\n  font-weight: 600;\n}\n\n.kb-nav-label {\n  flex: 1 1 auto;\n  min-width: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kb-nav-foot {\n  margin-top: auto;\n  padding: 10px 10px 0;\n  border-top: 1px solid var(--sh-border);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-nav-foot-text {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kb-nav-ver {\n  font-family: var(--sh-mono);\n  font-size: 10.5px;\n  opacity: 0.85;\n}\n\n.kb-content {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  background: var(--sh-bg);\n}\n\n.kb-content-inner {\n  max-width: 1040px;\n  margin: 0 auto;\n  padding: 20px 24px 40px;\n}\n\n/* ---------- 屏头 / 通用行 ---------- */\n\n.kb-screen {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kb-screen-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 14px;\n}\n\n.kb-screen-title {\n  margin: 0;\n  font-size: 17px;\n  font-weight: 600;\n  line-height: 1.4;\n  color: var(--sh-fg);\n}\n\n.kb-screen-sub {\n  margin: 3px 0 0;\n  font-size: 12.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-row {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n}\n\n.kb-row-gap {\n  gap: 8px;\n}\n\n.kb-row-wrap {\n  flex-wrap: wrap;\n}\n\n.kb-row-between {\n  justify-content: space-between;\n}\n\n.kb-row-end {\n  justify-content: flex-end;\n}\n\n.kb-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n}\n\n.kb-muted {\n  margin: 6px 0;\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg3);\n}\n\n.kb-inline-block {\n  display: inline-block;\n  margin-left: 6px;\n}\n\n.kb-mono {\n  font-family: var(--sh-mono);\n  font-size: 11.5px;\n  line-height: 1.6;\n  color: var(--sh-fg2);\n  word-break: break-all;\n}\n\n.kb-code {\n  font-family: var(--sh-mono);\n  font-size: 12px;\n  padding: 2px 6px;\n  border-radius: 6px;\n  background: var(--kb-inline-code, var(--sh-bg2));\n  color: var(--sh-fg2);\n  word-break: break-all;\n}\n\n/* ---------- 概览：统计 ---------- */\n\n.kb-stats {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 12px;\n  margin-bottom: 16px;\n}\n\n.kb-stat {\n  min-width: 0;\n  padding: 12px 14px;\n  border: 1px solid var(--sh-border);\n  border-radius: var(--kb-radius, 12px);\n  background: var(--sh-bg1);\n}\n\n.kb-stat-label {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n  color: var(--sh-fg3);\n}\n\n.kb-stat-num {\n  margin-top: 4px;\n  font-size: 22px;\n  font-weight: 600;\n  line-height: 1.3;\n  color: var(--sh-fg);\n  font-variant-numeric: tabular-nums;\n}\n\n.kb-stat-note {\n  margin-top: 2px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* ---------- 概览：collection 行 / 快捷卡片 ---------- */\n\n.kb-coll-row,\n.kb-store-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 12px 0;\n  border-top: 1px solid var(--sh-border);\n}\n\n.kb-coll-row:first-child,\n.kb-store-row:first-child {\n  padding-top: 0;\n  border-top: 0;\n}\n\n.kb-store-list {\n  display: flex;\n  flex-direction: column;\n}\n\n.kb-coll-main,\n.kb-store-main,\n.kb-index-main {\n  flex: 1 1 auto;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.kb-coll-name,\n.kb-store-name {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  word-break: break-all;\n}\n\n.kb-coll-desc {\n  font-size: 12.5px;\n  line-height: 1.6;\n  color: var(--sh-fg2);\n}\n\n.kb-coll-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-quick-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 10px;\n}\n\n.kb-quick {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  padding: 12px 14px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n  color: var(--sh-fg);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-quick:hover {\n  background: var(--sh-hover);\n  border-color: var(--sh-border2);\n}\n\n.kb-quick-title {\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kb-quick-desc {\n  font-size: 11.5px;\n  line-height: 1.55;\n  color: var(--sh-fg3);\n}\n\n/* ---------- 设置：表单 / 校验结果 ---------- */\n\n.kb-subform {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 14px;\n  padding: 14px;\n  border: 1px dashed var(--sh-border2);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-subform-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n}\n\n.kb-form-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}\n\n.kb-form-actions {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n/* 路径输入 + 「选择目录…」按钮；选择框不可用时的提示挂在该行下方 */\n.kb-path-row {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n}\n\n.kb-path-row .kb-path-input {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n.kb-path-row > .kb-btn {\n  flex: 0 0 auto;\n  white-space: nowrap;\n}\n\n.kb-pick-err {\n  margin-top: 6px;\n  font-size: 12px;\n  line-height: 1.6;\n  color: var(--sh-danger);\n}\n\n.kb-coll-list {\n  display: flex;\n  flex-direction: column;\n}\n\n.kb-inspect {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n}\n\n.kb-note {\n  padding: 10px 12px;\n  border: 1px solid var(--sh-border2);\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--sh-bg2);\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg2);\n}\n\n.kb-secret-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.kb-secret-row .kb-input {\n  flex: 1 1 auto;\n  width: auto;\n  min-width: 0;\n}\n\n.kb-test-result {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-model-block {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kb-model-label {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--sh-fg3);\n}\n\n.kb-model-select {\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n/* 换模型后的「索引已过期」提示：左侧色条强调，不新造颜色 */\n.kb-note-warn {\n  border-color: var(--kb-warn, var(--dsw-alias-state-warn-primary, #d97706));\n  border-left-width: 3px;\n}\n\n/* 概览里的「任务进行中」提示条：跟警告条区分开，用品牌色左边线。 */\n.kb-run-note {\n  border-left: 3px solid var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n}\n\n.kb-run-note .kb-form-actions {\n  margin-top: 2px;\n}\n.kb-switch-row {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  cursor: pointer;\n  user-select: none;\n}\n\n/* 概览的「还有资料库没有向量」提示：整块可点，键盘可达 */\n.kb-note-link {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  width: 100%;\n  font-family: inherit;\n  font-size: 12.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-note-link:hover {\n  border-color: var(--sh-warn);\n}\n\n.kb-note-link-strong {\n  font-weight: 600;\n  color: var(--sh-warn);\n}\n\n/* ---------- 设置：索引维护 ---------- */\n\n.kb-index-list {\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  overflow: hidden;\n}\n\n.kb-index-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 12px;\n  border-top: 1px solid var(--sh-border);\n}\n\n.kb-index-row:first-child {\n  border-top: 0;\n}\n\n.kb-index-actions {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n/* 向量覆盖率：缺向量时用 warn 色提示（颜色只走变量） */\n.kb-vector-meta {\n  color: var(--sh-fg3);\n}\n\n.kb-vector-meta-warn {\n  color: var(--sh-warn);\n}\n\n.kb-job {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-job-state {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--sh-fg);\n}\n\n.kb-progress {\n  height: 6px;\n  border-radius: 999px;\n  background: var(--sh-bg3);\n  overflow: hidden;\n}\n\n.kb-progress-bar {\n  height: 100%;\n  min-width: 2px;\n  border-radius: 999px;\n  background: var(--sh-brand);\n  transition: width 0.25s ease;\n}\n\n.kb-progress-bar-err {\n  background: var(--sh-danger);\n}\n\n/* ---------- 搜索 ---------- */\n\n.kb-search-box {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.kb-search-icon {\n  display: inline-flex;\n  flex: 0 0 auto;\n  color: var(--sh-fg3);\n}\n\n.kb-search-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 34px;\n}\n\n.kb-search-result {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n}\n\n.kb-result-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  word-break: break-word;\n}\n\n.kb-snippet {\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg2);\n  word-break: break-word;\n}\n\n/* ---------- 响应式 ---------- */\n\n/* 桌面：手动折叠为图标条 */\n@media (min-width: 900px) {\n  .kb-shell--collapsed .kb-nav {\n    flex-basis: 56px;\n    width: 56px;\n    padding: 8px 6px;\n  }\n\n  .kb-shell--collapsed .kb-nav-item {\n    justify-content: center;\n    padding: 0;\n  }\n\n  .kb-shell--collapsed .kb-nav-label,\n  .kb-shell--collapsed .kb-nav-foot-text {\n    display: none;\n  }\n}\n\n/* 窄屏：导航固定为图标条；kb-shell--drawer 时以抽屉形式覆盖展开 */\n@media (max-width: 899px) {\n  .kb-nav {\n    flex: 0 0 56px;\n    width: 56px;\n    padding: 8px 6px;\n  }\n\n  .kb-nav-item {\n    justify-content: center;\n    padding: 0;\n  }\n\n  .kb-nav-label {\n    display: none;\n  }\n\n  .kb-nav-foot {\n    display: none;\n  }\n\n  .kb-shell--drawer .kb-nav {\n    position: absolute;\n    top: 0;\n    bottom: 0;\n    left: 0;\n    z-index: 30;\n    width: 188px;\n    flex-basis: 188px;\n    padding: 8px;\n    border-right: 1px solid var(--sh-border);\n    background: var(--sh-bg1);\n    box-shadow: 6px 0 20px var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.18));\n    overflow-y: auto;\n  }\n\n  .kb-shell--drawer .kb-nav-item {\n    justify-content: flex-start;\n    padding: 0 10px;\n  }\n\n  .kb-shell--drawer .kb-nav-label {\n    display: inline;\n  }\n\n  .kb-shell--drawer .kb-nav-foot {\n    display: flex;\n  }\n\n  .kb-content-inner {\n    padding: 16px 14px 32px;\n  }\n\n  .kb-topbar-title {\n    max-width: 120px;\n  }\n}\n\n@media (max-width: 720px) {\n  .kb-stats {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n\n  .kb-quick-grid,\n  .kb-form-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n/* 更窄：顶栏换行成两行 */\n@media (max-width: 640px) {\n  .kb-topbar {\n    flex-wrap: wrap;\n    flex-basis: auto;\n    height: auto;\n    min-height: 52px;\n    padding: 6px 10px;\n    row-gap: 6px;\n  }\n\n  .kb-topbar-title {\n    max-width: 100px;\n  }\n\n  .kb-topbar-field:not(.kb-topbar-field-coll) {\n    display: none;\n  }\n\n  .kb-topbar-field-coll .kb-select {\n    min-width: 108px;\n    max-width: 150px;\n  }\n\n  .kb-search-trigger-label,\n  .kb-kbd {\n    display: none;\n  }\n\n  .kb-search-trigger {\n    padding: 0 7px;\n  }\n\n  .kb-screen-title {\n    font-size: 16px;\n  }\n}\n\n/* ---------- Agent 集成 ---------- */\n.kb-agent-rows {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n.kb-agent-rows .kb-switch-row {\n  align-items: flex-start;\n  gap: 10px;\n}\n.kb-agent-label {\n  font-weight: 500;\n  color: var(--kb-fg);\n}\n.kb-agent-foot {\n  margin: 12px 0 0;\n  line-height: 1.6;\n}\n\n/* 资料库删除的就地确认条：不用系统对话框，也不整屏遮罩 */\n.kb-coll-confirm {\n  margin-top: 8px;\n  padding: 10px 12px;\n  border: 1px solid var(--kb-danger-border, var(--dsw-alias-state-error-primary, #d93026));\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--kb-danger-bg, rgba(217, 48, 38, 0.06));\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  font-size: 12.5px;\n  line-height: 1.5;\n  color: var(--kb-fg, var(--dsw-alias-label-primary, #1f2328));\n}\n\n/* ---- 45-reader.css ---- */\n/* 知识管家 · 内嵌阅读器（P12）\n * 颜色一律走 .kb-root 提供的 --kb-* / 宿主 --dsw-alias-*，只有 PDF 纸面用 #fff；\n * 类名前缀 kbr-，避免和外壳、30-data 的样式互串。\n */\n\n/* ---------- 遮罩与面板 ---------- */\n.kbr-overlay {\n  position: fixed;\n  inset: 0;\n  z-index: 2147483000;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  justify-content: center;\n  padding: 24px;\n  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.45));\n}\n\n.kbr-panel {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  max-width: 1180px;\n  height: 100%;\n  max-height: 92vh;\n  min-height: 0;\n  overflow: hidden;\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.24);\n}\n\n/* ---------- 顶部工具条 ---------- */\n.kbr-bar {\n  flex: none;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--kb-border);\n  background: var(--kb-bg-1);\n}\n\n.kbr-bar-title {\n  flex: 1 1 320px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  color: var(--kb-fg-2);\n}\n\n.kbr-bar-name {\n  max-width: 46vw;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--kb-fg);\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kbr-bar-page {\n  flex: none;\n  padding: 1px 8px;\n  border: 1px solid var(--kb-border);\n  border-radius: 999px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbr-bar-tools {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n/* ---------- 页码输入 ---------- */\n.kbr-page-jump {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n  white-space: nowrap;\n}\n\n.kbr-page-jump > .kbr-page-input.kb-input {\n  width: 56px;\n  height: 24px;\n  padding: 0 4px;\n  text-align: center;\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbr-total {\n  font-variant-numeric: tabular-nums;\n}\n\n/* ---------- 阅读模式切换 ---------- */\n.kbr-seg {\n  flex: none;\n  display: inline-flex;\n  overflow: hidden;\n  border: 1px solid var(--kb-border-2);\n  border-radius: var(--kb-radius-sm);\n  background: var(--kb-bg-2);\n}\n\n.kbr-seg-btn {\n  height: 24px;\n  padding: 0 9px;\n  border: 0;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-family: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kbr-seg-btn:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n.kbr-seg-on,\n.kbr-seg-on:hover {\n  background: var(--kb-brand);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n}\n\n.kbr-close {\n  flex: none;\n}\n\n/* ---------- 标签栏 ---------- */\n.kbr-tabs {\n  flex: none;\n  display: flex;\n  align-items: flex-end;\n  gap: 2px;\n  padding: 6px 8px 0;\n  overflow-x: auto;\n  overflow-y: hidden;\n  background: var(--kb-bg-2);\n  border-bottom: 1px solid var(--kb-border);\n  scrollbar-width: thin;\n}\n\n.kbr-tab {\n  position: relative;\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  max-width: 230px;\n  padding: 5px 6px 5px 10px;\n  border: 1px solid transparent;\n  border-bottom: 0;\n  border-radius: 8px 8px 0 0;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  cursor: pointer;\n  user-select: none;\n}\n\n.kbr-tab:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n.kbr-tab-active {\n  background: var(--kb-bg-1);\n  border-color: var(--kb-border);\n  color: var(--kb-fg);\n}\n\n.kbr-tab-active::after {\n  content: '';\n  position: absolute;\n  top: -1px;\n  left: 8px;\n  right: 8px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--kb-brand);\n}\n\n.kbr-tab-title {\n  max-width: 160px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbr-tab-chip {\n  flex: none;\n  padding: 0 4px;\n  border-radius: 4px;\n  background: var(--kb-bg-3);\n  color: var(--kb-fg-3);\n  font-size: 10px;\n  line-height: 16px;\n}\n\n.kbr-tab-close {\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  padding: 0;\n  border: 0;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--kb-fg-3);\n  cursor: pointer;\n}\n\n.kbr-tab-close:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n/* ---------- 阅读区 ---------- */\n.kbr-view {\n  position: relative;\n  flex: 1 1 auto;\n  min-height: 0;\n  background: var(--kb-bg-3);\n}\n\n.kbr-view-pdf {\n  display: flex;\n}\n\n.kbr-frame {\n  display: block;\n  width: 100%;\n  height: 100%;\n  border: 0;\n  background: #fff;\n}\n\n.kbr-view-page {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  overflow: auto;\n  padding: 16px;\n}\n\n.kbr-page-img {\n  display: block;\n  max-width: 100%;\n  height: auto;\n  border: 1px solid var(--kb-border);\n  border-radius: 2px;\n  background: #fff;\n  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);\n}\n\n/* ---------- 加载与失败 ---------- */\n.kbr-loading {\n  position: absolute;\n  inset: 0;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  padding: 24px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  text-align: center;\n}\n\n.kbr-loading-hint {\n  font-size: 12px;\n  color: var(--kb-fg-3);\n}\n\n.kbr-fail {\n  max-width: 440px;\n  margin: auto;\n  padding: 20px;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 10px;\n  color: var(--kb-fg-2);\n  text-align: center;\n}\n\n.kbr-fail-text {\n  line-height: 1.7;\n}\n\n/* ---------- 焦点与窄屏 ---------- */\n.kbr-tab:focus-visible,\n.kbr-tab-close:focus-visible,\n.kbr-seg-btn:focus-visible {\n  outline: 2px solid var(--kb-brand);\n  outline-offset: -2px;\n}\n\n@media (max-width: 900px) {\n  .kbr-bar-name {\n    max-width: 30vw;\n  }\n}\n\n@media (max-width: 720px) {\n  .kbr-overlay {\n    padding: 0;\n  }\n\n  .kbr-panel {\n    height: 100%;\n    max-height: none;\n    border: 0;\n    border-radius: 0;\n    box-shadow: none;\n  }\n\n  .kbr-bar {\n    gap: 6px;\n    padding: 6px 8px;\n  }\n\n  .kbr-bar-title {\n    flex-basis: 100%;\n  }\n\n  .kbr-bar-name {\n    max-width: 62vw;\n  }\n\n  .kbr-bar-tools {\n    width: 100%;\n    justify-content: flex-start;\n  }\n}\n\n@media (max-width: 640px) {\n  .kbr-bar-page {\n    display: none;\n  }\n\n  .kbr-nav-btn,\n  .kbr-skim-btn {\n    padding: 0 6px;\n  }\n\n  /* 只留图标，给页码输入和省空间让位 */\n  .kbr-nav-btn > span:last-child,\n  .kbr-skim-btn > span:last-child {\n    display: none;\n  }\n\n  .kbr-tab-title {\n    max-width: 110px;\n  }\n\n  .kbr-view-page {\n    padding: 8px;\n  }\n}\n\n/* ---- 46-agent.css ---- */\n/* 知识管家 · 对话页集成（P16-UI）\n * 三个面的样式都在 .kb-root 之内，因此 --kb-* 变量可用；\n * 尺寸都按「一行 / 一条」控制，避免挤压输入框与消息流。 */\n\n/* ---------- 面 A：输入框上方的一行状态条 ----------\n * 版式参照 dsh-bottom-info-bar：占对话内容宽度、居中、小字号、次要色、\n * `·` 分隔、数字加粗；常态一行，窄屏逐级收起次要字段（lg → md → sm），\n * 只在按钮区保留图标。刻意不加边框/底色，避免与底部插件叠成两层卡片。 */\n.kba-bar {\n  /* .kb-root 默认是「整屏面板」：这里必须抹平，否则会在输入框上方刷一块底色 */\n  display: block;\n  height: auto;\n  min-height: 0;\n  background: transparent;\n  width: var(--dsh-chat-content-width, 100%);\n  max-width: 100%;\n  margin: 0 auto;\n  padding: 0;\n  font-size: var(--dsh-content-font-size-secondary, 12px);\n  line-height: 18px;\n  color: var(--kb-fg-3);\n  font-variant-numeric: tabular-nums;\n  user-select: none;\n  -webkit-user-select: none;\n}\n.kba-bar-inner {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-wrap: wrap;\n  column-gap: 8px;\n  row-gap: 2px;\n  min-width: 0;\n  padding: 4px 2px 2px;\n}\n.kba-bar-lead {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex: 0 0 auto;\n  height: 20px;\n  margin-left: 0;\n  padding: 0 4px 0 2px;\n  border: 0;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-2);\n  font: inherit;\n  cursor: pointer;\n}\n.kba-bar-lead:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kba-bar-name {\n  font-weight: 600;\n}\n.kba-bar-dot {\n  display: inline-flex;\n  align-items: center;\n}\n.kba-bar-body {\n  display: inline-flex;\n  align-items: center;\n  /* 整行居中：body 不抢占剩余宽度，三组按内容宽度并排后整体居中 */\n  flex: 0 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  white-space: nowrap;\n}\n.kba-bar-chip {\n  padding: 0 6px;\n  border-radius: 999px;\n  border: 1px solid var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  max-width: 150px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  flex: 0 0 auto;\n}\n.kba-bar-chip[data-empty='true'] {\n  color: var(--kb-fg-3);\n}\n.kba-bar-meta {\n  white-space: nowrap;\n  flex: 0 0 auto;\n}\n.kba-bar-meta::before {\n  /* 分隔符跟着字段一起隐藏：窄屏收起某段时不会留下悬空的 `·` */\n  content: '·';\n  margin: 0 6px;\n  opacity: 0.7;\n}\n.kba-bar-meta b {\n  color: var(--kb-fg-2);\n  font-weight: 600;\n}\n.kba-bar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex: 0 0 auto;\n  /* 居中版式下不再把按钮推到最右侧，只留一点比 column-gap 更大的间隔 */\n  margin-left: 6px;\n}\n.kba-bar-act {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 6px;\n  border: 1px solid transparent;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-3);\n  font: inherit;\n  cursor: pointer;\n}\n.kba-bar-act:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n}\n.kba-bar-act-label {\n  display: inline;\n}\n@media (max-width: 1080px) {\n  .kba-bar-hide-lg {\n    display: none;\n  }\n}\n@media (max-width: 860px) {\n  .kba-bar-hide-md {\n    display: none;\n  }\n}\n@media (max-width: 680px) {\n  .kba-bar-act-label {\n    display: none;\n  }\n  .kba-bar-act {\n    padding: 0 4px;\n  }\n}\n@media (max-width: 560px) {\n  .kba-bar-hide-sm {\n    display: none;\n  }\n}\n\n/* ---------- 面 B：每条回答后的按钮 ---------- */\n.kba-msg-action {\n  display: inline-flex;\n  align-items: center;\n}\n.kba-msg-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 24px;\n  padding: 0 8px;\n  border-radius: 8px;\n  border: 1px solid transparent;\n  background: none;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n  line-height: 1;\n  cursor: pointer;\n}\n.kba-msg-btn:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n.kba-msg-btn.is-saved {\n  color: var(--kb-success);\n}\n\n/* ---------- 面 C：turn 尾提示条 ---------- */\n.kba-turn {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  margin: 6px 0 2px;\n  padding: 6px 10px;\n  border: 1px solid var(--kb-border);\n  border-left: 3px solid var(--kb-brand);\n  border-radius: 10px;\n  background: var(--kb-bg-1);\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kba-turn-text {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n/* ---------- 存笔记弹窗 ---------- */\n.kba-form {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n.kba-form-row {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 12px;\n}\n@media (max-width: 560px) {\n  .kba-form-row {\n    grid-template-columns: 1fr;\n  }\n}\n";
+    var __KB_CSS__ = "/* ---- 20-common.css ---- */\n/* 知识管家 · 共享样式\n * 颜色一律走 DSH 设计变量（--dsw-alias-*），第二个参数是浅色兜底；\n * 深色模式由宿主替换变量值，插件内不写 prefers-color-scheme。\n */\n\n/* 变量定义在 .kb-root 与 .kb-portal 上：弹窗/toast 会被 portal 到 document.body，\n * 落在 .kb-root 之外，不共用这一份就会「白底白字」（P16 面 B 保存按钮事故）。 */\n.kb-root,\n.kb-portal {\n  --kb-fg: var(--dsw-alias-label-primary, #1a1a1a);\n  --kb-fg-2: var(--dsw-alias-label-secondary, #4d4d4d);\n  --kb-fg-3: var(--dsw-alias-label-tertiary, #808080);\n  --kb-bg: var(--dsw-alias-bg-base, #ffffff);\n  --kb-bg-1: var(--dsw-alias-bg-layer-1, #ffffff);\n  --kb-bg-2: var(--dsw-alias-bg-layer-2, #f5f5f5);\n  --kb-bg-3: var(--dsw-alias-bg-layer-3, #f0f0f0);\n  --kb-border: var(--dsw-alias-border-l1, #e6e6e6);\n  --kb-border-2: var(--dsw-alias-border-l2, #d9d9d9);\n  --kb-brand: var(--dsw-alias-brand-primary, #1476ff);\n  --kb-hover: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04));\n  --kb-danger: var(--dsw-alias-state-error-primary, #e02128);\n  --kb-success: var(--dsw-alias-state-success-primary, #0d9458);\n  --kb-warn: var(--dsw-alias-state-warn-primary, #ff7500);\n  --kb-code-bg: var(--dsw-alias-markdown-code-block, var(--kb-bg-2));\n  --kb-inline-code: var(--dsw-alias-markdown-inline-code, var(--kb-bg-2));\n  --kb-radius: 12px;\n  --kb-radius-sm: 8px;\n  --kb-gap: 16px;\n}\n.kb-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  color: var(--kb-fg);\n  background: var(--kb-bg);\n  font-size: 13px;\n  line-height: 1.6;\n  box-sizing: border-box;\n}\n.kb-portal {\n  color: var(--kb-fg);\n  font-size: 13px;\n  line-height: 1.6;\n  box-sizing: border-box;\n}\n.kb-root *,\n.kb-root *::before,\n.kb-root *::after,\n.kb-portal *,\n.kb-portal *::before,\n.kb-portal *::after {\n  box-sizing: border-box;\n}\n\n/* ---------- 按钮 ---------- */\n.kb-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 30px;\n  padding: 0 12px;\n  border-radius: var(--kb-radius-sm);\n  border: 1px solid var(--kb-border-2);\n  background: transparent;\n  color: var(--kb-fg);\n  font-size: 13px;\n  font-family: inherit;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;\n}\n.kb-btn:hover:not(:disabled) {\n  background: var(--kb-hover);\n}\n.kb-btn:disabled {\n  opacity: 0.5;\n  cursor: not-allowed;\n}\n.kb-btn-primary {\n  background: var(--kb-brand);\n  border-color: var(--kb-brand);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n}\n.kb-btn-primary:hover:not(:disabled) {\n  filter: brightness(1.06);\n  background: var(--kb-brand);\n}\n.kb-btn-danger {\n  border-color: var(--kb-danger);\n  color: var(--kb-danger);\n}\n.kb-btn-ghost {\n  border-color: transparent;\n  padding: 0 8px;\n}\n.kb-btn-sm {\n  height: 24px;\n  padding: 0 8px;\n  font-size: 12px;\n}\n.kb-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 26px;\n  height: 26px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--kb-fg-2);\n  cursor: pointer;\n  padding: 0;\n}\n.kb-icon-btn:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kb-icon {\n  flex: none;\n  display: block;\n}\n\n/* ---------- 表单 ---------- */\n.kb-input,\n.kb-textarea,\n.kb-select {\n  width: 100%;\n  border: 1px solid var(--kb-border-2);\n  border-radius: var(--kb-radius-sm);\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  font-family: inherit;\n  font-size: 13px;\n  padding: 0 10px;\n  height: 30px;\n  outline: none;\n  transition: border-color 0.12s ease;\n}\n.kb-textarea {\n  height: auto;\n  padding: 8px 10px;\n  line-height: 1.65;\n  resize: vertical;\n  font-family: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);\n  font-size: 12.5px;\n}\n.kb-input:focus,\n.kb-textarea:focus,\n.kb-select:focus {\n  border-color: var(--kb-brand);\n}\n.kb-input::placeholder,\n.kb-textarea::placeholder {\n  color: var(--kb-fg-3);\n}\n.kb-select {\n  cursor: pointer;\n}\n.kb-field {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  margin-bottom: 14px;\n}\n.kb-field-label {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  font-size: 12.5px;\n  color: var(--kb-fg-2);\n  font-weight: 500;\n}\n.kb-field-hint {\n  color: var(--kb-fg-3);\n  font-weight: 400;\n  font-size: 12px;\n}\n.kb-req {\n  color: var(--kb-danger);\n}\n.kb-field-error {\n  color: var(--kb-danger);\n  font-size: 12px;\n}\n.kb-switch {\n  width: 34px;\n  height: 20px;\n  border-radius: 10px;\n  border: 1px solid var(--kb-border-2);\n  background: var(--kb-bg-3);\n  padding: 0;\n  position: relative;\n  cursor: pointer;\n}\n.kb-switch-on {\n  background: var(--kb-brand);\n  border-color: var(--kb-brand);\n}\n.kb-switch-dot {\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 14px;\n  height: 14px;\n  border-radius: 50%;\n  background: var(--kb-bg-1);\n  transition: transform 0.15s ease;\n}\n.kb-switch-on .kb-switch-dot {\n  transform: translateX(14px);\n}\n\n/* ---------- 容器 ---------- */\n.kb-card {\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  background: var(--kb-bg-1);\n  margin-bottom: var(--kb-gap);\n  overflow: hidden;\n}\n.kb-card-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kb-border);\n  flex-wrap: wrap;\n}\n.kb-card-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  color: var(--kb-fg);\n}\n.kb-card-desc {\n  color: var(--kb-fg-3);\n  font-size: 12px;\n}\n.kb-card-extra {\n  margin-left: auto;\n  display: flex;\n  gap: 8px;\n  align-items: center;\n}\n.kb-card-body {\n  padding: 16px;\n}\n.kb-card-dense .kb-card-body {\n  padding: 0;\n}\n.kb-section {\n  margin-bottom: 22px;\n}\n.kb-section-head {\n  display: flex;\n  align-items: flex-end;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 12px;\n}\n.kb-section-title {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 600;\n}\n.kb-section-desc {\n  margin: 2px 0 0;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n}\n.kb-section-actions {\n  display: flex;\n  gap: 8px;\n}\n\n/* ---------- 状态 ---------- */\n.kb-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  padding: 44px 24px;\n  color: var(--kb-fg-3);\n  text-align: center;\n}\n.kb-empty-title {\n  font-size: 13px;\n  color: var(--kb-fg-2);\n}\n.kb-empty-desc {\n  font-size: 12px;\n  max-width: 420px;\n}\n.kb-loading {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  color: var(--kb-fg-3);\n  padding: 18px 4px;\n  font-size: 12.5px;\n}\n.kb-spin {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  border: 1.6px solid var(--kb-border-2);\n  border-top-color: var(--kb-brand);\n  display: inline-block;\n  animation: kb-spin 0.7s linear infinite;\n  flex: none;\n}\n@keyframes kb-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n.kb-error {\n  display: flex;\n  align-items: flex-start;\n  gap: 10px;\n  border: 1px solid var(--kb-danger);\n  border-radius: var(--kb-radius-sm);\n  padding: 10px 12px;\n  color: var(--kb-fg);\n  background: var(--kb-bg-1);\n  margin-bottom: 12px;\n}\n.kb-error .kb-icon {\n  color: var(--kb-danger);\n  margin-top: 2px;\n}\n.kb-error-body {\n  flex: 1;\n  min-width: 0;\n}\n.kb-error-msg {\n  font-size: 12.5px;\n}\n.kb-error-code {\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n  margin-top: 2px;\n}\n.kb-dot-wrap {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kb-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: var(--kb-fg-3);\n}\n.kb-dot-ready {\n  background: var(--kb-success);\n}\n.kb-dot-degraded,\n.kb-dot-stale {\n  background: var(--kb-warn);\n}\n.kb-dot-down,\n.kb-dot-error {\n  background: var(--kb-danger);\n}\n\n/* ---------- 标签 / 键值 / 页签 ---------- */\n.kb-tag {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border-radius: 4px;\n  background: var(--kb-bg-3);\n  color: var(--kb-fg-2);\n  font-size: 11.5px;\n  white-space: nowrap;\n}\n.kb-tag-brand {\n  background: transparent;\n  color: var(--kb-brand);\n  border: 1px solid var(--kb-brand);\n}\n.kb-tag-warn {\n  color: var(--kb-warn);\n  border: 1px solid var(--kb-warn);\n  background: transparent;\n}\n.kb-tag-err {\n  color: var(--kb-danger);\n  border: 1px solid var(--kb-danger);\n  background: transparent;\n}\n.kb-kv {\n  margin: 0;\n  display: grid;\n  grid-template-columns: minmax(88px, max-content) 1fr;\n  gap: 6px 14px;\n  font-size: 12.5px;\n}\n.kb-kv-row {\n  display: contents;\n}\n.kb-kv dt {\n  color: var(--kb-fg-3);\n  white-space: nowrap;\n}\n.kb-kv dd {\n  margin: 0;\n  color: var(--kb-fg);\n  min-width: 0;\n  word-break: break-word;\n}\n.kb-tabs {\n  display: flex;\n  gap: 2px;\n  border-bottom: 1px solid var(--kb-border);\n  margin-bottom: 14px;\n  overflow-x: auto;\n}\n.kb-tab {\n  border: none;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-family: inherit;\n  font-size: 13px;\n  padding: 8px 12px;\n  cursor: pointer;\n  border-bottom: 2px solid transparent;\n  white-space: nowrap;\n}\n.kb-tab:hover {\n  color: var(--kb-fg);\n}\n.kb-tab-active {\n  color: var(--kb-brand);\n  border-bottom-color: var(--kb-brand);\n}\n.kb-tab-count {\n  margin-left: 5px;\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 弹层 ---------- */\n.kb-modal-mask {\n  position: fixed;\n  inset: 0;\n  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.4));\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 9000;\n  padding: 24px;\n}\n.kb-modal {\n  max-width: 92vw;\n  max-height: 86vh;\n  display: flex;\n  flex-direction: column;\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);\n}\n.kb-modal-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-modal-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  flex: 1;\n}\n.kb-modal-body {\n  padding: 16px;\n  overflow: auto;\n}\n.kb-modal-foot {\n  padding: 12px 16px;\n  border-top: 1px solid var(--kb-border);\n}\n.kb-modal-actions {\n  display: flex;\n  justify-content: flex-end;\n  gap: 8px;\n}\n.kb-confirm-desc {\n  color: var(--kb-fg-2);\n  font-size: 13px;\n  line-height: 1.7;\n}\n\n/* ---------- toast ---------- */\n.kb-toast-host {\n  position: fixed;\n  right: 20px;\n  bottom: 20px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  z-index: 9500;\n  pointer-events: none;\n}\n.kb-toast {\n  max-width: 380px;\n  padding: 9px 14px;\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--dsw-alias-bg-elevated, #2b2b2b);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n  font-size: 12.5px;\n  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);\n  opacity: 1;\n  transform: translateY(0);\n  transition: opacity 0.22s ease, transform 0.22s ease;\n}\n.kb-toast-err {\n  background: var(--dsw-alias-state-error-primary, #e02128);\n}\n.kb-toast-out {\n  opacity: 0;\n  transform: translateY(6px);\n}\n\n/* ---------- Markdown 阅读区（对齐 GitHub 排版） ---------- */\n.kb-md {\n  color: var(--kb-fg);\n  font-size: 14px;\n  line-height: 1.75;\n  word-wrap: break-word;\n  max-width: 100%;\n  overflow-wrap: break-word;\n}\n.kb-md > *:first-child {\n  margin-top: 0;\n}\n.kb-md > *:last-child {\n  margin-bottom: 0;\n}\n.kb-md h1,\n.kb-md h2,\n.kb-md h3,\n.kb-md h4,\n.kb-md h5,\n.kb-md h6 {\n  margin: 1.4em 0 0.6em;\n  font-weight: 600;\n  line-height: 1.35;\n  scroll-margin-top: 60px;\n}\n.kb-md h1 {\n  font-size: 1.7em;\n  padding-bottom: 0.25em;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-md h2 {\n  font-size: 1.4em;\n  padding-bottom: 0.22em;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-md h3 {\n  font-size: 1.18em;\n}\n.kb-md h4 {\n  font-size: 1.02em;\n}\n.kb-md h5,\n.kb-md h6 {\n  font-size: 0.95em;\n  color: var(--kb-fg-2);\n}\n.kb-md p {\n  margin: 0.75em 0;\n}\n.kb-md a {\n  color: var(--dsw-alias-link, var(--kb-brand));\n  text-decoration: none;\n}\n.kb-md a:hover {\n  text-decoration: underline;\n}\n.kb-md strong {\n  font-weight: 600;\n}\n.kb-md ul,\n.kb-md ol {\n  margin: 0.7em 0;\n  padding-left: 1.6em;\n}\n.kb-md li {\n  margin: 0.24em 0;\n}\n.kb-md li > ul,\n.kb-md li > ol {\n  margin: 0.2em 0;\n}\n.kb-md li.task-list-item {\n  list-style: none;\n  margin-left: -1.35em;\n}\n.kb-md li.task-list-item input {\n  margin-right: 6px;\n  vertical-align: middle;\n  accent-color: var(--kb-brand);\n  width: 13px;\n  height: 13px;\n}\n.kb-md ul.contains-task-list,\n.kb-md ol.contains-task-list {\n  list-style: none;\n  padding-left: 1.1em;\n}\n.kb-md blockquote {\n  margin: 0.8em 0;\n  padding: 0.1em 1em;\n  color: var(--kb-fg-2);\n  border-left: 3px solid var(--kb-border-2);\n  background: transparent;\n}\n.kb-md code {\n  font-family: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);\n  font-size: 0.86em;\n  background: var(--kb-inline-code);\n  padding: 0.15em 0.36em;\n  border-radius: 4px;\n}\n.kb-md pre {\n  margin: 0.9em 0;\n  padding: 12px 14px;\n  background: var(--kb-code-bg);\n  border-radius: var(--kb-radius-sm);\n  overflow-x: auto;\n  line-height: 1.55;\n}\n.kb-md pre code {\n  background: transparent;\n  padding: 0;\n  font-size: 12.5px;\n  border-radius: 0;\n}\n.kb-md table {\n  display: block;\n  width: max-content;\n  max-width: 100%;\n  overflow: auto;\n  border-collapse: collapse;\n  margin: 0.9em 0;\n  font-size: 13px;\n}\n.kb-md th,\n.kb-md td {\n  border: 1px solid var(--kb-border-2);\n  padding: 6px 11px;\n}\n.kb-md th {\n  background: var(--kb-bg-2);\n  font-weight: 600;\n}\n.kb-md tr:nth-child(2n) td {\n  background: var(--kb-bg-2);\n}\n.kb-md hr {\n  height: 1px;\n  border: 0;\n  background: var(--kb-border);\n  margin: 1.6em 0;\n}\n.kb-md img {\n  max-width: 100%;\n  border-radius: 6px;\n}\n.kb-md .kb-cite {\n  display: inline-flex;\n  align-items: center;\n  height: 18px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--kb-border-2);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 11.5px;\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  vertical-align: 1px;\n  text-decoration: none;\n  cursor: pointer;\n}\n.kb-md .kb-cite:hover {\n  color: var(--kb-brand);\n  border-color: var(--kb-brand);\n  text-decoration: none;\n}\n.kb-md .kb-pagemark {\n  display: inline-block;\n  font-size: 10.5px;\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  color: var(--kb-fg-3);\n  border: 1px dashed var(--kb-border-2);\n  border-radius: 4px;\n  padding: 0 4px;\n  margin: 0 2px;\n  vertical-align: 1px;\n  user-select: none;\n}\n.kb-md .kb-footnote {\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n\n/* ---- 30-data.css ---- */\n/* 30-data.css —— 资料 / 笔记 / 学习线 / 搜索 视图布局\n * 只负责布局与卡片样式；Markdown 排版由 20-common.css 的 .kb-md 提供。\n * 所有颜色都走 CSS 变量并带 fallback，深色模式随 DSH 变量自动切换。\n */\n\n.kbx {\n  --kbx-fg: var(--kb-fg, var(--dsw-alias-label-primary, #1a1a1a));\n  --kbx-fg-2: var(--kb-fg-2, var(--dsw-alias-label-secondary, #4d4d4d));\n  --kbx-fg-3: var(--kb-fg-3, var(--dsw-alias-label-tertiary, #808080));\n  --kbx-bg-1: var(--kb-bg-1, var(--dsw-alias-bg-layer-1, #ffffff));\n  --kbx-bg-2: var(--kb-bg-2, var(--dsw-alias-bg-layer-2, #f5f5f5));\n  --kbx-bg-3: var(--kb-bg-3, var(--dsw-alias-bg-layer-3, #ededed));\n  --kbx-border: var(--kb-border, var(--dsw-alias-border-l1, #e6e6e6));\n  --kbx-border-2: var(--kb-border-2, var(--dsw-alias-border-l2, #d9d9d9));\n  --kbx-brand: var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n  --kbx-danger: var(--kb-danger, var(--dsw-alias-state-error-primary, #e02128));\n  --kbx-success: var(--kb-success, var(--dsw-alias-state-success-primary, #0d9458));\n  --kbx-warn: var(--kb-warn, var(--dsw-alias-state-warn-primary, #ff7500));\n  --kbx-hover: var(--kb-hover, rgba(0, 0, 0, 0.045));\n  --kbx-mono: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace);\n\n  min-width: 0;\n  font-size: 13px;\n  line-height: 1.6;\n  color: var(--kbx-fg);\n  overflow-x: hidden;\n}\n\n.kbx *,\n.kbx *::before,\n.kbx *::after {\n  box-sizing: border-box;\n}\n\n/* 四个视图的根容器，统一允许收缩，避免窄屏把父级撑宽 */\n.kbx-sources,\n.kbx-notes,\n.kbx-lines,\n.kbx-search,\n.kbx-pending {\n  min-width: 0;\n}\n\n/* ---------- 工具条 ---------- */\n\n.kbx-toolbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 12px;\n}\n\n.kbx-tool {\n  flex: 1 1 170px;\n  min-width: 140px;\n}\n\n.kbx-tool-narrow {\n  flex: 0 0 136px;\n}\n\n.kbx-toolbar-plain {\n  align-items: flex-start;\n}\n\n.kbx-toolbar-title {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n.kbx-title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n  line-height: 1.4;\n}\n\n.kbx-toolbar-title .kbx-muted {\n  font-size: 12px;\n}\n\n.kbx-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-toolbar .kb-input,\n.kbx-toolbar .kb-select {\n  height: 30px;\n}\n\n.kbx-spacer {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n.kbx-muted {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-mono {\n  font-family: var(--kbx-mono);\n  font-size: 11.5px;\n}\n\n.kbx-pad {\n  padding: 12px 4px;\n}\n\n.kbx-hint {\n  margin: 8px 0 0;\n  padding: 8px 10px;\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n  line-height: 1.6;\n}\n\n.kbx-hint-list {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  margin: 0 0 10px;\n  padding: 0;\n  font-size: 12px;\n}\n\n/* ---------- 上传 ---------- */\n\n.kbx-drop {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  margin-bottom: 12px;\n  padding: 12px 14px;\n  border: 1px dashed var(--kbx-border-2);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-drop-active {\n  border-color: var(--kbx-brand);\n  background: var(--kbx-hover);\n}\n\n.kbx-drop-icon {\n  display: flex;\n  flex: none;\n  color: var(--kbx-brand);\n}\n\n.kbx-drop-text {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-size: 12.5px;\n  line-height: 1.5;\n}\n\n.kbx-drop-text .kbx-muted {\n  font-size: 11.5px;\n}\n\n.kbx-uploads {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-bottom: 12px;\n}\n\n.kbx-upload {\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-upload-main {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  font-size: 12.5px;\n}\n\n.kbx-upload-name {\n  min-width: 0;\n  max-width: 100%;\n  overflow: hidden;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-upload-state {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-upload-state.is-err {\n  color: var(--kbx-danger);\n}\n\n.kbx-upload-state.is-warn {\n  color: var(--kbx-warn);\n}\n\n.kbx-upload-error {\n  margin-top: 4px;\n  color: var(--kbx-danger);\n  font-size: 12px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-upload-actions {\n  display: flex;\n  gap: 8px;\n  margin-top: 6px;\n}\n\n.kbx-progress {\n  height: 5px;\n  margin-top: 8px;\n  overflow: hidden;\n  border-radius: 3px;\n  background: var(--kbx-bg-3);\n}\n\n.kbx-progress-bar {\n  height: 100%;\n  border-radius: 3px;\n  background: var(--kbx-brand);\n  transition: width 0.2s ease;\n}\n\n.kbx-progress-bar.is-done {\n  background: var(--kbx-success);\n}\n\n.kbx-progress-bar.is-warn {\n  background: var(--kbx-warn);\n}\n\n.kbx-progress-bar-indet {\n  width: 35%;\n  animation: kbx-indet 1.1s ease-in-out infinite;\n}\n\n@keyframes kbx-indet {\n  0% {\n    transform: translateX(-100%);\n  }\n  100% {\n    transform: translateX(300%);\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .kbx-progress-bar-indet {\n    width: 100%;\n    opacity: 0.5;\n    animation: none;\n  }\n}\n\n/* ---------- 左右分栏 ---------- */\n\n.kbx-split {\n  display: grid;\n  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);\n  gap: 16px;\n  align-items: start;\n}\n\n.kbx-notes .kbx-split {\n  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);\n}\n\n.kbx-pane {\n  min-width: 0;\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-listpane {\n  display: flex;\n  flex-direction: column;\n}\n\n.kbx-list {\n  max-height: 62vh;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.kbx-reader {\n  min-height: 240px;\n}\n\n.kbx-reader-inner,\n.kbx-note,\n.kbx-note-edit,\n.kbx-line-detail {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kbx-line-detail {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n/* ---------- 列表行 ---------- */\n\n.kbx-row {\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-row:last-child {\n  border-bottom: none;\n}\n\n.kbx-row:hover {\n  background: var(--kbx-hover);\n}\n\n.kbx-row:focus-visible {\n  box-shadow: inset 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-row-active {\n  background: var(--kbx-hover);\n  box-shadow: inset 3px 0 0 var(--kbx-brand);\n}\n\n.kbx-row-top {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n}\n\n.kbx-row-title {\n  display: -webkit-box;\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  font-weight: 600;\n  font-size: 13px;\n  line-height: 1.45;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n}\n\n.kbx-row-actions {\n  flex: none;\n  opacity: 0;\n  transition: opacity 0.12s ease;\n}\n\n.kbx-row:hover .kbx-row-actions,\n.kbx-row:focus-within .kbx-row-actions,\n.kbx-row-active .kbx-row-actions {\n  opacity: 1;\n}\n\n.kbx-row-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 8px;\n  margin-top: 4px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-row-time {\n  margin-left: auto;\n}\n\n.kbx-row-tags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  margin-top: 6px;\n}\n\n/* ---------- 阅读器 ---------- */\n\n.kbx-reader-head {\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kbx-border);\n  background: var(--kbx-bg-1);\n}\n\n.kbx-reader-top {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n.kbx-reader-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 15px;\n  line-height: 1.45;\n  overflow-wrap: anywhere;\n}\n\n.kbx-meta-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 10px;\n  margin-top: 8px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-meta-chip {\n  display: inline-flex;\n  align-items: center;\n  height: 20px;\n  padding: 0 6px;\n  overflow: hidden;\n  border-radius: 4px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-page-jump {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  margin-left: auto;\n}\n\n.kbx-page-jump .kb-input {\n  width: 72px;\n  height: 24px;\n  padding: 0 6px;\n  font-size: 12px;\n}\n\n.kbx-page-jump .kbx-page-input {\n  width: 72px;\n  height: 24px;\n}\n\n.kbx-page-jump .kb-btn {\n  height: 24px;\n}\n\n.kbx-page-jump .kbx-muted {\n  font-size: 11.5px;\n  white-space: nowrap;\n}\n\n.kbx-reader-body {\n  min-width: 0;\n  max-height: 62vh;\n  padding: 16px 20px 24px;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n/* 阅读行宽：GitHub 风格正文最大宽度，但不改 .kb-md 自身排版 */\n.kbx-reader-body .kb-md {\n  max-width: 860px;\n}\n\n.kbx-reader-body .kb-md > :first-child {\n  margin-top: 0;\n}\n\n.kbx-reader-body .kb-md > :last-child {\n  margin-bottom: 0;\n}\n\n/* ---------- 引用 chip ---------- */\n\n.kbx-chip-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n  font-size: 12px;\n}\n\n.kbx-cite-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  max-width: 100%;\n  height: 22px;\n  padding: 0 7px;\n  overflow: hidden;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 4px;\n  background: transparent;\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.kbx-cite-chip:hover {\n  border-color: var(--kbx-brand);\n  color: var(--kbx-brand);\n}\n\n/* ---------- 笔记编辑 ---------- */\n\n.kbx-note-edit .kb-tabs {\n  padding: 0 16px;\n  border-bottom: 1px solid var(--kbx-border);\n}\n\n.kbx-editor {\n  min-height: 46vh;\n}\n\n.kbx-preview {\n  padding: 4px 0 12px;\n}\n\n.kbx-form-row {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 0 12px;\n}\n\n.kbx-form-actions {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  margin-top: 8px;\n}\n\n.kbx-new-note {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kbx-alert {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  margin: 10px 0;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 8px;\n  background: var(--kbx-bg-1);\n  font-size: 12.5px;\n  line-height: 1.6;\n}\n\n.kbx-alert-danger {\n  border-color: var(--kbx-danger);\n}\n\n.kbx-alert-body {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.kbx-line-detail > .kbx-alert,\n.kbx-reader-inner > .kbx-alert {\n  margin: 12px 16px 0;\n}\n\n/* ---------- 学习线 ---------- */\n\n.kbx-line-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}\n\n.kbx-line-card {\n  min-width: 0;\n  padding: 14px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-line-card:hover {\n  border-color: var(--kbx-border-2);\n}\n\n.kbx-line-card:focus-visible {\n  box-shadow: 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-line-card-active {\n  border-color: var(--kbx-brand);\n}\n\n.kbx-line-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.kbx-line-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 14px;\n  line-height: 1.4;\n  overflow-wrap: anywhere;\n}\n\n.kbx-line-current {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n  font-size: 12px;\n}\n\n.kbx-line-counts {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  margin-top: 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-line-foot {\n  margin-top: 8px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-block {\n  padding: 12px 0 4px;\n  border-top: 1px solid var(--kbx-border);\n}\n\n.kbx-block:first-child {\n  padding-top: 0;\n  border-top: none;\n}\n\n.kbx-block-title {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 8px;\n  margin: 0 0 8px;\n  font-weight: 600;\n  font-size: 13px;\n}\n\n.kbx-block-note {\n  color: var(--kbx-fg-3);\n  font-weight: 400;\n  font-size: 11.5px;\n}\n\n.kbx-text {\n  margin: 0;\n  font-size: 13px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n  white-space: pre-wrap;\n}\n\n.kbx-items {\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.kbx-item {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 0;\n  border-bottom: 1px dashed var(--kbx-border);\n}\n\n.kbx-item:last-child {\n  border-bottom: none;\n}\n\n.kbx-item-main {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-size: 12.5px;\n  line-height: 1.6;\n  overflow-wrap: anywhere;\n}\n\n.kbx-item-sub {\n  flex: none;\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n.kbx-current {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n}\n\n.kbx-current-main {\n  min-width: 0;\n}\n\n.kbx-milestones {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kbx-milestone {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n}\n\n.kbx-milestone .kb-icon {\n  flex: none;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-milestone-done {\n  color: var(--kbx-fg);\n}\n\n.kbx-milestone-done .kb-icon {\n  color: var(--kbx-success);\n}\n\n.kbx-session {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n/* ---------- 学习线追加 ---------- */\n\n.kbx-append {\n  margin-top: 4px;\n}\n\n.kbx-append .kb-tabs {\n  margin-bottom: 10px;\n}\n\n.kbx-append-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-append-text {\n  flex: 1 1 240px;\n  min-width: 160px;\n}\n\n.kbx-append-date {\n  flex: 0 0 154px;\n}\n\n.kbx-append-date .kb-input {\n  height: 30px;\n}\n\n.kbx-append-hint {\n  margin-top: 6px;\n  font-size: 11.5px;\n}\n\n/* ---------- 搜索 ---------- */\n\n.kbx-search-head {\n  margin-bottom: 14px;\n}\n\n.kbx-search-form {\n  display: flex;\n  gap: 8px;\n  margin-bottom: 10px;\n}\n\n.kbx-search-form .kb-input {\n  flex: 1 1 auto;\n  height: 34px;\n}\n\n.kbx-search-form .kb-btn {\n  height: 34px;\n}\n\n.kbx-search-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-results {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.kbx-result {\n  min-width: 0;\n  padding: 12px 14px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-result:hover {\n  border-color: var(--kbx-border-2);\n}\n\n.kbx-result:focus-visible {\n  box-shadow: 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-result-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-result-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 13.5px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-result-sub {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  margin-top: 4px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-snippet {\n  margin: 8px 0 0;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n  white-space: pre-wrap;\n}\n\n.kbx-result-foot {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px 12px;\n  margin-top: 10px;\n}\n\n.kbx-cite-badge {\n  display: inline-flex;\n  align-items: center;\n  height: 22px;\n  padding: 0 8px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 4px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.kbx-cite-badge:hover {\n  border-color: var(--kbx-brand);\n  color: var(--kbx-brand);\n}\n\n.kbx-pagemark {\n  display: inline-block;\n  padding: 0 4px;\n  margin: 0 2px;\n  border: 1px dashed var(--kbx-border-2);\n  border-radius: 4px;\n  color: var(--kbx-fg-3);\n  font-family: var(--kbx-mono);\n  font-size: 10.5px;\n  vertical-align: 1px;\n}\n\n.kb-md .kb-pagemark.kbx-pagemark-hit {\n  border-style: solid;\n  border-color: var(--kbx-brand);\n  background: var(--kbx-hover);\n  color: var(--kbx-brand);\n}\n\n.kb-md h1.kbx-heading-hit,\n.kb-md h2.kbx-heading-hit,\n.kb-md h3.kbx-heading-hit,\n.kb-md h4.kbx-heading-hit,\n.kb-md h5.kbx-heading-hit,\n.kb-md h6.kbx-heading-hit {\n  background: var(--kbx-hover);\n  border-radius: var(--kbx-radius-sm, 4px);\n  box-shadow: 0 0 0 4px var(--kbx-hover);\n}\n\n.kbx-score {\n  display: flex;\n  flex: 1 1 200px;\n  align-items: center;\n  gap: 8px;\n  min-width: 180px;\n  max-width: 320px;\n}\n\n.kbx-score-track {\n  flex: 1 1 auto;\n  height: 4px;\n  overflow: hidden;\n  border-radius: 2px;\n  background: var(--kbx-bg-3);\n}\n\n.kbx-score-bar {\n  height: 100%;\n  border-radius: 2px;\n  background: var(--kbx-brand);\n}\n\n.kbx-score-num {\n  flex: none;\n  color: var(--kbx-fg-3);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n}\n\n.kbx-preview {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-preview .kbx-reader-body {\n  max-height: 58vh;\n}\n\n/* ---------- 资料管理列表 ---------- */\n\n.kbx-doc-stats {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin: -2px 0 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-doc-stat-dot {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-doc-stat-failed {\n  color: var(--kbx-danger);\n}\n\n.kbx-doc-table {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-doc-thead,\n.kbx-doc-row {\n  display: grid;\n  grid-template-columns:\n    28px\n    minmax(0, 2.4fr)\n    minmax(0, 1.3fr)\n    64px\n    70px\n    86px\n    132px\n    118px\n    minmax(44px, auto);\n  align-items: center;\n  gap: 10px;\n}\n\n.kbx-doc-check {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0;\n}\n\n.kbx-doc-check input {\n  margin: 0;\n  cursor: pointer;\n}\n\n.kbx-batchbar {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin: 10px 0;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-batchrow {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kbx-batchrow + .kbx-batchrow {\n  margin-top: 10px;\n  padding-top: 10px;\n  border-top: 1px dashed var(--kbx-border);\n}\n\n.kbx-batchmain {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  min-width: 0;\n}\n\n.kbx-batchhead {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  min-width: 0;\n}\n\n.kbx-batchtitle {\n  font-weight: 600;\n  color: var(--kbx-fg);\n}\n\n.kbx-batchspacer {\n  flex: 1 1 auto;\n}\n\n.kbx-batchpct {\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbx-batchid {\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n}\n\n.kbx-batchsub {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  min-width: 0;\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-batchnow {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-progress--batch {\n  height: 6px;\n  margin-top: 2px;\n  border-radius: 999px;\n}\n\n.kbx-batchmeta {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-batchactions {\n  flex: 0 0 auto;\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n.kbx-doc-thead {\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n  font-weight: 600;\n  white-space: nowrap;\n}\n\n.kbx-doc-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  outline: none;\n  cursor: pointer;\n}\n\n.kbx-doc-row:last-child {\n  border-bottom: none;\n}\n\n.kbx-doc-row:hover {\n  background: var(--kbx-hover);\n}\n\n.kbx-doc-row:focus-visible {\n  box-shadow: inset 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-doc-row-active {\n  background: var(--kbx-bg-2);\n  box-shadow: inset 3px 0 0 var(--kbx-brand);\n}\n\n.kbx-doc-cell {\n  min-width: 0;\n  overflow: hidden;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-doc-titlecell {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n.kbx-doc-title {\n  overflow: hidden;\n  color: var(--kbx-fg);\n  font-size: 13px;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-doc-subtags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n/* 状态列：第一行「已索引 / 需 OCR」+ 正文来源（PDF 文本层 / OCR），\n * 第二行才是向量覆盖（需补算 / 向量待重建）。两件事分开，才不会互相盖住。 */\n.kbx-doc-status {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 3px;\n  white-space: normal;\n}\n\n.kbx-doc-status-line {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  flex-wrap: wrap;\n}\n\n.kbx-doc-src {\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n/* 来源不可信（扫描件自带的 OCR 叠层）用 warn 色，别和「真文本层」长一样。 */\n.kbx-doc-src.is-warn {\n  color: var(--kbx-warn);\n}\n\n/* 文本质量：OCR 质检分 + 引用解析率；有未通过项时走 warn 色。 */\n.kbx-doc-quality {\n  width: 100%;\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n  line-height: 1.35;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kbx-doc-quality.is-warn {\n  color: var(--kbx-warn);\n}\n\n.kbx-doc-vec {\n  display: inline-flex;\n}\n\n.kbx-vectorbar {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n  margin: 0 0 10px;\n  padding: 9px 12px;\n  border: 1px solid var(--kbx-border);\n  border-left: 3px solid var(--kbx-warn);\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n  font-size: 12.5px;\n}\n\n.kbx-vectorbar-text {\n  flex: 1 1 220px;\n  min-width: 0;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-vectorbar-text strong {\n  color: var(--kbx-fg);\n  font-weight: 600;\n}\n\n.kbx-vectorbar-hint {\n  margin-left: 6px;\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-doc-time {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-doc-actions {\n  display: flex;\n  justify-content: flex-end;\n  align-items: center;\n  gap: 6px;\n}\n\n/* OCR 进行中：只占一行文字 + 转圈，避免按钮区跳动 */\n.kbx-doc-ocr-run {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 0 6px;\n  height: 22px;\n  border-radius: 6px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.kbx-doc-ocr-run svg {\n  animation: kbx-spin 1.1s linear infinite;\n}\n\n@keyframes kbx-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n.kbx-selected {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  margin: 0 0 10px;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-2);\n}\n\n.kbx-selected-icon {\n  display: inline-flex;\n  flex: none;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-selected-main {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.kbx-selected-title {\n  overflow: hidden;\n  color: var(--kbx-fg);\n  font-size: 13px;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-selected-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 10px;\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n/* ---------- 原文预览弹层 ---------- */\n\n.kbx-doc-preview {\n  min-width: 0;\n}\n\n.kbx-preview-body {\n  max-height: 60vh;\n  margin-top: 8px;\n  padding: 2px 2px 12px;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.kbx-preview-body .kb-md {\n  max-width: 860px;\n  margin: 0 auto;\n}\n\n.kbx-preview-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n}\n\n/* ---------- 窄屏 ---------- */\n\n@media (max-width: 900px) {\n  .kbx-split,\n  .kbx-notes .kbx-split {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-list {\n    max-height: none;\n  }\n\n  .kbx-reader-body {\n    max-height: none;\n  }\n\n  .kbx-line-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-row-actions {\n    opacity: 1;\n  }\n\n  .kbx-form-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-page-jump {\n    margin-left: 0;\n  }\n\n  .kbx-doc-thead {\n    display: none;\n  }\n\n  .kbx-doc-row {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n    gap: 6px 12px;\n    padding: 12px;\n  }\n\n  .kbx-doc-titlecell {\n    grid-column: 1 / -1;\n  }\n\n  .kbx-doc-cell {\n    overflow: visible;\n    white-space: normal;\n  }\n\n  .kbx-doc-cell::before {\n    content: attr(data-label) \"：\";\n    margin-right: 4px;\n    color: var(--kbx-fg-3);\n    font-size: 11.5px;\n  }\n\n  .kbx-doc-titlecell::before,\n  .kbx-doc-actions::before {\n    display: none;\n  }\n\n  .kbx-doc-actions {\n    justify-content: flex-start;\n  }\n}\n\n@media (max-width: 640px) {\n  .kbx-tool {\n    flex: 1 1 100%;\n  }\n\n  .kbx-tool-narrow {\n    flex: 1 1 calc(50% - 4px);\n  }\n\n  .kbx-toolbar .kbx-actions {\n    width: 100%;\n    justify-content: flex-end;\n  }\n\n  .kbx-search-form {\n    flex-wrap: wrap;\n  }\n\n  .kbx-search-form .kb-btn {\n    flex: 1 1 100%;\n  }\n\n  .kbx-upload-name {\n    width: 100%;\n  }\n\n  .kbx-append-date {\n    flex: 1 1 100%;\n  }\n\n  .kbx-reader-body {\n    padding: 12px 14px 20px;\n  }\n\n  .kbx-reader-head {\n    padding: 10px 12px;\n  }\n\n  .kbx-doc-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-doc-titlecell {\n    grid-column: auto;\n  }\n\n  .kbx-selected {\n    align-items: flex-start;\n  }\n\n  .kbx-preview-body {\n    max-height: none;\n  }\n\n  .kbx-preview-foot {\n    flex-wrap: wrap;\n  }\n}\n\n/* P2-06：列表窗口的「加载更多」条 —— 明说还剩多少条，不做静默截断 */\n.kbx-loadmore {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  padding: 10px 12px 14px;\n}\n\n/* 删除确认框里的「顺带重建总索引」开关：和说明文案分行，不挤成一行 */\n.kb-delete-option {\n  margin-top: 12px;\n  align-items: flex-start;\n}\n\n.kb-delete-option > div {\n  min-width: 0;\n  line-height: 1.6;\n}\n\n/* ---------- 待处理：阶段 2 搁置 / 待归档 ---------- */\n.kbx-pending {\n  padding: 0 2px 24px;\n}\n\n.kbx-pending-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  margin-bottom: 12px;\n}\n\n.kbx-pending-heading {\n  min-width: 0;\n  flex: 1 1 260px;\n}\n\n.kbx-pending-title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n  line-height: 1.4;\n  color: var(--kbx-fg);\n}\n\n.kbx-pending-sub {\n  margin: 2px 0 0;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n}\n\n.kbx-pending-headmeta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  font-size: 12px;\n}\n\n.kbx-pending-batch {\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  padding: 10px 12px 4px;\n  margin-bottom: 12px;\n}\n\n.kbx-pending-batchhead {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  padding-bottom: 8px;\n  border-bottom: 1px solid var(--kbx-border);\n  margin-bottom: 8px;\n}\n\n.kbx-pending-batchtitle {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--kbx-fg);\n}\n\n.kbx-pending-batchmeta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  font-size: 12px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-batchpill {\n  padding: 0 6px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 999px;\n  font-size: 11.5px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-batchid {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-pending-loading {\n  padding: 6px 2px 10px;\n  font-size: 12.5px;\n}\n\n.kbx-pending-book {\n  border: 1px solid var(--kbx-border);\n  border-radius: 8px;\n  padding: 8px 10px;\n  margin: 0 0 8px;\n}\n\n.kbx-pending-book.is-archived {\n  border-style: dashed;\n}\n\n.kbx-pending-bookhead {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n}\n\n.kbx-pending-booktitle {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--kbx-fg);\n  min-width: 0;\n  max-width: 100%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-pending-bookid {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-pending-park,\n.kbx-pending-blocking {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 6px;\n  margin-top: 6px;\n  font-size: 12.5px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-blocking {\n  align-items: center;\n  color: var(--kbx-danger);\n}\n\n.kbx-pending-parktext,\n.kbx-pending-blockingtext {\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.kbx-pending-label {\n  flex: 0 0 auto;\n  font-size: 12px;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-pending-bookactions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n}\n\n.kbx-pending-evidence,\n.kbx-pending-form {\n  margin-top: 8px;\n  padding: 8px 10px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 8px;\n}\n\n.kbx-pending-evidencebar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 6px;\n}\n\n.kbx-pending-evidencehead {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 6px;\n  font-size: 12px;\n}\n\n.kbx-pending-evidencegroup {\n  margin-top: 6px;\n}\n\n.kbx-pending-grouptitle {\n  margin: 4px 0 2px;\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-findings {\n  margin: 0;\n  padding-left: 18px;\n  font-size: 12.5px;\n}\n\n.kbx-pending-finding {\n  margin: 2px 0;\n}\n\n.kbx-pending-findingtitle {\n  font-weight: 600;\n}\n\n.kbx-pending-findingreason {\n  display: block;\n  font-size: 12px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-allgood {\n  font-size: 12.5px;\n  color: var(--kbx-success);\n}\n\n.kbx-pending-formtitle {\n  margin-bottom: 2px;\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kbx-pending-hint {\n  margin: 0 0 8px;\n  font-size: 12px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-checks {\n  margin: 8px 0;\n}\n\n.kbx-pending-override {\n  margin: 10px 0;\n  padding: 10px 12px;\n  border: 1px dashed var(--kbx-warn);\n  border-radius: 8px;\n}\n\n.kbx-pending-formerr {\n  margin: 8px 0;\n  color: var(--kbx-danger);\n  font-size: 12px;\n}\n\n.kbx-pending-check {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  min-width: 0;\n  font-size: 12.5px;\n}\n\n.kbx-pending-check input[type=\"checkbox\"] {\n  flex: 0 0 auto;\n  margin: 0;\n  accent-color: var(--kbx-brand);\n}\n\n.kbx-pending-check.is-disabled {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-pending-checktext {\n  flex: 0 0 auto;\n  font-weight: 600;\n}\n\n.kbx-pending-checkreason {\n  min-width: 0;\n  font-size: 12px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-pending-archivednote {\n  padding: 2px 2px 10px;\n  font-size: 12px;\n}\n\n.kbx-pending-history {\n  margin-top: 16px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  overflow: hidden;\n}\n\n.kbx-pending-historyhead {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 8px 12px;\n  border: 0;\n  border-bottom: 1px solid var(--kbx-border);\n  font: inherit;\n  font-size: 12.5px;\n  text-align: left;\n  color: var(--kbx-fg-2);\n  cursor: pointer;\n}\n\n.kbx-pending-historytitle {\n  font-weight: 600;\n  color: var(--kbx-fg);\n}\n\n.kbx-pending-historyrow {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 10px;\n  padding: 6px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  font-size: 12.5px;\n}\n\n.kbx-pending-historyrow:last-child {\n  border-bottom: 0;\n}\n\n/* 导航徽标：nav 在 .kb-shell 作用域里，只能用 --sh-* 变量；badge 只描边，不铺底色 */\n.kb-nav-badge {\n  flex: 0 0 auto;\n  min-width: 18px;\n  height: 18px;\n  padding: 0 5px;\n  border: 1px solid var(--sh-warn, #d97706);\n  border-radius: 999px;\n  color: var(--sh-warn, #d97706);\n  font-size: 11px;\n  font-weight: 600;\n  line-height: 16px;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n}\n\n/* ---- 40-shell.css ---- */\n/* 知识管家 · 面板外壳布局\n * 依赖 20-common.css 在 .kb-root 上定义的 --kb-* 变量；这里只做结构、间距与响应式。\n * 颜色一律经 var()（fallback 也走设计 token），深色模式由 DSH 变量自动切换。\n */\n\n.kb-shell {\n  --sh-fg: var(--kb-fg, var(--dsw-alias-label-primary, #1a1a1a));\n  --sh-fg2: var(--kb-fg-2, var(--dsw-alias-label-secondary, #4d4d4d));\n  --sh-fg3: var(--kb-fg-3, var(--dsw-alias-label-tertiary, #808080));\n  --sh-bg: var(--kb-bg, var(--dsw-alias-bg-base, #ffffff));\n  --sh-bg1: var(--kb-bg-1, var(--dsw-alias-bg-layer-1, #ffffff));\n  --sh-bg2: var(--kb-bg-2, var(--dsw-alias-bg-layer-2, #f5f5f5));\n  --sh-bg3: var(--kb-bg-3, var(--dsw-alias-bg-layer-3, #f0f0f0));\n  --sh-border: var(--kb-border, var(--dsw-alias-border-l1, #e6e6e6));\n  --sh-border2: var(--kb-border-2, var(--dsw-alias-border-l2, #d9d9d9));\n  --sh-brand: var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n  --sh-danger: var(--kb-danger, var(--dsw-alias-state-error-primary, #e02128));\n  --sh-success: var(--kb-success, var(--dsw-alias-state-success-primary, #0d9458));\n  --sh-warn: var(--kb-warn, var(--dsw-alias-state-warn-primary, #d97706));\n  --sh-hover: var(--kb-hover, var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04)));\n  --sh-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n  overflow: hidden;\n}\n\n/* ---------- 顶部条 ---------- */\n\n.kb-topbar {\n  position: sticky;\n  top: 0;\n  z-index: 20;\n  flex: 0 0 52px;\n  height: 52px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 0 12px;\n  border-bottom: 1px solid var(--sh-border);\n  background: var(--sh-bg);\n}\n\n.kb-topbar-title {\n  font-size: 14px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  max-width: 180px;\n}\n\n.kb-topbar-spacer {\n  flex: 1 1 auto;\n  min-width: 8px;\n}\n\n/* 后台批量 OCR 的顶栏入口：一条细进度 + 百分比，点开回资料页。 */\n.kb-batchpill {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  height: 28px;\n  padding: 0 10px;\n  border: 1px solid var(--kb-border-2);\n  border-radius: 999px;\n  background: transparent;\n  color: var(--kb-fg);\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kb-batchpill:hover {\n  background: var(--kb-hover);\n}\n\n.kb-batchpill-label {\n  flex: 0 0 auto;\n  color: var(--kb-fg-2);\n}\n\n.kb-batchpill-track {\n  position: relative;\n  display: inline-block;\n  width: 64px;\n  height: 5px;\n  border-radius: 999px;\n  background: var(--kb-bg-3);\n  overflow: hidden;\n}\n\n.kb-batchpill-fill {\n  position: absolute;\n  inset: 0 auto 0 0;\n  height: 100%;\n  border-radius: 999px;\n  background: var(--kb-brand);\n  transition: width 0.4s ease;\n}\n\n.kb-batchpill-pct {\n  flex: 0 0 auto;\n  color: var(--kb-fg-2);\n  font-variant-numeric: tabular-nums;\n}\n\n@media (max-width: 900px) {\n  .kb-batchpill-track {\n    width: 40px;\n  }\n}\n\n.kb-topbar-field {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n  flex: 0 1 auto;\n}\n\n.kb-topbar-field .kb-select {\n  width: auto;\n  min-width: 118px;\n  max-width: 176px;\n}\n\n.kb-topbar-field-coll .kb-select {\n  min-width: 136px;\n  max-width: 220px;\n}\n\n.kb-nav-toggle {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex: 0 0 auto;\n  width: 28px;\n  height: 28px;\n  padding: 0;\n  border: 0;\n  border-radius: 7px;\n  background: transparent;\n  color: var(--sh-fg2);\n  cursor: pointer;\n}\n\n.kb-nav-toggle:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg);\n}\n\n.kb-nav-toggle:focus-visible,\n.kb-search-trigger:focus-visible,\n.kb-nav-item:focus-visible,\n.kb-quick:focus-visible {\n  outline: 2px solid var(--sh-brand);\n  outline-offset: 1px;\n}\n\n.kb-search-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex: 0 0 auto;\n  height: 28px;\n  padding: 0 9px;\n  border: 1px solid var(--sh-border2);\n  border-radius: 7px;\n  background: var(--sh-bg1);\n  color: var(--sh-fg3);\n  font: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kb-search-trigger:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg2);\n}\n\n.kb-kbd {\n  font-family: var(--sh-mono);\n  font-size: 10.5px;\n  line-height: 1.5;\n  padding: 0 4px;\n  border: 1px solid var(--sh-border2);\n  border-radius: 4px;\n  color: var(--sh-fg3);\n  background: var(--sh-bg2);\n}\n\n.kb-vh {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n/* ---------- 主体 / 导航 ---------- */\n\n.kb-shell-body {\n  position: relative;\n  display: flex;\n  flex: 1 1 auto;\n  min-height: 0;\n}\n\n.kb-nav {\n  flex: 0 0 188px;\n  width: 188px;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  padding: 8px 8px 10px;\n  border-right: 1px solid var(--sh-border);\n  background: var(--sh-bg);\n  overflow-y: auto;\n}\n\n.kb-nav-item {\n  display: flex;\n  align-items: center;\n  gap: 9px;\n  width: 100%;\n  height: 32px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: var(--kb-radius-sm, 8px);\n  background: transparent;\n  color: var(--sh-fg2);\n  font: inherit;\n  font-size: 13px;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-nav-item:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg);\n}\n\n.kb-nav-active {\n  background: var(--sh-hover);\n  color: var(--sh-brand);\n  font-weight: 600;\n}\n\n.kb-nav-label {\n  flex: 1 1 auto;\n  min-width: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kb-nav-foot {\n  margin-top: auto;\n  padding: 10px 10px 0;\n  border-top: 1px solid var(--sh-border);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-nav-foot-text {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kb-nav-ver {\n  font-family: var(--sh-mono);\n  font-size: 10.5px;\n  opacity: 0.85;\n}\n\n.kb-content {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  background: var(--sh-bg);\n}\n\n.kb-content-inner {\n  max-width: 1040px;\n  margin: 0 auto;\n  padding: 20px 24px 40px;\n}\n\n/* ---------- 屏头 / 通用行 ---------- */\n\n.kb-screen {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kb-screen-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 14px;\n}\n\n.kb-screen-title {\n  margin: 0;\n  font-size: 17px;\n  font-weight: 600;\n  line-height: 1.4;\n  color: var(--sh-fg);\n}\n\n.kb-screen-sub {\n  margin: 3px 0 0;\n  font-size: 12.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-row {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n}\n\n.kb-row-gap {\n  gap: 8px;\n}\n\n.kb-row-wrap {\n  flex-wrap: wrap;\n}\n\n.kb-row-between {\n  justify-content: space-between;\n}\n\n.kb-row-end {\n  justify-content: flex-end;\n}\n\n.kb-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n}\n\n.kb-muted {\n  margin: 6px 0;\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg3);\n}\n\n.kb-inline-block {\n  display: inline-block;\n  margin-left: 6px;\n}\n\n.kb-mono {\n  font-family: var(--sh-mono);\n  font-size: 11.5px;\n  line-height: 1.6;\n  color: var(--sh-fg2);\n  word-break: break-all;\n}\n\n.kb-code {\n  font-family: var(--sh-mono);\n  font-size: 12px;\n  padding: 2px 6px;\n  border-radius: 6px;\n  background: var(--kb-inline-code, var(--sh-bg2));\n  color: var(--sh-fg2);\n  word-break: break-all;\n}\n\n/* ---------- 概览：统计 ---------- */\n\n.kb-stats {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 12px;\n  margin-bottom: 16px;\n}\n\n.kb-stat {\n  min-width: 0;\n  padding: 12px 14px;\n  border: 1px solid var(--sh-border);\n  border-radius: var(--kb-radius, 12px);\n  background: var(--sh-bg1);\n}\n\n.kb-stat-label {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n  color: var(--sh-fg3);\n}\n\n.kb-stat-num {\n  margin-top: 4px;\n  font-size: 22px;\n  font-weight: 600;\n  line-height: 1.3;\n  color: var(--sh-fg);\n  font-variant-numeric: tabular-nums;\n}\n\n.kb-stat-note {\n  margin-top: 2px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* ---------- 概览：collection 行 / 快捷卡片 ---------- */\n\n.kb-coll-row,\n.kb-store-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 12px 0;\n  border-top: 1px solid var(--sh-border);\n}\n\n.kb-coll-row:first-child,\n.kb-store-row:first-child {\n  padding-top: 0;\n  border-top: 0;\n}\n\n.kb-store-list {\n  display: flex;\n  flex-direction: column;\n}\n\n.kb-coll-main,\n.kb-store-main,\n.kb-index-main {\n  flex: 1 1 auto;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.kb-coll-name,\n.kb-store-name {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  word-break: break-all;\n}\n\n.kb-coll-desc {\n  font-size: 12.5px;\n  line-height: 1.6;\n  color: var(--sh-fg2);\n}\n\n.kb-coll-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-quick-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 10px;\n}\n\n.kb-quick {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  padding: 12px 14px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n  color: var(--sh-fg);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-quick:hover {\n  background: var(--sh-hover);\n  border-color: var(--sh-border2);\n}\n\n.kb-quick-title {\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kb-quick-desc {\n  font-size: 11.5px;\n  line-height: 1.55;\n  color: var(--sh-fg3);\n}\n\n/* ---------- 设置：表单 / 校验结果 ---------- */\n\n.kb-subform {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 14px;\n  padding: 14px;\n  border: 1px dashed var(--sh-border2);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-subform-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n}\n\n.kb-form-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}\n\n.kb-form-actions {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n/* 路径输入 + 「选择目录…」按钮；选择框不可用时的提示挂在该行下方 */\n.kb-path-row {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n}\n\n.kb-path-row .kb-path-input {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n.kb-path-row > .kb-btn {\n  flex: 0 0 auto;\n  white-space: nowrap;\n}\n\n.kb-pick-err {\n  margin-top: 6px;\n  font-size: 12px;\n  line-height: 1.6;\n  color: var(--sh-danger);\n}\n\n.kb-coll-list {\n  display: flex;\n  flex-direction: column;\n}\n\n.kb-inspect {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n}\n\n.kb-note {\n  padding: 10px 12px;\n  border: 1px solid var(--sh-border2);\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--sh-bg2);\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg2);\n}\n\n.kb-secret-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.kb-secret-row .kb-input {\n  flex: 1 1 auto;\n  width: auto;\n  min-width: 0;\n}\n\n.kb-test-result {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-model-block {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kb-model-label {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--sh-fg3);\n}\n\n.kb-model-select {\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n/* 换模型后的「索引已过期」提示：左侧色条强调，不新造颜色 */\n.kb-note-warn {\n  border-color: var(--kb-warn, var(--dsw-alias-state-warn-primary, #d97706));\n  border-left-width: 3px;\n}\n\n/* 概览里的「任务进行中」提示条：跟警告条区分开，用品牌色左边线。 */\n.kb-run-note {\n  border-left: 3px solid var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n}\n\n.kb-run-note .kb-form-actions {\n  margin-top: 2px;\n}\n.kb-switch-row {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  cursor: pointer;\n  user-select: none;\n}\n\n/* 概览的「还有资料库没有向量」提示：整块可点，键盘可达 */\n.kb-note-link {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  width: 100%;\n  font-family: inherit;\n  font-size: 12.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-note-link:hover {\n  border-color: var(--sh-warn);\n}\n\n.kb-note-link-strong {\n  font-weight: 600;\n  color: var(--sh-warn);\n}\n\n/* ---------- 设置：索引维护 ---------- */\n\n.kb-index-list {\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  overflow: hidden;\n}\n\n.kb-index-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 12px;\n  border-top: 1px solid var(--sh-border);\n}\n\n.kb-index-row:first-child {\n  border-top: 0;\n}\n\n.kb-index-actions {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n/* 向量覆盖率：缺向量时用 warn 色提示（颜色只走变量） */\n.kb-vector-meta {\n  color: var(--sh-fg3);\n}\n\n.kb-vector-meta-warn {\n  color: var(--sh-warn);\n}\n\n.kb-job {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-job-state {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--sh-fg);\n}\n\n.kb-progress {\n  height: 6px;\n  border-radius: 999px;\n  background: var(--sh-bg3);\n  overflow: hidden;\n}\n\n.kb-progress-bar {\n  height: 100%;\n  min-width: 2px;\n  border-radius: 999px;\n  background: var(--sh-brand);\n  transition: width 0.25s ease;\n}\n\n.kb-progress-bar-err {\n  background: var(--sh-danger);\n}\n\n/* ---------- 搜索 ---------- */\n\n.kb-search-box {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.kb-search-icon {\n  display: inline-flex;\n  flex: 0 0 auto;\n  color: var(--sh-fg3);\n}\n\n.kb-search-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 34px;\n}\n\n.kb-search-result {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n}\n\n.kb-result-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  word-break: break-word;\n}\n\n.kb-snippet {\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg2);\n  word-break: break-word;\n}\n\n/* ---------- 响应式 ---------- */\n\n/* 桌面：手动折叠为图标条 */\n@media (min-width: 900px) {\n  .kb-shell--collapsed .kb-nav {\n    flex-basis: 56px;\n    width: 56px;\n    padding: 8px 6px;\n  }\n\n  .kb-shell--collapsed .kb-nav-item {\n    justify-content: center;\n    padding: 0;\n  }\n\n  .kb-shell--collapsed .kb-nav-label,\n  .kb-shell--collapsed .kb-nav-foot-text {\n    display: none;\n  }\n}\n\n/* 窄屏：导航固定为图标条；kb-shell--drawer 时以抽屉形式覆盖展开 */\n@media (max-width: 899px) {\n  .kb-nav {\n    flex: 0 0 56px;\n    width: 56px;\n    padding: 8px 6px;\n  }\n\n  .kb-nav-item {\n    justify-content: center;\n    padding: 0;\n  }\n\n  .kb-nav-label {\n    display: none;\n  }\n\n  .kb-nav-foot {\n    display: none;\n  }\n\n  .kb-shell--drawer .kb-nav {\n    position: absolute;\n    top: 0;\n    bottom: 0;\n    left: 0;\n    z-index: 30;\n    width: 188px;\n    flex-basis: 188px;\n    padding: 8px;\n    border-right: 1px solid var(--sh-border);\n    background: var(--sh-bg1);\n    box-shadow: 6px 0 20px var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.18));\n    overflow-y: auto;\n  }\n\n  .kb-shell--drawer .kb-nav-item {\n    justify-content: flex-start;\n    padding: 0 10px;\n  }\n\n  .kb-shell--drawer .kb-nav-label {\n    display: inline;\n  }\n\n  .kb-shell--drawer .kb-nav-foot {\n    display: flex;\n  }\n\n  .kb-content-inner {\n    padding: 16px 14px 32px;\n  }\n\n  .kb-topbar-title {\n    max-width: 120px;\n  }\n}\n\n@media (max-width: 720px) {\n  .kb-stats {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n\n  .kb-quick-grid,\n  .kb-form-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n/* 更窄：顶栏换行成两行 */\n@media (max-width: 640px) {\n  .kb-topbar {\n    flex-wrap: wrap;\n    flex-basis: auto;\n    height: auto;\n    min-height: 52px;\n    padding: 6px 10px;\n    row-gap: 6px;\n  }\n\n  .kb-topbar-title {\n    max-width: 100px;\n  }\n\n  .kb-topbar-field:not(.kb-topbar-field-coll) {\n    display: none;\n  }\n\n  .kb-topbar-field-coll .kb-select {\n    min-width: 108px;\n    max-width: 150px;\n  }\n\n  .kb-search-trigger-label,\n  .kb-kbd {\n    display: none;\n  }\n\n  .kb-search-trigger {\n    padding: 0 7px;\n  }\n\n  .kb-screen-title {\n    font-size: 16px;\n  }\n}\n\n/* ---------- Agent 集成 ---------- */\n.kb-agent-rows {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n.kb-agent-rows .kb-switch-row {\n  align-items: flex-start;\n  gap: 10px;\n}\n.kb-agent-label {\n  font-weight: 500;\n  color: var(--kb-fg);\n}\n.kb-agent-foot {\n  margin: 12px 0 0;\n  line-height: 1.6;\n}\n\n/* 资料库删除的就地确认条：不用系统对话框，也不整屏遮罩 */\n.kb-coll-confirm {\n  margin-top: 8px;\n  padding: 10px 12px;\n  border: 1px solid var(--kb-danger-border, var(--dsw-alias-state-error-primary, #d93026));\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--kb-danger-bg, rgba(217, 48, 38, 0.06));\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  font-size: 12.5px;\n  line-height: 1.5;\n  color: var(--kb-fg, var(--dsw-alias-label-primary, #1f2328));\n}\n\n/* ---- 45-reader.css ---- */\n/* 知识管家 · 内嵌阅读器（P12）\n * 颜色一律走 .kb-root 提供的 --kb-* / 宿主 --dsw-alias-*，只有 PDF 纸面用 #fff；\n * 类名前缀 kbr-，避免和外壳、30-data 的样式互串。\n */\n\n/* ---------- 遮罩与面板 ---------- */\n.kbr-overlay {\n  position: fixed;\n  inset: 0;\n  z-index: 2147483000;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  justify-content: center;\n  padding: 24px;\n  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.45));\n}\n\n.kbr-panel {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  max-width: 1180px;\n  height: 100%;\n  max-height: 92vh;\n  min-height: 0;\n  overflow: hidden;\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.24);\n}\n\n/* ---------- 顶部工具条 ---------- */\n.kbr-bar {\n  flex: none;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--kb-border);\n  background: var(--kb-bg-1);\n}\n\n.kbr-bar-title {\n  flex: 1 1 320px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  color: var(--kb-fg-2);\n}\n\n.kbr-bar-name {\n  max-width: 46vw;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--kb-fg);\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kbr-bar-page {\n  flex: none;\n  padding: 1px 8px;\n  border: 1px solid var(--kb-border);\n  border-radius: 999px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbr-bar-tools {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n/* ---------- 页码输入 ---------- */\n.kbr-page-jump {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n  white-space: nowrap;\n}\n\n.kbr-page-jump > .kbr-page-input.kb-input {\n  width: 56px;\n  height: 24px;\n  padding: 0 4px;\n  text-align: center;\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbr-total {\n  font-variant-numeric: tabular-nums;\n}\n\n/* ---------- 阅读模式切换 ---------- */\n.kbr-seg {\n  flex: none;\n  display: inline-flex;\n  overflow: hidden;\n  border: 1px solid var(--kb-border-2);\n  border-radius: var(--kb-radius-sm);\n  background: var(--kb-bg-2);\n}\n\n.kbr-seg-btn {\n  height: 24px;\n  padding: 0 9px;\n  border: 0;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-family: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kbr-seg-btn:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n.kbr-seg-on,\n.kbr-seg-on:hover {\n  background: var(--kb-brand);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n}\n\n.kbr-close {\n  flex: none;\n}\n\n/* ---------- 标签栏 ---------- */\n.kbr-tabs {\n  flex: none;\n  display: flex;\n  align-items: flex-end;\n  gap: 2px;\n  padding: 6px 8px 0;\n  overflow-x: auto;\n  overflow-y: hidden;\n  background: var(--kb-bg-2);\n  border-bottom: 1px solid var(--kb-border);\n  scrollbar-width: thin;\n}\n\n.kbr-tab {\n  position: relative;\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  max-width: 230px;\n  padding: 5px 6px 5px 10px;\n  border: 1px solid transparent;\n  border-bottom: 0;\n  border-radius: 8px 8px 0 0;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  cursor: pointer;\n  user-select: none;\n}\n\n.kbr-tab:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n.kbr-tab-active {\n  background: var(--kb-bg-1);\n  border-color: var(--kb-border);\n  color: var(--kb-fg);\n}\n\n.kbr-tab-active::after {\n  content: '';\n  position: absolute;\n  top: -1px;\n  left: 8px;\n  right: 8px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--kb-brand);\n}\n\n.kbr-tab-title {\n  max-width: 160px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbr-tab-chip {\n  flex: none;\n  padding: 0 4px;\n  border-radius: 4px;\n  background: var(--kb-bg-3);\n  color: var(--kb-fg-3);\n  font-size: 10px;\n  line-height: 16px;\n}\n\n.kbr-tab-close {\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  padding: 0;\n  border: 0;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--kb-fg-3);\n  cursor: pointer;\n}\n\n.kbr-tab-close:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n/* ---------- 阅读区 ---------- */\n.kbr-view {\n  position: relative;\n  flex: 1 1 auto;\n  min-height: 0;\n  background: var(--kb-bg-3);\n}\n\n.kbr-view-pdf {\n  display: flex;\n}\n\n.kbr-frame {\n  display: block;\n  width: 100%;\n  height: 100%;\n  border: 0;\n  background: #fff;\n}\n\n.kbr-view-page {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  overflow: auto;\n  padding: 16px;\n}\n\n.kbr-page-img {\n  display: block;\n  max-width: 100%;\n  height: auto;\n  border: 1px solid var(--kb-border);\n  border-radius: 2px;\n  background: #fff;\n  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);\n}\n\n/* ---------- 加载与失败 ---------- */\n.kbr-loading {\n  position: absolute;\n  inset: 0;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  padding: 24px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  text-align: center;\n}\n\n.kbr-loading-hint {\n  font-size: 12px;\n  color: var(--kb-fg-3);\n}\n\n.kbr-fail {\n  max-width: 440px;\n  margin: auto;\n  padding: 20px;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 10px;\n  color: var(--kb-fg-2);\n  text-align: center;\n}\n\n.kbr-fail-text {\n  line-height: 1.7;\n}\n\n/* ---------- 焦点与窄屏 ---------- */\n.kbr-tab:focus-visible,\n.kbr-tab-close:focus-visible,\n.kbr-seg-btn:focus-visible {\n  outline: 2px solid var(--kb-brand);\n  outline-offset: -2px;\n}\n\n@media (max-width: 900px) {\n  .kbr-bar-name {\n    max-width: 30vw;\n  }\n}\n\n@media (max-width: 720px) {\n  .kbr-overlay {\n    padding: 0;\n  }\n\n  .kbr-panel {\n    height: 100%;\n    max-height: none;\n    border: 0;\n    border-radius: 0;\n    box-shadow: none;\n  }\n\n  .kbr-bar {\n    gap: 6px;\n    padding: 6px 8px;\n  }\n\n  .kbr-bar-title {\n    flex-basis: 100%;\n  }\n\n  .kbr-bar-name {\n    max-width: 62vw;\n  }\n\n  .kbr-bar-tools {\n    width: 100%;\n    justify-content: flex-start;\n  }\n}\n\n@media (max-width: 640px) {\n  .kbr-bar-page {\n    display: none;\n  }\n\n  .kbr-nav-btn,\n  .kbr-skim-btn {\n    padding: 0 6px;\n  }\n\n  /* 只留图标，给页码输入和省空间让位 */\n  .kbr-nav-btn > span:last-child,\n  .kbr-skim-btn > span:last-child {\n    display: none;\n  }\n\n  .kbr-tab-title {\n    max-width: 110px;\n  }\n\n  .kbr-view-page {\n    padding: 8px;\n  }\n}\n\n/* ---- 46-agent.css ---- */\n/* 知识管家 · 对话页集成（P16-UI）\n * 三个面的样式都在 .kb-root 之内，因此 --kb-* 变量可用；\n * 尺寸都按「一行 / 一条」控制，避免挤压输入框与消息流。 */\n\n/* ---------- 面 A：输入框上方的一行状态条 ----------\n * 版式参照 dsh-bottom-info-bar：占对话内容宽度、居中、小字号、次要色、\n * `·` 分隔、数字加粗；常态一行，窄屏逐级收起次要字段（lg → md → sm），\n * 只在按钮区保留图标。刻意不加边框/底色，避免与底部插件叠成两层卡片。 */\n.kba-bar {\n  /* .kb-root 默认是「整屏面板」：这里必须抹平，否则会在输入框上方刷一块底色 */\n  display: block;\n  height: auto;\n  min-height: 0;\n  background: transparent;\n  width: var(--dsh-chat-content-width, 100%);\n  max-width: 100%;\n  margin: 0 auto;\n  padding: 0;\n  font-size: var(--dsh-content-font-size-secondary, 12px);\n  line-height: 18px;\n  color: var(--kb-fg-3);\n  font-variant-numeric: tabular-nums;\n  user-select: none;\n  -webkit-user-select: none;\n}\n.kba-bar-inner {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-wrap: wrap;\n  column-gap: 8px;\n  row-gap: 2px;\n  min-width: 0;\n  padding: 4px 2px 2px;\n}\n.kba-bar-lead {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex: 0 0 auto;\n  height: 20px;\n  margin-left: 0;\n  padding: 0 4px 0 2px;\n  border: 0;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-2);\n  font: inherit;\n  cursor: pointer;\n}\n.kba-bar-lead:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kba-bar-name {\n  font-weight: 600;\n}\n.kba-bar-dot {\n  display: inline-flex;\n  align-items: center;\n}\n.kba-bar-body {\n  display: inline-flex;\n  align-items: center;\n  /* 整行居中：body 不抢占剩余宽度，三组按内容宽度并排后整体居中 */\n  flex: 0 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  white-space: nowrap;\n}\n.kba-bar-chip {\n  padding: 0 6px;\n  border-radius: 999px;\n  border: 1px solid var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  max-width: 150px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  flex: 0 0 auto;\n}\n\n/* 资料库选择：状态条里的一枚「小下拉」，保留 chip 的外观，\n * 但把原生 select 的箭头/内边距压到和旁边文字一样高。 */\n.kba-scope {\n  height: 20px;\n  max-width: 180px;\n  padding: 0 18px 0 8px;\n  border: 1px solid var(--kb-border);\n  border-radius: 999px;\n  background-color: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font: inherit;\n  font-size: inherit;\n  line-height: 18px;\n  cursor: pointer;\n  flex: 0 0 auto;\n  appearance: none;\n  -webkit-appearance: none;\n  /* 自绘箭头：不要依赖 --kb-bg-2 做底色，选中项菜单由系统画 */\n  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),\n    linear-gradient(135deg, currentColor 50%, transparent 50%);\n  background-position: right 8px center, right 5px center;\n  background-size: 4px 4px, 4px 4px;\n  background-repeat: no-repeat;\n  text-overflow: ellipsis;\n}\n.kba-scope:hover {\n  color: var(--kb-fg);\n  border-color: var(--kb-border-2);\n}\n.kba-scope:disabled {\n  opacity: 0.55;\n  cursor: default;\n}\n.kba-bar-chip[data-empty='true'] {\n  color: var(--kb-fg-3);\n}\n.kba-bar-meta {\n  white-space: nowrap;\n  flex: 0 0 auto;\n}\n.kba-bar-meta::before {\n  /* 分隔符跟着字段一起隐藏：窄屏收起某段时不会留下悬空的 `·` */\n  content: '·';\n  margin: 0 6px;\n  opacity: 0.7;\n}\n.kba-bar-meta b {\n  color: var(--kb-fg-2);\n  font-weight: 600;\n}\n.kba-bar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex: 0 0 auto;\n  /* 居中版式下不再把按钮推到最右侧，只留一点比 column-gap 更大的间隔 */\n  margin-left: 6px;\n}\n.kba-bar-act {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 6px;\n  border: 1px solid transparent;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-3);\n  font: inherit;\n  cursor: pointer;\n}\n.kba-bar-act:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n}\n.kba-bar-act-label {\n  display: inline;\n}\n@media (max-width: 1080px) {\n  .kba-bar-hide-lg {\n    display: none;\n  }\n}\n@media (max-width: 860px) {\n  .kba-bar-hide-md {\n    display: none;\n  }\n}\n@media (max-width: 680px) {\n  .kba-bar-act-label {\n    display: none;\n  }\n  .kba-bar-act {\n    padding: 0 4px;\n  }\n}\n@media (max-width: 560px) {\n  .kba-bar-hide-sm {\n    display: none;\n  }\n}\n\n/* ---------- 面 B：每条回答后的按钮 ---------- */\n.kba-msg-action {\n  display: inline-flex;\n  align-items: center;\n}\n.kba-msg-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 24px;\n  padding: 0 8px;\n  border-radius: 8px;\n  border: 1px solid transparent;\n  background: none;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n  line-height: 1;\n  cursor: pointer;\n}\n.kba-msg-btn:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n.kba-msg-btn.is-saved {\n  color: var(--kb-success);\n}\n\n/* ---------- 面 C：turn 尾提示条 ---------- */\n.kba-turn {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  margin: 6px 0 2px;\n  padding: 6px 10px;\n  border: 1px solid var(--kb-border);\n  border-left: 3px solid var(--kb-brand);\n  border-radius: 10px;\n  background: var(--kb-bg-1);\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kba-turn-text {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n/* ---------- 存笔记弹窗 ---------- */\n.kba-form {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n.kba-form-row {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 12px;\n}\n/* 底栏：「改用原文」靠左，「取消 / 保存笔记」靠右。 */\n.kba-foot-spacer {\n  flex: 1 1 auto;\n}\n@media (max-width: 560px) {\n  .kba-form-row {\n    grid-template-columns: 1fr;\n  }\n}\n\n/* ---------- Dock 右侧：搜索 / PDF 跳转 / 存成笔记 ---------- */\n.kba-bar-act.is-active,\n.kba-bar-act[aria-expanded='true'] {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n.kba-jump-btn .kba-jump-n {\n  font-variant-numeric: tabular-nums;\n  font-weight: 600;\n  color: var(--kb-brand);\n}\n/* 0 条时仍然是可点的按钮（用来打开浮层看空态），只是弱化。 */\n.kba-jump-btn.is-empty {\n  opacity: 0.6;\n}\n.kba-jump-btn.is-empty .kba-jump-n {\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 内联搜索（§3.2） ---------- */\n.kba-inline-search {\n  position: fixed;\n  z-index: 80;\n  display: flex;\n  flex-direction: column;\n  max-height: 60vh;\n  border: 1px solid var(--kb-border);\n  border-radius: 12px;\n  background: var(--kb-bg-1);\n  overflow: hidden;\n}\n.kba-search-head {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--kb-border);\n  color: var(--kb-fg-3);\n}\n.kba-search-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 26px;\n  padding: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--kb-fg);\n  font: inherit;\n  font-size: 13px;\n}\n.kba-search-close {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  padding: 0;\n  border: 1px solid transparent;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-3);\n  cursor: pointer;\n}\n.kba-search-close:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n.kba-search-body {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow: auto;\n}\n.kba-search-list {\n  display: flex;\n  flex-direction: column;\n  padding: 4px;\n}\n.kba-search-hit {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  padding: 7px 8px;\n  border: none;\n  border-radius: 8px;\n  background: none;\n  color: var(--kb-fg-2);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n.kba-search-hit.is-active,\n.kba-search-hit:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kba-search-hit-top {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  min-width: 0;\n}\n.kba-search-hit .kba-cite {\n  flex: none;\n  font-family: var(--kb-mono, monospace);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-search-hit-title {\n  flex: 0 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 600;\n  font-size: 12.5px;\n}\n.kba-search-hit-page {\n  flex: none;\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-search-hit-heading,\n.kba-search-hit-snippet {\n  overflow: hidden;\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n  font-size: 12px;\n  line-height: 1.5;\n  color: var(--kb-fg-2);\n}\n.kba-search-hit-snippet {\n  color: var(--kb-fg-3);\n}\n.kba-search-hit-col {\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-search-state {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 18px 12px;\n  font-size: 12px;\n  color: var(--kb-fg-3);\n}\n.kba-search-state.is-empty,\n.kba-search-state.is-error {\n  align-items: flex-start;\n}\n.kba-search-state.is-error {\n  color: var(--kb-fg-2);\n}\n.kba-search-degraded {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 6px 10px;\n  border-top: 1px solid var(--kb-border);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-search-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  border-top: 1px solid var(--kb-border);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 跳转浮层（§3.3） ---------- */\n.kba-jump-pop {\n  position: fixed;\n  z-index: 79;\n  display: flex;\n  flex-direction: column;\n  max-height: 50vh;\n  border: 1px solid var(--kb-border);\n  border-radius: 12px;\n  background: var(--kb-bg-1);\n  overflow: hidden;\n}\n.kba-pop-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kba-pop-title {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--kb-fg);\n}\n.kba-pop-switch {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-pop-body {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow: auto;\n}\n.kba-pop-state {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 20px 12px;\n  font-size: 12px;\n  color: var(--kb-fg-3);\n}\n.kba-pop-off {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 16px 12px;\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kba-pop-off-text {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n.kba-pop-groups {\n  display: flex;\n  flex-direction: column;\n  padding: 4px;\n}\n.kba-pop-group-head {\n  padding: 8px 8px 4px;\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--kb-fg-3);\n}\n.kba-pop-foot {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  padding: 6px 8px;\n  border-top: 1px solid var(--kb-border);\n}\n\n/* ---------- 跳转行（浮层 / 轮末行共用） ---------- */\n.kba-jump-row {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  width: 100%;\n  padding: 7px 8px;\n  border: none;\n  border-radius: 8px;\n  background: none;\n  color: var(--kb-fg-2);\n  font: inherit;\n  font-size: 12px;\n  text-align: left;\n  cursor: pointer;\n}\n.kba-jump-row:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kba-jump-row.is-compact {\n  display: inline-flex;\n  flex-direction: row;\n  align-items: baseline;\n  gap: 8px;\n  width: auto;\n  padding: 1px 4px;\n  border-radius: 6px;\n}\n.kba-jump-row-top {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  min-width: 0;\n}\n.kba-jump-row-title {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  max-width: 14em;\n  color: var(--kb-fg-3);\n}\n.kba-jump-row-page {\n  flex: none;\n  font-variant-numeric: tabular-nums;\n}\n.kba-jump-row-quote {\n  overflow: hidden;\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n  font-size: 11px;\n  line-height: 1.5;\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 轮末建议回看行（§3.4） ---------- */\n.kba-jumps {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 4px 6px;\n  margin: 6px 0 2px;\n  padding: 6px 10px;\n  border: 1px solid var(--kb-border);\n  border-left: 3px solid var(--kb-brand);\n  border-radius: 10px;\n  background: var(--kb-bg-1);\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kba-jumps-title {\n  font-weight: 600;\n  color: var(--kb-fg-2);\n}\n.kba-jumps-list {\n  display: inline-flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 2px 4px;\n  min-width: 0;\n}\n.kba-jumps-more {\n  padding: 1px 6px;\n  border: 1px solid var(--kb-border);\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-3);\n  font: inherit;\n  font-size: 11px;\n  cursor: pointer;\n}\n.kba-jumps-more:hover {\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n\n/* 窄屏：内联搜索和跳转浮层都落成底部抽屉（§3.6）。 */\n@media (max-width: 680px) {\n  .kba-inline-search,\n  .kba-jump-pop {\n    left: 8px !important;\n    right: 8px !important;\n    bottom: 8px !important;\n    width: auto !important;\n    transform: none !important;\n    max-height: 62vh;\n  }\n}\n";
 
     /* ---- 05-locale.js · KB_LOCALE（界面文案：中文 / 英文） ---- */
 /**
@@ -24,6 +24,7 @@ var KB_LOCALE = {
     label: '知识管家',
     'panel.title': '知识管家',
     'nav.overview': '概览',
+    'nav.pending': '待处理',
     'nav.sources': '资料',
     'nav.notes': '笔记',
     'nav.lines': '学习线',
@@ -82,7 +83,7 @@ var KB_LOCALE = {
     'agent.saveNote': '存成笔记',
     'agent.notInterested': '不用了',
     'agent.open': '打开知识管家面板',
-    'agent.searchTitle': '打开面板搜索知识库',
+    'agent.searchTitle': '在当前对话里搜索知识库',
     'agent.noteTitle': '把这次结论写成一条笔记',
     'agent.panelTitle': '打开完整面板',
     'agent.panel': '面板',
@@ -90,7 +91,50 @@ var KB_LOCALE = {
     'agent.saveTitle': '把这条回答存成笔记',
     'agent.savedTitle': '已存进知识管家',
     'agent.saved': '已存',
+    'agent.scopeAll': '全部资料库',
+    'agent.scopeTitle': '这个会话能查哪个资料库',
+    'agent.summaryHint': '已按「结论 + 要点 + 引用」整理（{cites} 处引用）；保存前可以随便改。',
+    'agent.summaryLoading': '正在整理这条回答…',
+    'agent.bodyHint': '引用写成 slug p.N，点开可跳到原文对应页',
+    'agent.useRaw': '改用原文全文',
+    'agent.saveConfirm': '保存笔记',
     'agent.turn.summary': '查了 {lookups} 次资料 · 引用了 {cites} 处原文 —— 值得留成一条笔记吗？',
+    // 内联搜索（docs/FEASIBILITY-PDF-JUMP.md §3.2）
+    'agent.searchPlaceholder': '搜索资料与笔记…',
+    'agent.searchHint': 'Enter 搜索 · ↑↓ 选择 · Esc 关闭',
+    'agent.searchLoading': '正在搜索…',
+    'agent.searchEmpty': '没有找到。试试更短的关键词，或切换资料库范围。',
+    'agent.searchFail': '搜索失败：{msg}',
+    'agent.searchRetry': '重试',
+    'agent.searchDegraded': '跨库检索降级：结果可能不全',
+    'agent.searchResults': '{n} 条结果',
+    'agent.searchAria': '在知识库中搜索',
+    'agent.searchClose': '关闭搜索',
+    // PDF 跳转浮层与轮末提示条（§3.3 / §3.4）
+    'agent.jumps.button': 'PDF 跳转',
+    'agent.jumps.buttonAria': '本对话 PDF 跳转 {n} 处',
+    'agent.jumps.title': '本对话 PDF 跳转 {n}',
+    'agent.jumps.maintain': '维护本对话',
+    'agent.jumps.empty': '本对话还没有 PDF 跳转。提问涉及谱例/页码、且回答建议你回看时，会自动出现。',
+    'agent.jumps.off': '已关闭 · 不再维护本对话的跳转',
+    'agent.jumps.enable': '开启',
+    'agent.jumps.rescan': '重新扫描本对话',
+    'agent.jumps.rescanning': '正在重新扫描…',
+    'agent.jumps.rescanOk': '已重新扫描 {n} 轮',
+    'agent.jumps.rescanPartial': '有 {n} 轮没扫描成功，稍后可再试',
+    'agent.jumps.settingsFail': '开关没有保存，请重试',
+    'agent.jumps.loadFail': '跳转记录没能加载',
+    'agent.jumps.loading': '正在读取跳转记录…',
+    'agent.jumps.turn': '第 {n} 轮 · {m} 处',
+    'agent.jumps.earlier': '更早的轮次 · {m} 处',
+    'agent.jumps.bookPage': '书 p.{book} → PDF {pdf}',
+    'agent.jumps.pdfOnly': 'PDF p.{pdf}（书页不确定）',
+    'agent.jumps.pageOnly': 'p.{book}（PDF 页不确定）',
+    'agent.jumps.more': '还有 {n} 页',
+    'agent.jumps.rowAria': '打开《{title}》{page}',
+    'agent.jumps.close': '关闭 PDF 跳转',
+    'agent.jumpRow.title': '本轮建议回看 {n} 页：',
+    'agent.jumpRow.aria': '本轮建议回看 {n} 页，展开跳转列表',
     'agent.dock.title': '知识管家',
     'agent.save.title': '存成笔记',
     'agent.settings.title': 'Agent 集成',
@@ -105,11 +149,19 @@ var KB_LOCALE = {
     'agent.noteSuggest.label': '允许 agent 主动存笔记',
     'agent.noteSuggest.hint': '讨论出结论时，agent 可以把要点整理进知识库（正文带引用，不抄对话）。',
     'agent.dockBar.label': '在对话页显示状态条',
-    'agent.dockBar.hint': '输入框上方一行：当前资料库、索引状态、学习线进度、最近笔记，以及「搜索 / 存笔记 / 面板」。',
+    'agent.dockBar.hint': '输入框上方一行：资料库选择、索引状态、最近笔记，以及「搜索 / PDF 跳转 / 存笔记」。',
     'agent.saveAction.label': '每条回答后给「存笔记」按钮',
     'agent.saveAction.hint': '点一下就能把这段回答整理成笔记，同一段重复点不会存第二份。',
     'agent.turnSuggest.label': '一轮结束时提示存笔记',
     'agent.turnSuggest.hint': '本轮查过资料或引用了原文时，在回答下方提示「值得留成笔记吗」。',
+    'ocr.agent.label': '自动开 OCR 阶段会话',
+    'ocr.agent.hint': '批量 OCR 时自动创建阶段 1（调规则）与阶段 2（复核归档）两个 harness 会话；关掉则只建批次，等人手动处理。',
+    'ocr.autoOpen.label': '会话建好自动切过去',
+    'ocr.autoOpen.hint': '阶段会话创建后，面板自动跳到该会话，方便看着它跑。',
+    'ocr.codeEdit.label': '允许阶段 1 修改 OCR 代码',
+    'ocr.codeEdit.hint': '阶段 1 会话在固定 OCR 工作区里运行，开启后只对这个会话额外授权仓库写；只允许改 server/ocr/** 与 tests/ocr_core.py，daemon 验收门会再核一遍白名单与测试。关掉则阶段 1 只读诊断。',
+    'ocr.team.label': 'OCR 阶段会话启用 Agent Teams',
+    'ocr.team.hint': '阶段 1/2 会话默认打开团队协作：可以把侦察、复核拆成共享任务分给子代理。阶段 2 的子代理同样没有 bash/网络；关掉则两个阶段都单会话执行。',
     'agent.settings.foot': '当前状态：{state}。改完立刻对新会话生效；已经在跑的会话在下一轮提示组装时生效。',
     'agent.settings.on': '已开启，新会话自动带上知识库能力',
     'agent.settings.off': '已关闭，agent 完全看不到知识库',
@@ -126,12 +178,141 @@ var KB_LOCALE = {
     'settings.mcp.tools': 'agent 侧工具名形如 mcp__kb__kb_search。',
     'settings.mcp.hint':
       'MCP 由 DSH 按 cordis.patch.yml 启动。缺 kb_* 工具时：npm run setup 建 venv → npm run paths 写本机路径 → npm run paths:check 确认无旧路径 → 重启 DSH。',
-    'settings.mcp.recheck': '重新检查'
+    'settings.mcp.recheck': '重新检查',
+    'storage.title': '存储',
+    'storage.desc': '删除资料时文件是就地永久删除，这里只显示占用量，并负责清缓存（嵌入缓存、OCR 页图）与旧版本遗留的回收站。',
+    'storage.total': '合计',
+    'storage.originals': 'PDF 原件',
+    'storage.sources': '正文',
+    'storage.notes': '笔记',
+    'storage.catalogue': 'catalogue 目录',
+    'storage.index': '索引与向量',
+    'storage.ocr': 'OCR 中间产物',
+    'storage.trash': '旧回收站（遗留）',
+    'storage.refresh': '刷新用量',
+    'storage.prune': '清理可回收空间',
+    'storage.pruneHint': '清 14 天前的旧回收站条目、嵌入缓存、OCR 页图；PDF 原件与正文不会被动。',
+    'storage.emptyTrash': '清空旧回收站',
+    'storage.emptyTrashHint': '旧版本删除留下的文件会被永久删除，无法恢复。',
+    'storage.confirmPrune': '清理可回收空间',
+    'storage.confirmPruneDesc': '会删除 14 天前的旧回收站条目、嵌入缓存与 OCR 页图；PDF 原件与正文不受影响。',
+    'storage.confirmEmpty': '清空旧回收站',
+    'storage.confirmEmptyDesc': '旧版本删除留下的文件会被永久删除，之后无法恢复。',
+    'storage.freed': '已释放 {size}',
+    'storage.nothing': '没有可清理的空间',
+    'storage.loadFailed': '读不到存储用量',
+    'data.delete.rebuild': '同时重建 catalogue',
+    'data.delete.rebuildHint': '让 catalogue/00_INDEX.md 等文件立刻反映这次删除',
+    'data.delete.done': '已删除',
+    'data.delete.doneRebuilt': '已删除，catalogue 已重建',
+
+    'pending.title': '待处理',
+    'pending.subtitle': '阶段 2 搁置的书需要人给结论：放行并归档，或重开阶段 2 再跑一遍。',
+    'pending.empty': '没有待处理的批次',
+    'pending.emptyDesc': '阶段 2 搁置（parked）或识别完成还没归档的书，会汇总到这里。',
+    'pending.history': '历史批次（已归档）',
+    'pending.historyEmpty': '还没有全部归档的批次。',
+    'pending.batch.pending': '{n} 本待处理',
+    'pending.batch.archived': '{n} 本已归档',
+    'pending.batch.counts': '共 {total} 本 · 已归档 {archived} · 待处理 {pending}',
+    'pending.batch.detail': '批次详情',
+    'pending.book.park': '搁置原因',
+    'pending.book.noPark': '没有记录原因',
+    'pending.book.verify': '自检',
+    'pending.book.verifyOk': '自检通过',
+    'pending.book.verifyFail': '自检未通过',
+    'pending.book.verifyNone': '还没自检',
+    'pending.book.blocking': '硬项',
+    'pending.book.waivable': '可豁免',
+    'pending.book.more': '还有 {n} 项',
+    'pending.book.evidence': '查看证据',
+    'pending.book.hideEvidence': '收起证据',
+    'pending.book.release': '放行并归档',
+    'pending.book.reopen': '重开阶段 2',
+    'pending.book.openStage2': '打开阶段 2',
+    'pending.book.archived': '已归档',
+    'pending.book.reload': '重新自检',
+    'pending.book.booksLoading': '正在读取书目…',
+    'pending.book.allArchived': '这本书已经归档。',
+    'pending.state.needs_human': '待人工',
+    'pending.state.done': '已完成',
+    'pending.state.other': '{state}',
+    'pending.status.pending': '排队中',
+    'pending.status.running': '识别中',
+    'pending.status.ocr_done': '识别完成，待归档',
+    'pending.status.parked': '已搁置',
+    'pending.status.archived': '已归档',
+    'pending.status.failed': '识别失败',
+    'pending.evidence.title': '自检证据',
+    'pending.evidence.loading': '正在读取自检结果…',
+    'pending.evidence.empty': '没有 finding：自检没有发现问题，直接归档即可。',
+    'pending.evidence.fail': '读不到自检结果：{msg}',
+    'pending.evidence.pages': '页标记：{markers} / 期望 {expected}',
+    'pending.evidence.missing': '缺页：{list}',
+    'pending.evidence.extra': '多页：{list}',
+    'pending.evidence.nul': '正文含 NUL 字节',
+    'pending.evidence.duplicate': '重复扫描：{list}',
+    'pending.evidence.qa': 'QA：{score}',
+    'pending.evidence.checked': '自检时间：{time}',
+    'pending.evidence.hardTitle': '硬项（必须修）',
+    'pending.evidence.waivableTitle': '可豁免项',
+    'pending.evidence.none': '无',
+    'pending.release.title': '放行并归档：{title}',
+    'pending.release.hint': '放行只针对这一次归档：理由与豁免项会记进批次事件；下次重开阶段 2 仍会重新自检。',
+    'pending.release.reason': '放行理由',
+    'pending.release.reasonPlaceholder': '例如：缺页是原书装订问题，正文已人工看过',
+    'pending.release.reasonRequired': '请填写放行理由',
+    'pending.release.by': '操作人',
+    'pending.release.byDefault': '本地用户',
+    'pending.release.waived': '勾选要豁免的 finding',
+    'pending.release.missing': '还有 {n} 个阻塞项没有勾选：{list}',
+    'pending.release.override': '仍要归档（接受结构缺陷）',
+    'pending.release.overrideHint': '结构硬项默认不能放行；勾选后需逐条勾选硬项并输入确认语，归档会标记为“不完整”，原 PDF 与运行目录保留。',
+    'pending.release.ack': '确认语',
+    'pending.release.ackPhrase': '我接受结构缺陷',
+    'pending.release.ackRequired': '接受结构硬项需要输入：{phrase}',
+    'pending.release.noWaivable': '没有可豁免的 finding',
+    'pending.release.hard': '硬项不能豁免：{title}（{reason}）',
+    'pending.release.submit': '确认放行并归档',
+    'pending.release.cancel': '取消放行',
+    'pending.release.ok': '已放行并归档：{title}',
+    'pending.release.archiveFail': '已放行，但归档失败：{msg}',
+    'pending.release.fail': '放行失败：{msg}',
+    'pending.reopen.ok': '已重开阶段 2：{id}',
+    'pending.reopen.fail': '重开阶段 2 失败：{msg}',
+    'pending.reopen.busy': '正在重开…',
+    'pending.release.busy': '正在归档…',
+    'pending.finding.missing': '缺页 {n} 页',
+    'pending.finding.missingReason': '页标记缺这些页：{list}',
+    'pending.finding.extra': '多出 {n} 页',
+    'pending.finding.extraReason': '页标记里多出：{list}',
+    'pending.finding.nul': '正文含 NUL 字节',
+    'pending.finding.nulReason': 'NUL 会截断阅读器正文，先修再归档',
+    'pending.finding.duplicate': '重复扫描 {n} 页',
+    'pending.finding.duplicateReason': '同一页出现多次：{list}',
+    'pending.finding.qa': 'QA 未通过',
+    'pending.finding.qaReason': '质量检查没过（score {score}）',
+    'pending.finding.verify': '自检未通过',
+    'pending.finding.verifyReason': '自检 ok=false，但没有给出具体项',
+    'pending.finding.unknown': '未命名的 finding',
+    'pending.history.count': '{n} 个批次',
+    'pending.history.show': '展开历史',
+    'pending.history.hide': '收起历史',
+    'pending.reopen.onlyDone': '只有已完成（done）的批次可以重开阶段 2',
+    'pending.evidence.retry': '重新读取',
+    'pending.badge': '{n} 本待处理',
+    'pending.updated': '更新于 {time}',
+    'pending.poll': '每 4 秒自动刷新',
+    'pending.refresh': '刷新',
+    'pending.detailFail': '读不到批次详情：{msg}',
+    'pending.count.parked': '{n} 本搁置',
+    'pending.count.ocrDone': '{n} 本待归档'
   },
   en: {
     label: 'Knowledge Butler',
     'panel.title': 'Knowledge Butler',
     'nav.overview': 'Overview',
+    'nav.pending': 'Pending',
     'nav.sources': 'Sources',
     'nav.notes': 'Notes',
     'nav.lines': 'Lines',
@@ -191,7 +372,7 @@ var KB_LOCALE = {
     'agent.saveNote': 'Save as note',
     'agent.notInterested': 'Not now',
     'agent.open': 'Open the Knowledge Butler panel',
-    'agent.searchTitle': 'Open the panel to search the library',
+    'agent.searchTitle': 'Search the library from this conversation',
     'agent.noteTitle': 'Turn this conclusion into a note',
     'agent.panelTitle': 'Open the full panel',
     'agent.panel': 'Panel',
@@ -199,7 +380,50 @@ var KB_LOCALE = {
     'agent.saveTitle': 'Save this answer as a note',
     'agent.savedTitle': 'Saved to Knowledge Butler',
     'agent.saved': 'Saved',
+    'agent.scopeAll': 'All collections',
+    'agent.scopeTitle': 'Which collection this conversation may use',
+    'agent.summaryHint': 'Condensed into “conclusion + points + citations” ({cites} citations); edit freely before saving.',
+    'agent.summaryLoading': 'Condensing this answer…',
+    'agent.bodyHint': 'Cite as slug p.N so the page opens on click',
+    'agent.useRaw': 'Use the full answer',
+    'agent.saveConfirm': 'Save note',
     'agent.turn.summary': 'Looked things up {lookups} times · quoted {cites} passages — worth keeping as a note?',
+    // Inline search (docs/FEASIBILITY-PDF-JUMP.md §3.2)
+    'agent.searchPlaceholder': 'Search sources and notes…',
+    'agent.searchHint': 'Enter to search · ↑↓ to select · Esc to close',
+    'agent.searchLoading': 'Searching…',
+    'agent.searchEmpty': 'Nothing found. Try a shorter keyword or another collection scope.',
+    'agent.searchFail': 'Search failed: {msg}',
+    'agent.searchRetry': 'Retry',
+    'agent.searchDegraded': 'Cross-collection search degraded; results may be incomplete',
+    'agent.searchResults': '{n} results',
+    'agent.searchAria': 'Search the knowledge library',
+    'agent.searchClose': 'Close search',
+    // PDF jump popover and turn-tail row (§3.3 / §3.4)
+    'agent.jumps.button': 'PDF jumps',
+    'agent.jumps.buttonAria': '{n} PDF jumps in this conversation',
+    'agent.jumps.title': 'PDF jumps in this conversation: {n}',
+    'agent.jumps.maintain': 'Track this conversation',
+    'agent.jumps.empty': 'No PDF jumps yet. When a question touches a page or example and the answer suggests looking back, jumps appear here automatically.',
+    'agent.jumps.off': 'Off · jumps are no longer tracked for this conversation',
+    'agent.jumps.enable': 'Turn on',
+    'agent.jumps.rescan': 'Rescan this conversation',
+    'agent.jumps.rescanning': 'Rescanning…',
+    'agent.jumps.rescanOk': 'Rescanned {n} turns',
+    'agent.jumps.rescanPartial': '{n} turns could not be scanned; try again later',
+    'agent.jumps.settingsFail': 'The switch was not saved; please retry',
+    'agent.jumps.loadFail': 'Could not load jump records',
+    'agent.jumps.loading': 'Loading jump records…',
+    'agent.jumps.turn': 'Turn {n} · {m}',
+    'agent.jumps.earlier': 'Earlier turns · {m}',
+    'agent.jumps.bookPage': 'book p.{book} → PDF {pdf}',
+    'agent.jumps.pdfOnly': 'PDF p.{pdf} (book page uncertain)',
+    'agent.jumps.pageOnly': 'p.{book} (PDF page uncertain)',
+    'agent.jumps.more': '{n} more pages',
+    'agent.jumps.rowAria': 'Open “{title}” {page}',
+    'agent.jumps.close': 'Close PDF jumps',
+    'agent.jumpRow.title': 'Worth revisiting this turn: {n} pages',
+    'agent.jumpRow.aria': 'This turn suggests revisiting {n} pages; open the jump list',
     'agent.dock.title': 'Knowledge Butler',
     'agent.save.title': 'Save as note',
     'agent.settings.title': 'Agent integration',
@@ -214,11 +438,19 @@ var KB_LOCALE = {
     'agent.noteSuggest.label': 'Let the agent write notes',
     'agent.noteSuggest.hint': 'When a discussion reaches a conclusion the agent can turn it into a cited note.',
     'agent.dockBar.label': 'Show a status bar in conversations',
-    'agent.dockBar.hint': 'One row above the composer: current collection, index state, line progress, recent notes, and search / save / panel.',
+    'agent.dockBar.hint': 'One row above the composer: collection picker, index state, recent notes, and search / PDF jumps / save.',
     'agent.saveAction.label': 'Offer "save as note" after each answer',
     'agent.saveAction.hint': 'One click turns the answer into a note; clicking again will not duplicate it.',
     'agent.turnSuggest.label': 'Suggest saving a note at the end of a turn',
     'agent.turnSuggest.hint': 'When this turn searched or quoted the library, offer to keep it as a note.',
+    'ocr.agent.label': 'Open OCR stage sessions automatically',
+    'ocr.agent.hint': 'Create stage 1 (rule tuning) and stage 2 (review/archive) harness sessions for a batch. Off means batches wait for you.',
+    'ocr.autoOpen.label': 'Jump to the new session',
+    'ocr.autoOpen.hint': 'When a stage session is created, switch the panel to it so you can watch it work.',
+    'ocr.codeEdit.label': 'Let stage 1 edit OCR code',
+    'ocr.codeEdit.hint': 'The stage 1 session runs in the fixed OCR workspace; enabling this grants repo write to that session only. Only server/ocr/** and tests/ocr_core.py are allowed, and the daemon gate re-checks the allowlist and tests. Off makes stage 1 read-only.',
+    'ocr.team.label': 'Enable Agent Teams for OCR stage sessions',
+    'ocr.team.hint': 'Stage 1/2 sessions start with Agent Teams on, so scouting and review can be split into shared tasks for subagents. Stage 2 subagents also have no bash/network; off keeps both stages single-agent.',
     'agent.settings.foot': 'Current state: {state}. Changes apply to new sessions immediately; running sessions pick them up when the next prompt is assembled.',
     'agent.settings.on': 'on — new sessions carry the library tools',
     'agent.settings.off': 'off — agents cannot see the library',
@@ -235,7 +467,135 @@ var KB_LOCALE = {
     'settings.mcp.tools': 'Agent-side tool names look like mcp__kb__kb_search.',
     'settings.mcp.hint':
       'MCP is started by DSH from cordis.patch.yml. If the kb_* tools are missing: npm run setup to build the venv → npm run paths to write local paths → npm run paths:check → restart DSH.',
-    'settings.mcp.recheck': 'Check again'
+    'settings.mcp.recheck': 'Check again',
+    'storage.title': 'Storage',
+    'storage.desc': 'Deleting a book removes its files right away; this section shows disk usage and clears caches (embedding cache, OCR page images) plus any trash left by older versions.',
+    'storage.total': 'Total',
+    'storage.originals': 'PDF originals',
+    'storage.sources': 'Sources',
+    'storage.notes': 'Notes',
+    'storage.catalogue': 'Catalogue files',
+    'storage.index': 'Index and vectors',
+    'storage.ocr': 'OCR scratch',
+    'storage.trash': 'Legacy trash',
+    'storage.refresh': 'Refresh usage',
+    'storage.prune': 'Prune reclaimable space',
+    'storage.pruneHint': 'Purges legacy trash entries older than 14 days, the embedding cache and OCR page images; originals and sources are untouched.',
+    'storage.emptyTrash': 'Empty legacy trash',
+    'storage.emptyTrashHint': 'Files left in the trash by older versions are deleted for good.',
+    'storage.confirmPrune': 'Prune reclaimable space',
+    'storage.confirmPruneDesc': 'Deletes legacy trash entries older than 14 days, the embedding cache and OCR page images; PDF originals and sources are untouched.',
+    'storage.confirmEmpty': 'Empty legacy trash',
+    'storage.confirmEmptyDesc': 'Files left in the trash by older versions are deleted for good and cannot be recovered.',
+    'storage.freed': 'Freed {size}',
+    'storage.nothing': 'Nothing to reclaim',
+    'storage.loadFailed': 'Could not read storage usage',
+    'data.delete.rebuild': 'Also rebuild the catalogue',
+    'data.delete.rebuildHint': 'Lets catalogue/00_INDEX.md and friends reflect this removal right away',
+    'data.delete.done': 'Deleted',
+    'data.delete.doneRebuilt': 'Deleted; catalogue rebuilt',
+
+    'pending.title': 'Pending',
+    'pending.subtitle': 'Books parked by stage 2 need a human decision: release and archive, or reopen stage 2 and run it again.',
+    'pending.empty': 'Nothing waiting for you',
+    'pending.emptyDesc': 'Batches with parked books, or books whose OCR finished but are not archived yet, show up here.',
+    'pending.history': 'History (archived)',
+    'pending.historyEmpty': 'No fully archived batches yet.',
+    'pending.batch.pending': '{n} waiting',
+    'pending.batch.archived': '{n} archived',
+    'pending.batch.counts': '{total} books · {archived} archived · {pending} waiting',
+    'pending.batch.detail': 'Batch details',
+    'pending.book.park': 'Park reason',
+    'pending.book.noPark': 'No reason recorded',
+    'pending.book.verify': 'Self-check',
+    'pending.book.verifyOk': 'Self-check passed',
+    'pending.book.verifyFail': 'Self-check failed',
+    'pending.book.verifyNone': 'Not checked yet',
+    'pending.book.blocking': 'Blocking',
+    'pending.book.waivable': 'Waivable',
+    'pending.book.more': '{n} more',
+    'pending.book.evidence': 'View evidence',
+    'pending.book.hideEvidence': 'Hide evidence',
+    'pending.book.release': 'Release and archive',
+    'pending.book.reopen': 'Reopen stage 2',
+    'pending.book.openStage2': 'Open stage 2',
+    'pending.book.archived': 'Archived',
+    'pending.book.reload': 'Re-run self-check',
+    'pending.book.booksLoading': 'Reading books…',
+    'pending.book.allArchived': 'This book is already archived.',
+    'pending.state.needs_human': 'Needs a human',
+    'pending.state.done': 'Done',
+    'pending.state.other': '{state}',
+    'pending.status.pending': 'Queued',
+    'pending.status.running': 'OCR running',
+    'pending.status.ocr_done': 'OCR done, awaiting archive',
+    'pending.status.parked': 'Parked',
+    'pending.status.archived': 'Archived',
+    'pending.status.failed': 'OCR failed',
+    'pending.evidence.title': 'Self-check evidence',
+    'pending.evidence.loading': 'Reading the self-check…',
+    'pending.evidence.empty': 'No findings: the self-check is clean, archive it.',
+    'pending.evidence.fail': 'Could not read the self-check: {msg}',
+    'pending.evidence.pages': 'Page markers: {markers} / expected {expected}',
+    'pending.evidence.missing': 'Missing pages: {list}',
+    'pending.evidence.extra': 'Extra pages: {list}',
+    'pending.evidence.nul': 'Body contains NUL bytes',
+    'pending.evidence.duplicate': 'Duplicate scans: {list}',
+    'pending.evidence.qa': 'QA: {score}',
+    'pending.evidence.checked': 'Checked at {time}',
+    'pending.evidence.hardTitle': 'Blocking (must fix)',
+    'pending.evidence.waivableTitle': 'Waivable',
+    'pending.evidence.none': 'None',
+    'pending.release.title': 'Release and archive: {title}',
+    'pending.release.hint': 'A release only covers this archive: the reason and waivers are recorded in the batch events. Reopening stage 2 runs the self-check again.',
+    'pending.release.reason': 'Release reason',
+    'pending.release.reasonPlaceholder': 'e.g. missing pages come from the binding; body checked by hand',
+    'pending.release.reasonRequired': 'Please write a reason',
+    'pending.release.by': 'Operator',
+    'pending.release.byDefault': 'Local user',
+    'pending.release.waived': 'Findings to waive',
+    'pending.release.missing': '{n} blocking findings are not selected: {list}',
+    'pending.release.override': 'Archive anyway (accept structural defects)',
+    'pending.release.overrideHint': 'Structural defects are blocked by default. Tick each defect and type the confirmation; the archive will be marked incomplete and the original PDF/run directory are kept.',
+    'pending.release.ack': 'Confirmation',
+    'pending.release.ackPhrase': 'I accept structural defects',
+    'pending.release.ackRequired': 'Type the confirmation to accept structural defects: {phrase}',
+    'pending.release.noWaivable': 'No waivable findings',
+    'pending.release.hard': 'Blocking findings cannot be waived: {title} ({reason})',
+    'pending.release.submit': 'Release and archive',
+    'pending.release.cancel': 'Cancel',
+    'pending.release.ok': 'Released and archived: {title}',
+    'pending.release.archiveFail': 'Released, but archiving failed: {msg}',
+    'pending.release.fail': 'Release failed: {msg}',
+    'pending.reopen.ok': 'Stage 2 reopened: {id}',
+    'pending.reopen.fail': 'Could not reopen stage 2: {msg}',
+    'pending.reopen.busy': 'Reopening…',
+    'pending.release.busy': 'Archiving…',
+    'pending.finding.missing': '{n} missing pages',
+    'pending.finding.missingReason': 'Page markers are missing: {list}',
+    'pending.finding.extra': '{n} extra pages',
+    'pending.finding.extraReason': 'Extra page markers: {list}',
+    'pending.finding.nul': 'Body contains NUL bytes',
+    'pending.finding.nulReason': 'NUL bytes truncate the reader text; fix before archiving',
+    'pending.finding.duplicate': '{n} duplicate scans',
+    'pending.finding.duplicateReason': 'These pages appear more than once: {list}',
+    'pending.finding.qa': 'QA failed',
+    'pending.finding.qaReason': 'Quality check failed (score {score})',
+    'pending.finding.verify': 'Self-check failed',
+    'pending.finding.verifyReason': 'Self-check returned ok=false without details',
+    'pending.finding.unknown': 'Unnamed finding',
+    'pending.history.count': '{n} batches',
+    'pending.history.show': 'Show history',
+    'pending.history.hide': 'Hide history',
+    'pending.reopen.onlyDone': 'Only a done batch can reopen stage 2',
+    'pending.evidence.retry': 'Read again',
+    'pending.badge': '{n} waiting',
+    'pending.updated': 'Updated {time}',
+    'pending.poll': 'Refreshes every 4s',
+    'pending.refresh': 'Refresh',
+    'pending.detailFail': 'Could not read batch details: {msg}',
+    'pending.count.parked': '{n} parked',
+    'pending.count.ocrDone': '{n} to archive'
   }
 };
 
@@ -1932,7 +2292,8 @@ var KBUI = (function () {
     if (typeof document === 'undefined') return null;
     if (!toastHost) {
       toastHost = document.createElement('div');
-      toastHost.className = 'kb-toast-host';
+      // 和弹窗一样挂在 body 上，必须带 kb-portal 才能拿到 --kb-* 变量。
+      toastHost.className = 'kb-toast-host kb-portal';
       document.body.appendChild(toastHost);
     }
     return toastHost;
@@ -2255,6 +2616,11 @@ var KBUI = (function () {
     var titleId = (titleIdRef && titleIdRef.current) || 'kb-modal-title';
     var dialogRef = React.useRef(null);
     var downOnMaskRef = React.useRef(false);
+    // 弹窗挂在 document.body 上，而调用方一般传内联箭头函数：若直接写进 effect 依赖，
+    // 父组件每敲一个字都会重跑 effect → 焦点被抢回第一个可聚焦元素（输入框根本没法用）。
+    // 这里只保存最新的 onClose，effect 本身只跑一次。
+    var onCloseRef = React.useRef(p.onClose);
+    onCloseRef.current = p.onClose;
 
     React.useEffect(function () {
       openModals += 1;
@@ -2276,9 +2642,9 @@ var KBUI = (function () {
       function onKey(ev) {
         if (!ev) return;
         if (ev.key === 'Escape') {
-          if (p.onClose) {
+          if (onCloseRef.current) {
             ev.preventDefault();
-            p.onClose();
+            onCloseRef.current();
           }
           return;
         }
@@ -2310,7 +2676,7 @@ var KBUI = (function () {
           /* 原焦点节点已不存在 */
         }
       };
-    }, [p.onClose]);
+    }, []);
 
     var dialog = h(
       'div',
@@ -2332,7 +2698,9 @@ var KBUI = (function () {
           {
             type: 'button',
             className: 'kb-icon-btn',
-            onClick: p.onClose,
+            onClick: function () {
+              if (onCloseRef.current) onCloseRef.current();
+            },
             'aria-label': t('action.close', '关闭')
           },
           h(Icon, { name: 'close', size: 14 })
@@ -2346,7 +2714,9 @@ var KBUI = (function () {
       h(
         'div',
         {
-          className: 'kb-modal-mask',
+          // kb-portal：把 --kb-* 变量一起带出 .kb-root（见 20-common.css）。
+          // 少了它，弹窗里的 primary 按钮背景是 undefined、白字等于隐形。
+          className: 'kb-modal-mask kb-portal',
           onMouseDown: function (ev) {
             downOnMaskRef.current = ev.target === ev.currentTarget;
           },
@@ -2354,7 +2724,7 @@ var KBUI = (function () {
             // P2-07：不在 mousedown 里直接关，必须按下与松开都落在遮罩上。
             var bothOnMask = downOnMaskRef.current && ev.target === ev.currentTarget;
             downOnMaskRef.current = false;
-            if (bothOnMask && p.onClose) p.onClose();
+            if (bothOnMask && onCloseRef.current) onCloseRef.current();
           }
         },
         dialog
@@ -2665,6 +3035,127 @@ var KBViews = (function () {
     return { text: status ? String(status) : '未知', kind: null };
   }
 
+  /**
+   * 向量覆盖（每份资料自己的状态，daemon 按 doc 算好）。
+   *
+   * 为什么不能只写「已索引」：切块和算 embedding 是两步。新加的书、或者当年
+   * 没有密钥时建的库，chunk 有、vec 没有——检索只能走关键词，可列表却挂着
+   * 「已索引」，看起来一切正常。这里把两件事分开说，缺向量就明说「需补算」。
+   */
+  function docVectorStatus(doc) {
+    var s = String((doc && doc.vector_status) || '').toLowerCase();
+    var chunks = Number(doc && doc.chunks) || 0;
+    var vectors = Number(doc && doc.vectors) || 0;
+    if (s === 'empty' || s === 'partial') {
+      return {
+        text: '需补算',
+        kind: 'warn',
+        title:
+          '向量只算了 ' + vectors + '/' + chunks + ' 块：检索目前只有关键词命中。补算只补缺失向量，不重新切块、不重读 PDF。'
+      };
+    }
+    if (s === 'model_mismatch' || s === 'dim_mismatch') {
+      return {
+        text: '向量待重建',
+        kind: 'warn',
+        title: '向量是旧模型（或不同维度）算的，换过 embedding 模型后需要整库重建索引。'
+      };
+    }
+    return null;
+  }
+
+  /** 正文从哪来：PDF 自带文本层 / OCR 识别 / 文本文件 / 还没有可用正文。 */
+  function docTextSource(doc) {
+    var src = String((doc && doc.text_source) || '');
+    if (src === 'text_layer') {
+      return {
+        text: 'PDF 文本层',
+        title:
+          '这本 PDF 是排版生成的真文本（不是扫描图），直接抽文本建索引，' +
+          '所以状态是「已索引」而不是「需 OCR」；它没走过本站 OCR 质检，' +
+          '正文干不干净还没有结论。'
+      };
+    }
+    if (src === 'scan_ocr') {
+      return {
+        text: '扫描件 OCR 文本层',
+        warn: true,
+        title:
+          '这 PDF 每页是一张扫描图，正文来自扫描件里自带的那次 OCR 文本层（不是本站识别的）。' +
+          '这种叠层能抽出几万字，但词序错乱、重复字、断词都很常见——' +
+          '所以它虽然「已索引」，正文并不可信。勾选它点「批量 OCR」重做一遍才算过关。'
+      };
+    }
+    if (src === 'ocr') {
+      var ocr = (doc && doc.ocr) || {};
+      var bits = ['正文由 OCR 识别'];
+      if (typeof ocr.score === 'number') bits.push('质检 ' + Math.round(ocr.score * 100) / 100);
+      if (ocr.passed === false) bits.push('质检未通过，建议复核');
+      return { text: 'OCR', title: bits.join('，') };
+    }
+    return null;
+  }
+
+  /**
+   * 文本脏到什么程度：OCR 质检分 + 引用解析率。
+   *
+   * 用户看到「已索引」会以为是干净的正文；实际上 OCR 过的书可能质检没过、
+   * 正文里的编号引用也可能对不上锚点（那就按不了页引用）。列表把这两个数字
+   * 直接摆出来，脏不脏一眼可见；没跑过质检的书明说「未质检」，别假装没问题。
+   */
+  function docQualityText(doc) {
+    var q = doc && doc.quality;
+    var anchors = Number((doc && doc.anchors) || 0) || 0;
+    var src = String((doc && doc.text_source) || '');
+    if (!q) {
+      if (src === 'scan_ocr') {
+        return {
+          text: '待核 OCR',
+          warn: true,
+          title:
+            '正文是扫描件自带的 OCR 叠层，没经过本站质检：词序和断字都可能不可靠，' +
+            '按页取正文/按 p.N 引用前建议先重做一次 OCR。' +
+            '勾选它点「批量 OCR」就会给出质检分与引用解析率。'
+        };
+      }
+      if (src !== 'ocr' && src !== 'text_layer') return null;
+      return {
+        text: '未质检',
+        warn: false,
+        title:
+          '这本书的正文来自 PDF 自带文本层，没走过本站 OCR 质检，' +
+          '所以「正文有多脏 / 引用对得上多少」都还不知道。' +
+          '勾选它走一次批量 OCR 就能拿到质检分与引用解析率。'
+      };
+    }
+    var bits = [];
+    var checks = Number(q.checks) || 0;
+    var okChecks = Number(q.checks_ok) || 0;
+    if (checks > 0) bits.push('质检 ' + okChecks + '/' + checks);
+    else if (typeof q.score === 'number') bits.push('质检 ' + Math.round(q.score * 100) / 100);
+    if (typeof q.citation_rate === 'number') {
+      bits.push('引用 ' + (Math.round(q.citation_rate * 10) / 10) + '%');
+    }
+    if (!bits.length) bits.push('未质检');
+    var dirty =
+      q.passed === false ||
+      (typeof q.citation_rate === 'number' && q.citation_rate < 95) ||
+      (checks > 0 && okChecks < checks);
+    var detail = [];
+    if (checks > 0) detail.push('OCR 质检 ' + okChecks + '/' + checks + ' 项通过' + (q.summary ? '（' + q.summary + '）' : ''));
+    else if (typeof q.score === 'number') detail.push('OCR 质检分 ' + q.score);
+    if (typeof q.refs === 'number' && typeof q.resolved === 'number') {
+      detail.push(
+        '引用解析 ' + q.resolved + '/' + q.refs + ' 条' +
+          (typeof q.citation_rate === 'number' ? '（' + q.citation_rate + '%）' : '')
+      );
+    }
+    detail.push('锚点 ' + (typeof q.anchors === 'number' ? q.anchors : anchors) + ' 个');
+    if (q.reviewed) detail.push('已人工复核');
+    if (dirty) detail.push('存在未通过项：正文可能带噪声，引用/页码可能对不上');
+    return { text: bits.join(' · '), warn: dirty, title: detail.join('；') };
+  }
+
   function lineStatus(status) {
     var s = String(status || '').toLowerCase();
     if (s === 'active') return { text: '进行中', kind: 'brand' };
@@ -2957,6 +3448,575 @@ var KBViews = (function () {
     useEffect(function () {
       return OcrJobs.subscribe(function (jobs) {
         setSnap(Object.assign({}, jobs));
+      });
+    }, []);
+    return snap;
+  }
+
+  // 批次（两阶段 OCR）的客户端影子：只读 daemon 的状态，不做任务决策。
+  // 自动打开会话也在这里：daemon 写回 stage1/2_session_id 后，客户端切过去。
+  var OcrBatches = (function () {
+    var rows = [];
+    var subs = [];
+    var timer = null;
+    var host = null;
+    var autoOpen = null;
+    var opened = {};
+
+    function emit() {
+      subs.slice().forEach(function (fn) {
+        try {
+          fn(rows);
+        } catch (err) {
+          /* 单个订阅者出错不影响其它 */
+        }
+      });
+    }
+
+    function service() {
+      if (!host) return null;
+      try {
+        if (typeof host.get === 'function') return host.get('uiWorkspace');
+      } catch (err) {
+        /* 未注入 uiWorkspace 时降级 */
+      }
+      return host.uiWorkspace || null;
+    }
+
+    function snapshotOf(name) {
+      if (!host || typeof host.get !== 'function') return null;
+      try {
+        var svc = host.get(name);
+        var source = svc && svc.list;
+        return source && typeof source.getSnapshot === 'function' ? source.getSnapshot() : null;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    // Host 先 create、再 attach 到 workspace，客户端收到 api-session/added 时
+    // workspace 成员关系可能还没跟上；等它出现在 workspace 会话列表里再切，
+    // 否则 uiWorkspace 会落到「请选择工作目录」的空 draft。
+    function sessionReady(sessionId) {
+      var workspaces = snapshotOf('workspaces');
+      if (workspaces && workspaces.items) {
+        return workspaces.items.some(function (row) {
+          return row && (row.sessionIds || []).indexOf(sessionId) >= 0;
+        });
+      }
+      var sessions = snapshotOf('sessions');
+      if (sessions && sessions.byId) return !!sessions.byId[sessionId];
+      return true;
+    }
+
+    function openSession(sessionId, attempt) {
+      var svc = service();
+      if (!sessionId || !svc || typeof svc.openSession !== 'function') return false;
+      if (!sessionReady(sessionId)) {
+        if ((attempt || 0) < 20) {
+          setTimeout(function () {
+            openSession(sessionId, (attempt || 0) + 1);
+          }, 250);
+          return true;
+        }
+        return false;
+      }
+      try {
+        svc.openSession(sessionId);
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function maybeOpen() {
+      if (autoOpen !== true) return;
+      rows.forEach(function (row) {
+        [['stage1', 'stage1_session_id'], ['stage2', 'stage2_session_id']].forEach(function (pair) {
+          var key = row.id + ':' + pair[0];
+          var sessionId = row[pair[1]];
+          if (!sessionId || opened[key] === sessionId) return;
+          if (openSession(sessionId)) opened[key] = sessionId;
+        });
+      });
+    }
+
+    function schedule(ms) {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(fetch, ms || 4000);
+      if (timer && typeof timer.unref === 'function') timer.unref();
+    }
+
+    function fetch() {
+      timer = null;
+      KBApi.req('GET', '/ocr/batches' + KBApi.qs({ active: 1 })).then(
+        function (data) {
+          rows = (data && data.batches) || [];
+          emit();
+          maybeOpen();
+          schedule(4000);
+        },
+        function () {
+          schedule(6000);
+        }
+      );
+    }
+
+    function ensure() {
+      if (timer) return;
+      fetch();
+      if (autoOpen === null) {
+        KBApi.req('GET', '/settings').then(
+          function (data) {
+            autoOpen = !data || data.ocrAutoOpen !== false;
+            maybeOpen();
+          },
+          function () {
+            autoOpen = true;
+          }
+        );
+      }
+    }
+
+    return {
+      setHost: function (next) {
+        host = next;
+      },
+      subscribe: function (fn) {
+        subs.push(fn);
+        ensure();
+        // 新订阅者先拿到当前快照：组件重挂（切视图回来）时不必等下一次轮询。
+        if (rows.length) {
+          try {
+            fn(rows.slice());
+          } catch (err) {
+            /* 订阅者自己的问题，不影响别人 */
+          }
+        }
+        return function () {
+          var i = subs.indexOf(fn);
+          if (i >= 0) subs.splice(i, 1);
+        };
+      },
+      // 手动刷新：立刻拉一次（刚开完批次要马上看到进度，别等 4s 轮询）。
+      refresh: function () {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        fetch();
+      },
+      cancel: function (batchId) {
+        return KBApi.req('POST', '/ocr/batches/' + encodeURIComponent(batchId) + '/cancel', {}).then(function (result) {
+          if (timer) {
+            clearTimeout(timer);
+            timer = null;
+          }
+          fetch();
+          return result;
+        });
+      },
+      openSession: openSession,
+      start: function (docIds, store, collection) {
+        return KBApi.req('POST', '/ocr/batches', {
+          doc_ids: docIds,
+          store: store,
+          collection: collection
+        });
+      }
+    };
+  })();
+
+  function useOcrBatches() {
+    var [snap, setSnap] = useState([]);
+    useEffect(function () {
+      return OcrBatches.subscribe(function (rows) {
+        setSnap(rows.slice());
+      });
+    }, []);
+    return snap;
+  }
+
+  // ---------- 待处理（阶段 2 搁置 / 待归档） ----------
+  // 和 OcrBatches 分开：这里拉 all=1（要连 done 批次一起看，已完成的批次不能凭空消失），
+  // 队列只看「还有书等人管」的批次；全部归档的 done 批次收进历史区。
+  function pendingCounts(row) {
+    return (row && row.counts) || {};
+  }
+
+  // 服务端给了 pending_count 就用它；老服务端没这个字段时按 parked + ocr_done 估。
+  function pendingCountOf(row) {
+    if (!row) return 0;
+    var n = Number(row.pending_count);
+    if (isFinite(n)) return Math.max(0, n);
+    var counts = pendingCounts(row);
+    return Math.max(0, (Number(counts.parked) || 0) + (Number(counts.ocr_done) || 0));
+  }
+
+  function pendingNeedsAttention(row) {
+    if (!row) return false;
+    if (row.state !== 'needs_human' && row.state !== 'done') return false;
+    return pendingCountOf(row) > 0;
+  }
+
+  function pendingIsHistory(row) {
+    if (!row || row.state !== 'done') return false;
+    var counts = pendingCounts(row);
+    var total = Number(row.count) || 0;
+    var archived = Number(counts.archived) || 0;
+    if (total > 0) return archived >= total;
+    return !pendingNeedsAttention(row);
+  }
+
+  function pendingPageList(list) {
+    if (!Array.isArray(list) || !list.length) return '—';
+    var head = list.slice(0, 8).join(', ');
+    return list.length > 8 ? head + ' … +' + (list.length - 8) : head;
+  }
+
+  // 服务端将来会给 verify.findings（[{id,title,reason,waivable}]）；老数据只有
+  // missing_pages / duplicate_pages / nul / qa_passed 这些结构化字段。这里统一成
+  // 一种 shape，UI 只认 id / title / reason / waivable，硬项 waivable=false。
+  function pendingVerifyFindings(verify) {
+    if (!verify) return [];
+    if (Array.isArray(verify.findings) && verify.findings.length) {
+      return verify.findings
+        .filter(function (f) {
+          return !!f;
+        })
+        .map(function (f, i) {
+          // 以服务端的 waivable 为准：blocking 与 waivable 是两条独立的
+          // 轴。旧代码把 blocking=true 一律当成不可豁免，导致 verify 明确
+          // 标了 waivable=true 的软项（例如引用解析率）在 UI 里被禁用。
+          var blocking = f.blocking === true;
+          var waivable =
+            typeof f.waivable === 'boolean' ? f.waivable : !blocking;
+          return {
+            id: String(f.id || f.code || 'finding-' + (i + 1)),
+            title: String(
+              f.title || f.message || f.code || t('pending.finding.unknown', '未命名的 finding')
+            ),
+            reason: String(f.reason || f.detail || ''),
+            waivable: waivable,
+            blocking: blocking
+          };
+        });
+    }
+    var out = [];
+    var missing = Array.isArray(verify.missing_pages) ? verify.missing_pages : [];
+    var extra = Array.isArray(verify.extra_pages) ? verify.extra_pages : [];
+    var duplicate = Array.isArray(verify.duplicate_pages) ? verify.duplicate_pages : [];
+    if (missing.length) {
+      out.push({
+        id: 'missing_pages',
+        title: tmpl(t('pending.finding.missing', '缺页 {n} 页'), { n: missing.length }),
+        reason: tmpl(t('pending.finding.missingReason', '页标记缺这些页：{list}'), {
+          list: pendingPageList(missing)
+        }),
+        waivable: false,
+        blocking: true
+      });
+    }
+    if (extra.length) {
+      out.push({
+        id: 'extra_pages',
+        title: tmpl(t('pending.finding.extra', '多出 {n} 页'), { n: extra.length }),
+        reason: tmpl(t('pending.finding.extraReason', '页标记里多出：{list}'), {
+          list: pendingPageList(extra)
+        }),
+        waivable: true,
+        blocking: false
+      });
+    }
+    if (duplicate.length) {
+      out.push({
+        id: 'duplicate_pages',
+        title: tmpl(t('pending.finding.duplicate', '重复扫描 {n} 页'), { n: duplicate.length }),
+        reason: tmpl(t('pending.finding.duplicateReason', '同一页出现多次：{list}'), {
+          list: pendingPageList(duplicate)
+        }),
+        waivable: false,
+        blocking: true
+      });
+    }
+    if (verify.nul) {
+      out.push({
+        id: 'nul',
+        title: t('pending.finding.nul', '正文含 NUL 字节'),
+        reason: t('pending.finding.nulReason', 'NUL 会截断阅读器正文，先修再归档'),
+        waivable: false,
+        blocking: true
+      });
+    }
+    if (verify.qa_passed === false) {
+      out.push({
+        id: 'qa',
+        title: t('pending.finding.qa', 'QA 未通过'),
+        reason: tmpl(t('pending.finding.qaReason', '质量检查没过（score {score}）'), {
+          score:
+            verify.qa_score === undefined || verify.qa_score === null ? '—' : verify.qa_score
+        }),
+        waivable: true,
+        blocking: false
+      });
+    }
+    if (!out.length && verify.ok === false) {
+      out.push({
+        id: 'verify',
+        title: t('pending.finding.verify', '自检未通过'),
+        reason: t('pending.finding.verifyReason', '自检 ok=false，但没有给出具体项'),
+        waivable: false,
+        blocking: true
+      });
+    }
+    return out;
+  }
+
+  var PENDING_STATUS_ORDER = {
+    parked: 0,
+    ocr_done: 1,
+    failed: 2,
+    running: 3,
+    pending: 4,
+    archived: 5
+  };
+
+  var PENDING_STATUS_LABEL = {
+    pending: ['pending.status.pending', '排队中'],
+    running: ['pending.status.running', '识别中'],
+    ocr_done: ['pending.status.ocr_done', '识别完成，待归档'],
+    parked: ['pending.status.parked', '已搁置'],
+    archived: ['pending.status.archived', '已归档'],
+    failed: ['pending.status.failed', '识别失败']
+  };
+
+  function pendingStatusLabel(status) {
+    var pair = PENDING_STATUS_LABEL[status];
+    return pair ? t(pair[0], pair[1]) : String(status || '—');
+  }
+
+  function pendingStatusOrder(book) {
+    var status = (book && book.status) || 'pending';
+    return PENDING_STATUS_ORDER[status] === undefined ? 4 : PENDING_STATUS_ORDER[status];
+  }
+
+  function pendingCanRelease(book) {
+    var status = (book && book.status) || '';
+    return status === 'parked' || status === 'ocr_done' || status === 'failed';
+  }
+
+  // 列表 4s 一轮；批次详情（books / verify / park_reason）按 updated_at 缓存，
+  // 批次没变就不重复拉，避免 4s 一次把每个批次详情都读一遍。
+  var PendingQueue = (function () {
+    var rows = [];
+    var details = {};
+    var detailStamp = {};
+    var detailErrors = {};
+    var detailBusy = {};
+    var subs = [];
+    var timer = null;
+    var inFlight = false;
+    var loaded = false;
+    var error = null;
+    var at = null;
+    var count = 0;
+
+    function snapshot() {
+      return {
+        rows: rows,
+        details: details,
+        detailErrors: detailErrors,
+        pending_count: count,
+        at: at,
+        loaded: loaded,
+        error: error
+      };
+    }
+
+    function emit() {
+      var snap = snapshot();
+      subs.slice().forEach(function (fn) {
+        try {
+          fn(snap);
+        } catch (err) {
+          /* 单个订阅者出错不影响其它 */
+        }
+      });
+    }
+
+    function withKey(obj, key, value) {
+      var next = Object.assign({}, obj);
+      next[key] = value;
+      return next;
+    }
+
+    function schedule(ms) {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(fetchList, ms || 4000);
+      if (timer && typeof timer.unref === 'function') timer.unref();
+    }
+
+    function refreshDetails() {
+      rows.forEach(function (row) {
+        if (!pendingNeedsAttention(row)) return;
+        var stamp = String(row.updated_at || '');
+        if (details[row.id] && detailStamp[row.id] === stamp) return;
+        if (detailBusy[row.id]) return;
+        detailBusy[row.id] = true;
+        KBApi.req('GET', '/ocr/batches/' + encodeURIComponent(row.id)).then(
+          function (data) {
+            detailBusy[row.id] = false;
+            detailErrors = withKey(detailErrors, row.id, null);
+            detailStamp[row.id] = stamp;
+            details = withKey(details, row.id, data);
+            emit();
+          },
+          function (err) {
+            detailBusy[row.id] = false;
+            detailErrors = withKey(detailErrors, row.id, err);
+            emit();
+          }
+        );
+      });
+    }
+
+    function fetchList() {
+      timer = null;
+      if (inFlight) return;
+      inFlight = true;
+      KBApi.req('GET', '/ocr/batches' + KBApi.qs({ all: 1 })).then(
+        function (data) {
+          inFlight = false;
+          rows = (data && data.batches) || [];
+          loaded = true;
+          error = null;
+          at = new Date().toISOString();
+          var sum = 0;
+          rows.forEach(function (row) {
+            if (pendingNeedsAttention(row)) sum += pendingCountOf(row);
+          });
+          var top = Number(data && data.pending_count);
+          count = isFinite(top) ? Math.max(0, top) : sum;
+          refreshDetails();
+          emit();
+          schedule(4000);
+        },
+        function (err) {
+          inFlight = false;
+          error = err;
+          loaded = true;
+          emit();
+          schedule(6000);
+        }
+      );
+    }
+
+    function ensure() {
+      if (timer || inFlight) return;
+      fetchList();
+    }
+
+    function dropDetail(batchId) {
+      if (!Object.prototype.hasOwnProperty.call(details, batchId)) return;
+      var nextDetails = Object.assign({}, details);
+      delete nextDetails[batchId];
+      details = nextDetails;
+      var nextStamps = Object.assign({}, detailStamp);
+      delete nextStamps[batchId];
+      detailStamp = nextStamps;
+    }
+
+    return {
+      snapshot: snapshot,
+      subscribe: function (fn) {
+        subs.push(fn);
+        ensure();
+        if (loaded) {
+          try {
+            fn(snapshot());
+          } catch (err) {
+            /* 订阅者自己的问题 */
+          }
+        }
+        return function () {
+          var i = subs.indexOf(fn);
+          if (i >= 0) subs.splice(i, 1);
+        };
+      },
+      // 手动刷新：放行 / 归档 / 重开之后马上重拉，不等下一轮 4s。
+      refresh: function () {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        fetchList();
+      },
+      detail: function (batchId) {
+        return details[batchId] || null;
+      },
+      verify: function (batchId, docId) {
+        return KBApi.req(
+          'GET',
+          '/ocr/batches/' +
+            encodeURIComponent(batchId) +
+            '/books/' +
+            encodeURIComponent(docId) +
+            '/verify'
+        );
+      },
+      // 放行 = 一次 POST release（记理由与豁免项）再 POST archive；
+      // archive 失败时打上 kbStage 标记，UI 才能说清「放行了但没归档」。
+      release: function (batchId, docId, payload) {
+        var p = payload || {};
+        var base =
+          '/ocr/batches/' +
+          encodeURIComponent(batchId) +
+          '/books/' +
+          encodeURIComponent(docId);
+        var body = {
+          reason: String(p.reason || ''),
+          waived: Array.isArray(p.waived) ? p.waived : [],
+          by: String(p.by || '')
+        };
+        if (p.override) body.override = true;
+        if (p.acknowledge) body.acknowledge = String(p.acknowledge);
+        return KBApi.req('POST', base + '/release', body)
+          .then(function (released) {
+            return KBApi.req('POST', base + '/archive', {}).then(
+              function (archived) {
+                return { release: released, archive: archived };
+              },
+              function (err) {
+                if (err) err.kbStage = 'archive';
+                throw err;
+              }
+            );
+          })
+          .then(function (out) {
+            dropDetail(batchId);
+            PendingQueue.refresh();
+            return out;
+          });
+      },
+      reopen: function (batchId) {
+        return KBApi.req(
+          'POST',
+          '/ocr/batches/' + encodeURIComponent(batchId) + '/stage2/reopen',
+          {}
+        ).then(function (result) {
+          dropDetail(batchId);
+          PendingQueue.refresh();
+          return result;
+        });
+      }
+    };
+  })();
+
+  function usePending() {
+    var [snap, setSnap] = useState(PendingQueue.snapshot());
+    useEffect(function () {
+      return PendingQueue.subscribe(function (next) {
+        setSnap(next);
       });
     }, []);
     return snap;
@@ -3410,8 +4470,20 @@ var KBViews = (function () {
         h('span', { className: 'kbx-upload-name', title: u.name }, u.name),
         h(
           'span',
-          { className: KBUI.cls('kbx-upload-state', u.state === 'failed' && 'is-err') },
-          u.state === 'done' ? '已完成' : u.state === 'failed' ? '失败' : u.message || '处理中…'
+          {
+            className: KBUI.cls(
+              'kbx-upload-state',
+              u.state === 'failed' && 'is-err',
+              u.state === 'needs_ocr' && 'is-warn'
+            )
+          },
+          u.state === 'done'
+            ? '已完成'
+            : u.state === 'failed'
+            ? '失败'
+            : u.state === 'needs_ocr'
+            ? u.message || '没有文本层，需要 OCR'
+            : u.message || '处理中…'
         ),
         pct !== null && busy ? h('span', { className: 'kbx-muted' }, pct + '%') : null
       ),
@@ -3428,6 +4500,21 @@ var KBViews = (function () {
       h(
         'div',
         { className: 'kbx-upload-actions' },
+        // 扫描件：上传时就告诉用户下一步是 OCR，并就地给按钮（省得回头去列表里找）。
+        u.state === 'needs_ocr' && props.onOcr
+          ? h(
+              KBUI.Btn,
+              {
+                size: 'sm',
+                kind: 'primary',
+                icon: 'doc',
+                onClick: function () {
+                  props.onOcr(u);
+                }
+              },
+              'OCR'
+            )
+          : null,
         u.state === 'failed' && u.file
           ? h(
               KBUI.Btn,
@@ -3479,17 +4566,43 @@ var KBViews = (function () {
     var [dragActive, setDragActive] = useState(false);
     var [deleteTarget, setDeleteTarget] = useState(null);
     var [deleting, setDeleting] = useState(false);
-    // PDF 没有文本层时（status=needs_ocr）要显式起一个 OCR 任务：
-    // 这是唯一需要用户点头的动作 —— 一本几百页的书要跑几十秒到几分钟。
-    var [ocrTarget, setOcrTarget] = useState(null);
+    // 删完要不要顺手重建 catalogue：只有它能让 00_INDEX.md 立刻反映删除。
+    var [deleteRebuild, setDeleteRebuild] = useState(false);
     // 进度存在模块级的 OcrJobs 里：切视图、关面板再回来都还在
     var ocrMap = useOcrJobs();
+    // 批量 OCR：勾选的是「这次一起处理」的书；批次本身由 daemon 管。
+    var [checked, setChecked] = useState({});
+    var [batchBusy, setBatchBusy] = useState(false);
+    var [cancelBusy, setCancelBusy] = useState('');
+    var batches = useOcrBatches();
+    OcrBatches.setHost(props.host);
 
     var fileRef = useRef(null);
     var dragDepth = useRef(0);
     var timers = useRef([]);
     var uploadSeq = useRef(0);
     var alive = useAlive();
+
+    // 补算向量：新加的书、或者当年没配密钥时建的库，常常「切了块没算 embedding」。
+    // 以前只能去设置页点两次才补得上，这里直接在列表页补。
+    var [backfillBusy, setBackfillBusy] = useState(false);
+    // 补算/重建都跑在 daemon 里：订阅 40-shell 的同一份任务进度，跑完自动刷新列表。
+    var indexJob =
+      typeof KBShell !== 'undefined' && KBShell.useJobState ? KBShell.useJobState() : null;
+    var indexJobDone = useRef('');
+    useEffect(
+      function () {
+        var job = indexJob && indexJob.job;
+        if (!job || !job.job_id) return;
+        if (job.state !== 'done' && job.state !== 'failed') return;
+        var key = job.job_id + ':' + job.state;
+        if (indexJobDone.current === key) return;
+        indexJobDone.current = key;
+        invalidateDocsCache();
+        docsState.reload();
+      },
+      [indexJob]
+    );
 
     function docsPath() {
       // P2-06：把分页意图告诉服务端（limit/offset 是契约里预留的查询参数，
@@ -3511,6 +4624,43 @@ var KBViews = (function () {
     );
 
     var allDocs = (docsState.data && docsState.data.docs) || [];
+    // 库级的向量覆盖（daemon 在列表响应里一并给出）：有没有缺、缺多少块、用的是哪个模型。
+    var docsMeta = docsState.data || {};
+    var vectorInfo = docsMeta.vectors || null;
+    var embeddingInfo = docsMeta.embedding || null;
+    var missingVectors = Number((vectorInfo && vectorInfo.missing_docs) || 0) || 0;
+    var missingChunks = Number((vectorInfo && vectorInfo.missing_chunks) || 0) || 0;
+    var mismatchVectors = Number((vectorInfo && vectorInfo.mismatch_docs) || 0) || 0;
+    var noKey = !!(embeddingInfo && embeddingInfo.has_key === false);
+
+    function startBackfill() {
+      if (!collection || backfillBusy) return;
+      setBackfillBusy(true);
+      // has_key 是 daemon 内存里的状态：它重启过、宿主还没来得及补推时会是 false，
+      // 但凭据其实还在。所以不拦人：先让它重新读一次密钥，再发起补算。
+      var ready = noKey ? KBApi.req('POST', '/admin/key', {}).catch(function () { return null; }) : Promise.resolve(null);
+      ready.then(function () {
+        return KBApi.req('POST', '/admin/reindex', { mode: 'vectors', store: store, collection: collection });
+      }).then(
+        function (data) {
+          if (!data || !data.job_id) throw new Error('服务端没有返回任务编号');
+          if (KBShell && KBShell.jobs && typeof KBShell.jobs.start === 'function') {
+            KBShell.jobs.start(data.job_id, '补算向量');
+          }
+          toast('info', '向量补算已在后台开始，跑完这份列表会自动刷新');
+        },
+        function (err) {
+          toast('err', errText(err));
+        }
+      ).then(
+        function () {
+          setBackfillBusy(false);
+        },
+        function () {
+          setBackfillBusy(false);
+        }
+      );
+    }
 
     // P2-06 列表窗口：先画一屏，剩下的用「加载更多」增量展开。
     var [docShown, setDocShown] = useState(DOC_PAGE_SIZE);
@@ -3599,6 +4749,27 @@ var KBViews = (function () {
     );
 
     var shownDocs = filtered.slice(0, docShown);
+
+    // 能走 OCR 的行：待 OCR 的、以及所有 PDF（已有文本层的书重跑一遍也合法——
+    // 那是拿质检分的唯一途径）。md 不参与，列表里的勾选框也只在它们身上出现。
+    var selectableDocs = filtered.filter(function (d) {
+      return d.status === 'needs_ocr' || String(d.format || '').toLowerCase() !== 'md';
+    });
+    var allSelectableChecked =
+      selectableDocs.length > 0 &&
+      selectableDocs.every(function (d) {
+        return !!checked[d.doc_id];
+      });
+
+    function toggleSelectAll(ev) {
+      var on = !!(ev && ev.target && ev.target.checked);
+      var next = Object.assign({}, checked);
+      selectableDocs.forEach(function (d) {
+        if (on) next[d.doc_id] = true;
+        else delete next[d.doc_id];
+      });
+      setChecked(next);
+    }
 
     var selectedDoc = useMemo(
       function () {
@@ -3714,6 +4885,19 @@ var KBViews = (function () {
         ).then(
           function (res) {
             if (!alive.current) return;
+            // PDF 没有文本层时 daemon 会直接回 needs_ocr：这不是「已完成」，
+            // 得在卡片上说清楚，用户才知道下一步要 OCR。
+            if (res && res.status === 'needs_ocr') {
+              patchUpload(key, {
+                state: 'needs_ocr',
+                docId: res && res.doc_id ? res.doc_id : null,
+                progress: null,
+                message: '没有文本层（扫描件），需要 OCR 后才能检索'
+              });
+              invalidateDocsCache();
+              docsState.reload();
+              return;
+            }
             patchUpload(key, {
               state: 'processing',
               docId: res && res.doc_id ? res.doc_id : null,
@@ -3732,6 +4916,14 @@ var KBViews = (function () {
           }
         );
       });
+    }
+
+    // 上传卡片上的「OCR」：直接对刚进来的这份资料起 OCR，并收回卡片
+    // （列表里那一行会接着显示识别进度）。
+    function startOcrFromUpload(u) {
+      if (!u || !u.docId) return;
+      dismissUpload(u.key);
+      startOcr({ doc_id: u.docId, title: u.name });
     }
 
     function retryUpload(u) {
@@ -3772,7 +4964,15 @@ var KBViews = (function () {
       if (!deleteTarget) return;
       var target = deleteTarget;
       setDeleting(true);
-      KBApi.req('DELETE', '/docs/' + enc(target.doc_id) + KBApi.qs({ store: store, collection: collection })).then(
+      KBApi.req(
+        'DELETE',
+        '/docs/' + enc(target.doc_id) +
+          KBApi.qs({
+            store: store,
+            collection: collection,
+            rebuild_catalogue: deleteRebuild ? 1 : 0
+          })
+      ).then(
         function () {
           if (!alive.current) return;
           setDeleting(false);
@@ -3787,7 +4987,13 @@ var KBViews = (function () {
           } catch (e) {
             /* 阅读器未安装时忽略 */
           }
-          toast('ok', '已移到回收站');
+          // 重建过 catalogue 就给个明确回执，否则用户不知道目录文件已经刷新。
+          toast(
+            'ok',
+            deleteRebuild
+              ? t('data.delete.doneRebuilt', '已删除，catalogue 已重建')
+              : t('data.delete.done', '已删除')
+          );
           docsState.reload();
         },
         function (err) {
@@ -3801,7 +5007,6 @@ var KBViews = (function () {
     function startOcr(doc) {
       if (!doc) return;
       var docId = doc.doc_id;
-      setOcrTarget(null);
       KBApi.req('POST', '/docs/' + enc(docId) + '/ocr', { store: store, collection: collection }).then(
         function (data) {
           if (!data || !data.job_id) {
@@ -3814,6 +5019,51 @@ var KBViews = (function () {
           toast('info', 'OCR 已在后台开始，可以切到别的视图，回来还能看到进度');
         },
         function (err) {
+          toast('err', errText(err));
+        }
+      );
+    }
+
+    function toggleChecked(docId, on) {
+      setChecked(function (prev) {
+        var next = Object.assign({}, prev);
+        if (on) next[docId] = true;
+        else delete next[docId];
+        return next;
+      });
+    }
+
+    var checkedIds = Object.keys(checked);
+    var checkedCount = checkedIds.length;
+
+    function startBatch() {
+      if (!checkedCount || batchBusy) return;
+      setBatchBusy(true);
+      OcrBatches.start(checkedIds, store, collection).then(
+        function (data) {
+          setBatchBusy(false);
+          setChecked({});
+          OcrBatches.refresh();
+          var count = (data && (data.count || (data.books || []).length)) || checkedCount;
+          toast('ok', '已开 OCR 批次（' + count + ' 本），阶段 1 会话马上创建');
+        },
+        function (err) {
+          setBatchBusy(false);
+          toast('err', errText(err));
+        }
+      );
+    }
+
+    function cancelBatch(row) {
+      if (cancelBusy) return;
+      setCancelBusy(row.id);
+      OcrBatches.cancel(row.id).then(
+        function () {
+          setCancelBusy('');
+          toast('info', '已取消批次 ' + row.id);
+        },
+        function (err) {
+          setCancelBusy('');
           toast('err', errText(err));
         }
       );
@@ -3867,6 +5117,7 @@ var KBViews = (function () {
                 key: u.key,
                 item: u,
                 onRetry: retryUpload,
+                onOcr: startOcrFromUpload,
                 onDismiss: dismissUpload
               });
             })
@@ -3960,6 +5211,20 @@ var KBViews = (function () {
           },
           '刷新'
         ),
+        h(
+          KBUI.Btn,
+          {
+            size: 'sm',
+            kind: checkedCount ? 'primary' : 'ghost',
+            icon: 'text',
+            disabled: !checkedCount || batchBusy,
+            title:
+              '先在左侧勾选要处理的 PDF，再点这里一起 OCR：没有文本层的生成正文，' +
+              '已有文本层的重跑一遍并出质检分（阶段 1 调规则 → 批量识别 → 阶段 2 复核归档）',
+            onClick: startBatch
+          },
+          checkedCount ? '批量 OCR（' + checkedCount + '）' : '批量 OCR'
+        ),
         props.onOpenSearch || typeof props.onNavigate === 'function'
           ? h(KBUI.Btn, { size: 'sm', icon: 'search', onClick: openSearch }, '全局搜索')
           : null,
@@ -3991,6 +5256,160 @@ var KBViews = (function () {
       counts.failed ? h('span', { className: 'kbx-doc-stat-failed' }, '· 失败 ' + counts.failed) : null,
       q || format ? h('span', { className: 'kbx-muted' }, '· 当前筛选 ' + filtered.length + ' 条') : null
     );
+
+    // 「需补算」提示条：把「缺向量」这件事从设置页搬到资料页，点一下就能补，
+    // 不用先跳设置、再选资料库（那就是用户抱怨的两次跳转）。
+    var vectorRunning = !!(indexJob && indexJob.job && (indexJob.job.state === 'running' || indexJob.job.state === 'queued'));
+    var vectorBanner =
+      missingVectors || mismatchVectors
+        ? h(
+            'div',
+            { className: 'kbx-vectorbar' },
+            h(
+              'div',
+              { className: 'kbx-vectorbar-text' },
+              missingVectors
+                ? h(
+                    'div',
+                    null,
+                    h('strong', null, missingVectors + ' 份资料需补算向量'),
+                    missingChunks ? h('span', { className: 'kbx-vectorbar-hint' }, '（共缺 ' + missingChunks + ' 块）') : null,
+                    h('span', { className: 'kbx-vectorbar-hint' }, '只算缺失向量，不重新切块、不重读 PDF')
+                  )
+                : null,
+              mismatchVectors
+                ? h(
+                    'div',
+                    { className: 'kbx-vectorbar-hint' },
+                    mismatchVectors + ' 份资料的向量是旧模型算的，需要整库重建（设置 → 重建索引）'
+                  )
+                : null
+            ),
+            missingVectors
+              ? h(
+                  KBUI.Btn,
+                  {
+                    kind: 'primary',
+                    size: 'sm',
+                    icon: 'refresh',
+                    loading: backfillBusy,
+                    disabled: vectorRunning,
+                    title: '补算缺失的向量，不重新切块',
+                    onClick: startBackfill
+                  },
+                  vectorRunning ? '补算中…' : '补算向量'
+                )
+              : null,
+            missingVectors && noKey
+              ? h('span', { className: 'kbx-vectorbar-hint' }, '服务还没拿到密钥，补算会先让它重新读取一次')
+              : null
+          )
+        : null;
+
+    var BATCH_STATE_LABEL = {
+      stage1: '阶段 1 · 调规则',
+      running: '批量 OCR 中',
+      stage2: '阶段 2 · 复核归档',
+      needs_human: '待人工',
+      interrupted: '已中断，可重试'
+    };
+    // 批次进度条：整批跑在后台（阶段 1 调规则 → 识别 → 阶段 2 复核），
+    // 进度按页数加权，跑一本厚书时不会一直停在 0。
+    var batchBar = batches.length
+      ? h(
+          'div',
+          { className: 'kbx-batchbar' },
+          batches.map(function (row) {
+            var sessionId = row.state === 'stage2' ? row.stage2_session_id : row.stage1_session_id;
+            var counts = row.counts || {};
+            var total = row.count || 0;
+            var finished = Number.isFinite(row.finished)
+              ? row.finished
+              : (counts.archived || 0) + (counts.parked || 0) + (counts.ocr_done || 0);
+            var pct = Number.isFinite(row.progress) ? Math.max(0, Math.min(100, row.progress)) : 0;
+            var currentBook = row.current_book || null;
+            var running = row.state !== 'done' && row.state !== 'cancelled' && row.state !== 'needs_human';
+            var pageText = '';
+            if (currentBook && currentBook.total > 0) {
+              pageText = 'p.' + (currentBook.page || 1) + '/' + currentBook.total;
+            } else if (currentBook && currentBook.page > 0) {
+              pageText = 'p.' + currentBook.page;
+            }
+            var bookName = currentBook
+              ? String(currentBook.title || currentBook.slug || currentBook.doc_id || '')
+              : '';
+            // 批次 state 在识别期间一直是 stage1，光看 state 会说「阶段 1 · 调规则」，
+            // 其实这时候 worker 正在一页页识别——有 current_book 就说明在识别。
+            var stateLabel = currentBook
+              ? '识别中'
+              : BATCH_STATE_LABEL[row.state] || row.state;
+            return h(
+              'div',
+              { key: row.id, className: 'kbx-batchrow' },
+              h('div', { className: 'kbx-batchhead' },
+                h('span', { className: 'kbx-batchtitle' }, '批量 OCR'),
+                h(KBUI.Tag, { kind: row.state === 'needs_human' ? 'warn' : null }, stateLabel),
+                h('span', { className: 'kbx-batchmeta' },
+                  total + ' 本 · 已完成 ' + finished + (counts.failed ? ' · 失败 ' + counts.failed : '')),
+                h('span', { className: 'kbx-batchspacer' }),
+                h('span', { className: 'kbx-batchpct' }, pct + '%'),
+                h('span', { className: 'kbx-batchid kbx-mono' }, row.id)
+              ),
+              h(
+                'div',
+                {
+                  className: 'kbx-progress kbx-progress--batch',
+                  role: 'progressbar',
+                  'aria-valuemin': 0,
+                  'aria-valuemax': 100,
+                  'aria-valuenow': pct,
+                  'aria-label': '批量 OCR 进度'
+                },
+                h('div', {
+                  className: KBUI.cls(
+                    'kbx-progress-bar',
+                    row.state === 'done' ? 'is-done' : running ? '' : 'is-warn'
+                  ),
+                  style: { width: pct + '%' }
+                })
+              ),
+              currentBook || row.error
+                ? h('div', { className: 'kbx-batchsub' },
+                    currentBook
+                      ? h('span', { className: 'kbx-batchnow', title: bookName },
+                          '正在处理：' + bookName + (pageText ? ' · ' + pageText : ''))
+                      : null,
+                    row.error ? h('span', { className: 'kbx-batchmeta' }, row.error) : null
+                  )
+                : null,
+              h('div', { className: 'kbx-batchactions' },
+                row.state !== 'done' && row.state !== 'cancelled'
+                  ? h(KBUI.Btn, {
+                      size: 'sm',
+                      kind: 'danger',
+                      icon: 'close',
+                      loading: cancelBusy === row.id,
+                      title: '停掉 worker 与阶段会话；已跑完的书保留',
+                      onClick: function () {
+                        cancelBatch(row);
+                      }
+                    }, '取消批次')
+                  : null,
+                sessionId
+                  ? h(KBUI.Btn, {
+                      size: 'sm',
+                      kind: 'ghost',
+                      icon: 'doc',
+                      onClick: function () {
+                        OcrBatches.openSession(sessionId);
+                      }
+                    }, row.state === 'stage2' ? '打开阶段 2' : '打开阶段 1')
+                  : h('span', { className: 'kbx-muted' }, '会话准备中…')
+              )
+            );
+          })
+        )
+      : null;
 
     var selectedBlock = selectedDoc
       ? h(
@@ -4061,6 +5480,19 @@ var KBViews = (function () {
         h(
           'div',
           { className: 'kbx-doc-thead', role: 'row' },
+          h(
+            'div',
+            { className: 'kbx-doc-cell kbx-doc-check', role: 'columnheader' },
+            selectableDocs.length
+              ? h('input', {
+                  type: 'checkbox',
+                  checked: allSelectableChecked,
+                  title: '全选可 OCR 的 PDF（' + selectableDocs.length + ' 本）',
+                  'aria-label': '全选可 OCR 的 PDF',
+                  onChange: toggleSelectAll
+                })
+              : ''
+          ),
           h('div', { className: 'kbx-doc-cell kbx-doc-titlecell', role: 'columnheader' }, '标题'),
           h('div', { className: 'kbx-doc-cell', role: 'columnheader' }, 'slug'),
           h('div', { className: 'kbx-doc-cell', role: 'columnheader' }, '格式'),
@@ -4072,6 +5504,11 @@ var KBViews = (function () {
         ),
         shownDocs.map(function (d) {
           var st = docStatus(d.status);
+          // 正文从哪来 + 向量算全没有：两件事分开标，避免「已索引」把缺向量盖住。
+          var src = docTextSource(d);
+          // 正文脏不脏：OCR 质检分 + 引用解析率（没跑过质检就明说「未质检」）。
+          var qual = docQualityText(d);
+          var vec = docVectorStatus(d);
           var ocr = ocrMap[d.doc_id] || null;
           return h(
             'div',
@@ -4093,6 +5530,24 @@ var KBViews = (function () {
             },
             h(
               'div',
+              { className: 'kbx-doc-cell kbx-doc-check', role: 'cell' },
+              d.status === 'needs_ocr' || String(d.format || '').toLowerCase() !== 'md'
+                ? h('input', {
+                    type: 'checkbox',
+                    checked: !!checked[d.doc_id],
+                    title: '勾选后一起批量 OCR',
+                    onClick: function (ev) {
+                      ev.stopPropagation();
+                    },
+                    onChange: function (ev) {
+                      ev.stopPropagation();
+                      toggleChecked(d.doc_id, ev.target.checked);
+                    }
+                  })
+                : null
+            ),
+            h(
+              'div',
               { className: 'kbx-doc-cell kbx-doc-titlecell', role: 'cell', 'data-label': '标题' },
               h('div', { className: 'kbx-doc-title', title: d.title || d.slug }, d.title || d.slug || d.doc_id),
               h(
@@ -4108,13 +5563,37 @@ var KBViews = (function () {
             h('div', { className: 'kbx-doc-cell', role: 'cell', 'data-label': '字符数' }, d.chars ? fmtNum(d.chars) + ' 字' : '—'),
             h(
               'div',
-              { className: 'kbx-doc-cell', role: 'cell', 'data-label': '状态' },
-              h(KBUI.Tag, st.kind ? { kind: st.kind } : null, st.text)
+              { className: 'kbx-doc-cell kbx-doc-status', role: 'cell', 'data-label': '状态' },
+              h(
+                'span',
+                { className: 'kbx-doc-status-line' },
+                h(KBUI.Tag, st.kind ? { kind: st.kind } : null, st.text),
+                src
+                  ? h(
+                      'span',
+                      {
+                        className: KBUI.cls('kbx-doc-src', src.warn && 'is-warn'),
+                        title: src.title
+                      },
+                      src.text
+                    )
+                  : null
+              ),
+              qual
+                ? h(
+                    'span',
+                    { className: KBUI.cls('kbx-doc-quality', qual.warn && 'is-warn'), title: qual.title },
+                    qual.text
+                  )
+                : null,
+              vec ? h('span', { className: 'kbx-doc-vec', title: vec.title }, h(KBUI.Tag, { kind: vec.kind }, vec.text)) : null
             ),
             h('div', { className: 'kbx-doc-cell kbx-doc-time', role: 'cell', 'data-label': '更新时间' }, fmtTime(d.updated_at)),
             h(
               'div',
               { className: 'kbx-doc-cell kbx-doc-actions', role: 'cell', 'data-label': '操作' },
+              // 行内只保留「正在跑」的进度，不再放 OCR 按钮：跑哪几本由勾选 +
+              // 工具条上的「批量 OCR」决定（单本也走这条路，入口只有一个）。
               d.status === 'needs_ocr' && ocr
                 ? h(
                     'span',
@@ -4130,23 +5609,12 @@ var KBViews = (function () {
                           : 'OCR 准备中'
                     )
                   )
-                : d.status === 'needs_ocr'
-                  ? h(KBUI.Btn, {
-                      size: 'sm',
-                      kind: 'primary',
-                      icon: 'text',
-                      title: '这份 PDF 没有文本层，跑一次 OCR 生成可检索正文（可以在后台跑，切走也不会停）',
-                      onClick: function (ev) {
-                        ev.stopPropagation();
-                        setOcrTarget(d);
-                      }
-                    }, 'OCR')
-                  : null,
+                : null,
               h(KBUI.Btn, {
                 size: 'sm',
                 kind: 'ghost',
                 icon: 'trash',
-                title: '移到回收站',
+                title: '永久删除（不可恢复）',
                 onClick: function (ev) {
                   ev.stopPropagation();
                   setDeleteTarget(d);
@@ -4183,6 +5651,8 @@ var KBViews = (function () {
       { className: 'kbx kbx-sources' },
       toolbar,
       statsLine,
+      vectorBanner,
+      batchBar,
       dropzone,
       uploadsBlock,
       selectedBlock,
@@ -4190,12 +5660,38 @@ var KBViews = (function () {
       loadMoreBlock,
       deleteTarget
         ? h(KBUI.Confirm, {
-            title: '移到回收站',
-            desc:
-              '「' +
-              (deleteTarget.title || deleteTarget.slug || deleteTarget.doc_id) +
-              '」将从资料列表移除，文件会被移到仓库的 .kb-butler/trash/，需要时可以恢复。',
-            okText: '移到回收站',
+            title: '永久删除',
+            desc: [
+              h(
+                'div',
+                { key: 'text' },
+                '「' +
+                  (deleteTarget.title || deleteTarget.slug || deleteTarget.doc_id) +
+                  '」会从资料列表永久删除：正文、PDF 原件、笔记与 OCR 产物都会直接从磁盘移除，无法恢复。'
+              ),
+              h(
+                'div',
+                { key: 'opt', className: 'kb-row kb-row-gap kb-delete-option' },
+                h(KBUI.Switch, {
+                  checked: deleteRebuild,
+                  disabled: deleting,
+                  onChange: function (next) {
+                    setDeleteRebuild(next);
+                  }
+                }),
+                h(
+                  'div',
+                  null,
+                  h('div', null, t('data.delete.rebuild', '同时重建 catalogue')),
+                  h(
+                    'div',
+                    { className: 'kb-muted' },
+                    t('data.delete.rebuildHint', '让 catalogue/00_INDEX.md 等文件立刻反映这次删除')
+                  )
+                )
+              )
+            ],
+            okText: '永久删除',
             cancelText: '取消',
             danger: true,
             loading: deleting,
@@ -4203,26 +5699,6 @@ var KBViews = (function () {
               if (!deleting) setDeleteTarget(null);
             },
             onOk: doDelete
-          })
-        : null,
-      ocrTarget
-        ? h(KBUI.Confirm, {
-            title: '开始 OCR',
-            desc:
-              '「' +
-              (ocrTarget.title || ocrTarget.slug || ocrTarget.doc_id) +
-              '」没有文本层（扫描件），需要 OCR 才能检索。' +
-              (ocrTarget.pages ? '共 ' + ocrTarget.pages + ' 页，' : '') +
-              '识别在后台进行，可以切走继续别的工作，回来能看到进度；整理好的正文会替换原来的「需 OCR」状态。',
-            okText: '开始 OCR',
-            cancelText: '取消',
-            loading: false,
-            onCancel: function () {
-              setOcrTarget(null);
-            },
-            onOk: function () {
-              startOcr(ocrTarget);
-            }
           })
         : null
     );
@@ -5616,7 +7092,9 @@ var KBViews = (function () {
         h(KBUI.Input, {
           value: q,
           placeholder: '搜索资料与笔记，回车执行，例如：半终止 延留',
-          onChange: setQuery
+          // 这个组件里状态 setter 是 setQ；`setQuery` 是「资料」屏那个兼容原生事件的包装，
+          // 写在这里会 ReferenceError，整块搜索屏直接白屏（对话页「搜索」按钮就是为了它才被点开）。
+          onChange: setQ
         }),
         h(
           KBUI.Btn,
@@ -5929,7 +7407,948 @@ var KBViews = (function () {
     );
   }
 
-  return { Sources: Sources, Notes: Notes, Lines: Lines, Search: Search };
+  // ---------- 待处理视图 ----------
+  // 证据区自己拉一次 GET .../verify：列表里的 verify 可能是几分钟前的，
+  // 放行前要看到最新的缺页 / 重复扫描；拉不到就退回列表里已有的结果。
+  function PendingEvidence(props) {
+    var batch = props.batch;
+    var book = props.book;
+    var res = KBUI.useAsync(
+      function () {
+        return PendingQueue.verify(batch.id, book.doc_id).then(
+          function (data) {
+            var record =
+              data && data.verify ? data.verify : data && data.ok !== undefined ? data : null;
+            if (!record) return book.verify || null;
+            return record;
+          },
+          function (err) {
+            if (book.verify) return book.verify;
+            throw err;
+          }
+        );
+      },
+      [batch.id, String(book.doc_id || ''), String((book.verify && book.verify.checked_at) || '')]
+    );
+
+    var verify = res.data || null;
+    var findings = pendingVerifyFindings(verify);
+    var hard = findings.filter(function (f) {
+      return !f.waivable;
+    });
+    var waivable = findings.filter(function (f) {
+      return f.waivable;
+    });
+
+    function findingList(list) {
+      if (!list.length) {
+        return h('div', { className: 'kbx-muted' }, t('pending.evidence.none', '无'));
+      }
+      return h(
+        'ul',
+        { className: 'kbx-pending-findings' },
+        list.map(function (f) {
+          return h(
+            'li',
+            { key: f.id, className: 'kbx-pending-finding' },
+            h('span', { className: 'kbx-pending-findingtitle' }, f.title),
+            f.reason ? h('span', { className: 'kbx-pending-findingreason' }, f.reason) : null
+          );
+        })
+      );
+    }
+
+    var body;
+    if (res.loading) {
+      body = h(KBUI.Loading, { text: t('pending.evidence.loading', '正在读取自检结果…') });
+    } else if (res.error) {
+      body = h(KBUI.ErrorBox, { error: res.error, onRetry: res.reload });
+    } else if (!verify) {
+      body = h('div', { className: 'kbx-muted' }, t('pending.book.verifyNone', '还没自检'));
+    } else {
+      body = h(
+        'div',
+        null,
+        h(
+          'div',
+          { className: 'kbx-pending-evidencehead' },
+          h(
+            KBUI.Tag,
+            { kind: verify.ok === false ? 'err' : 'brand' },
+            verify.ok === false
+              ? t('pending.book.verifyFail', '自检未通过')
+              : t('pending.book.verifyOk', '自检通过')
+          ),
+          verify.checked_at
+            ? h(
+                'span',
+                { className: 'kbx-muted kbx-mono' },
+                tmpl(t('pending.evidence.checked', '自检时间：{time}'), {
+                  time: fmtTime(verify.checked_at)
+                })
+              )
+            : null,
+          verify.expected_pages !== undefined
+            ? h(
+                'span',
+                { className: 'kbx-muted' },
+                tmpl(t('pending.evidence.pages', '页标记：{markers} / 期望 {expected}'), {
+                  markers: verify.markers === undefined ? '—' : verify.markers,
+                  expected: verify.expected_pages
+                })
+              )
+            : null
+        ),
+        h(
+          'div',
+          { className: 'kbx-pending-evidencegroup' },
+          h(
+            'div',
+            { className: 'kbx-pending-grouptitle' },
+            t('pending.evidence.hardTitle', '硬项（必须修）')
+          ),
+          findingList(hard)
+        ),
+        h(
+          'div',
+          { className: 'kbx-pending-evidencegroup' },
+          h(
+            'div',
+            { className: 'kbx-pending-grouptitle' },
+            t('pending.evidence.waivableTitle', '可豁免项')
+          ),
+          findingList(waivable)
+        ),
+        findings.length
+          ? null
+          : h(
+              'div',
+              { className: 'kbx-pending-allgood' },
+              t('pending.evidence.empty', '没有 finding：自检没有发现问题，直接归档即可。')
+            )
+      );
+    }
+
+    return h(
+      'div',
+      { className: 'kbx-pending-evidence' },
+      h(
+        'div',
+        { className: 'kbx-pending-evidencebar' },
+        h('span', { className: 'kbx-pending-label' }, t('pending.evidence.title', '自检证据')),
+        h('span', { className: 'kbx-spacer' }),
+        h(
+          KBUI.Btn,
+          { size: 'sm', kind: 'ghost', icon: 'refresh', loading: res.loading, onClick: res.reload },
+          t('pending.evidence.retry', '重新读取')
+        )
+      ),
+      body
+    );
+  }
+
+  function Pending(props) {
+    var snap = usePending();
+    var rows = snap.rows || [];
+    var details = snap.details || {};
+    var detailErrors = snap.detailErrors || {};
+    var attention = rows.filter(pendingNeedsAttention);
+    var historyRows = rows.filter(pendingIsHistory);
+
+    // 一次只开一个表单 / 一份证据：行数多的时候全开会把页面撑爆。
+    var formKeyHook = useState(null);
+    var formKey = formKeyHook[0];
+    var setFormKey = formKeyHook[1];
+    var reasonHook = useState('');
+    var reason = reasonHook[0];
+    var setReason = reasonHook[1];
+    var byHook = useState(t('pending.release.byDefault', '本地用户'));
+    var by = byHook[0];
+    var setBy = byHook[1];
+    var waivedHook = useState([]);
+    var waived = waivedHook[0];
+    var setWaived = waivedHook[1];
+    var overrideHook = useState(false);
+    var overrideOn = overrideHook[0];
+    var setOverrideOn = overrideHook[1];
+    var ackHook = useState('');
+    var ack = ackHook[0];
+    var setAck = ackHook[1];
+    var formErrHook = useState('');
+    var formErr = formErrHook[0];
+    var setFormErr = formErrHook[1];
+    var busyHook = useState(null);
+    var busyKey = busyHook[0];
+    var setBusyKey = busyHook[1];
+    var evidenceHook = useState(null);
+    var evidenceKey = evidenceHook[0];
+    var setEvidenceKey = evidenceHook[1];
+    var reopenHook = useState(null);
+    var reopenBusy = reopenHook[0];
+    var setReopenBusy = reopenHook[1];
+    var historyHook = useState(false);
+    var showHistory = historyHook[0];
+    var setShowHistory = historyHook[1];
+
+    useEffect(
+      function () {
+        OcrBatches.setHost(props.host);
+      },
+      [props.host]
+    );
+
+    function rowKey(batch, book) {
+      return batch.id + '|' + String(book.doc_id || book.slug || '');
+    }
+
+    function bookTitle(book) {
+      return String(book.title || book.slug || book.doc_id || '');
+    }
+
+    function openReleaseForm(batch, book) {
+      setFormKey(rowKey(batch, book));
+      setReason('');
+      setBy(t('pending.release.byDefault', '本地用户'));
+      setWaived([]);
+      setOverrideOn(false);
+      setAck('');
+      setFormErr('');
+    }
+
+    function toggleWaived(id) {
+      var next = waived.slice();
+      var i = next.indexOf(id);
+      if (i >= 0) next.splice(i, 1);
+      else next.push(id);
+      setWaived(next);
+    }
+
+    function submitRelease(batch, book) {
+      var text = String(reason || '').trim();
+      if (!text) {
+        setFormErr(t('pending.release.reasonRequired', '请填写放行理由'));
+        return;
+      }
+      var findings = pendingVerifyFindings(book.verify);
+      var blocking = findings.filter(function (f) {
+        return f.blocking;
+      });
+      var missing = blocking.filter(function (f) {
+        return waived.indexOf(f.id) < 0;
+      });
+      if (missing.length) {
+        setFormErr(
+          tmpl(t('pending.release.missing', '还有 {n} 个阻塞项没有勾选：{list}'), {
+            n: missing.length,
+            list: missing
+              .map(function (f) {
+                return f.title;
+              })
+              .join('、')
+          })
+        );
+        return;
+      }
+      var hard = blocking.filter(function (f) {
+        return !f.waivable;
+      });
+      var hardSelected = hard.filter(function (f) {
+        return waived.indexOf(f.id) >= 0;
+      });
+      var phrase = t('pending.release.ackPhrase', '我接受结构缺陷');
+      if (hardSelected.length && String(ack || '').trim() !== phrase) {
+        setFormErr(
+          tmpl(t('pending.release.ackRequired', '接受结构硬项需要输入：{phrase}'), {
+            phrase: phrase
+          })
+        );
+        return;
+      }
+      var key = rowKey(batch, book);
+      setFormErr('');
+      setBusyKey(key);
+      PendingQueue.release(batch.id, book.doc_id, {
+        reason: text,
+        waived: waived.slice(),
+        by: String(by || '').trim() || t('pending.release.byDefault', '本地用户'),
+        override: hardSelected.length > 0,
+        acknowledge: hardSelected.length ? String(ack || '').trim() : ''
+      }).then(
+        function () {
+          setBusyKey(null);
+          setFormKey(null);
+          setReason('');
+          toast(
+            'ok',
+            tmpl(t('pending.release.ok', '已放行并归档：{title}'), { title: bookTitle(book) })
+          );
+        },
+        function (err) {
+          setBusyKey(null);
+          var archiveStage = !!(err && err.kbStage === 'archive');
+          var text2 = tmpl(
+            t(
+              archiveStage ? 'pending.release.archiveFail' : 'pending.release.fail',
+              archiveStage ? '已放行，但归档失败：{msg}' : '放行失败：{msg}'
+            ),
+            { msg: (err && err.message) || String(err) }
+          );
+          setFormErr(text2);
+          toast('err', text2);
+        }
+      );
+    }
+
+    function doReopen(batch) {
+      if (batch.state !== 'done') return;
+      setReopenBusy(batch.id);
+      PendingQueue.reopen(batch.id).then(
+        function () {
+          setReopenBusy(null);
+          toast(
+            'ok',
+            tmpl(t('pending.reopen.ok', '已重开阶段 2：{id}'), { id: batch.id })
+          );
+        },
+        function (err) {
+          setReopenBusy(null);
+          toast(
+            'err',
+            tmpl(t('pending.reopen.fail', '重开阶段 2 失败：{msg}'), {
+              msg: (err && err.message) || String(err)
+            })
+          );
+        }
+      );
+    }
+
+    function renderFindingCheck(finding) {
+      var checked = waived.indexOf(finding.id) >= 0;
+      var locked = !finding.waivable && !overrideOn;
+      return h(
+        'label',
+        {
+          key: finding.id,
+          className: KBUI.cls('kbx-pending-check', locked && 'is-disabled'),
+          title: finding.reason || ''
+        },
+        h('input', {
+          type: 'checkbox',
+          checked: checked,
+          disabled: locked,
+          onChange: function () {
+            if (!locked) toggleWaived(finding.id);
+          }
+        }),
+        h('span', { className: 'kbx-pending-checktext' }, finding.title),
+        finding.reason
+          ? h('span', { className: 'kbx-pending-checkreason kbx-muted' }, finding.reason)
+          : null
+      );
+    }
+
+    function renderReleaseForm(batch, book) {
+      var findings = pendingVerifyFindings(book.verify);
+      var blocking = findings.filter(function (f) {
+        return f.blocking;
+      });
+      var hard = blocking.filter(function (f) {
+        return !f.waivable;
+      });
+      var hardSelected = hard.filter(function (f) {
+        return waived.indexOf(f.id) >= 0;
+      });
+      var missing = blocking.filter(function (f) {
+        return waived.indexOf(f.id) < 0;
+      });
+      var phrase = t('pending.release.ackPhrase', '我接受结构缺陷');
+      var ackOk = !hardSelected.length || String(ack || '').trim() === phrase;
+      var ready = !!String(reason || '').trim() && !missing.length && ackOk;
+      var key = rowKey(batch, book);
+
+      function setOverride(on) {
+        setOverrideOn(on);
+        if (!on) {
+          // 关掉 override 时把已勾选的硬项一并撤掉，避免留下看不见的豁免。
+          setWaived(
+            waived.filter(function (id) {
+              var hit = findings.filter(function (f) {
+                return f.id === id;
+              })[0];
+              return !hit || hit.waivable;
+            })
+          );
+        }
+      }
+
+      return h(
+        'div',
+        { className: 'kbx-pending-form' },
+        h(
+          'div',
+          { className: 'kbx-pending-formtitle' },
+          tmpl(t('pending.release.title', '放行并归档：{title}'), { title: bookTitle(book) })
+        ),
+        h(
+          'p',
+          { className: 'kbx-pending-hint' },
+          t(
+            'pending.release.hint',
+            '放行只针对这一次归档：理由与豁免项会记进批次事件；下次重开阶段 2 仍会重新自检。'
+          )
+        ),
+        h(
+          KBUI.Field,
+          {
+            label: t('pending.release.reason', '放行理由'),
+            required: true,
+            error: formErr || undefined
+          },
+          h(KBUI.Textarea, {
+            value: reason,
+            rows: 3,
+            placeholder: t(
+              'pending.release.reasonPlaceholder',
+              '例如：缺页是原书装订问题，正文已人工看过'
+            ),
+            onChange: function (value) {
+              setReason(value);
+            }
+          })
+        ),
+        h(
+          KBUI.Field,
+          { label: t('pending.release.by', '操作人') },
+          h(KBUI.Input, {
+            value: by,
+            onChange: function (value) {
+              setBy(value);
+            }
+          })
+        ),
+        findings.length
+          ? h(
+              'div',
+              { className: 'kbx-pending-checks' },
+              h(
+                'div',
+                { className: 'kbx-pending-grouptitle' },
+                t('pending.release.waived', '勾选要豁免的 finding')
+              ),
+              findings.map(renderFindingCheck)
+            )
+          : h(
+              'div',
+              { className: 'kbx-muted' },
+              t('pending.release.noWaivable', '没有可豁免的 finding')
+            ),
+        hard.length
+          ? h(
+              'div',
+              { className: 'kbx-pending-override' },
+              h(
+                'label',
+                { className: 'kbx-pending-check' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: overrideOn,
+                  onChange: function (event) {
+                    setOverride(!!event.target.checked);
+                  }
+                }),
+                h(
+                  'span',
+                  { className: 'kbx-pending-checktext' },
+                  t('pending.release.override', '仍要归档（接受结构缺陷）')
+                )
+              ),
+              h(
+                'p',
+                { className: 'kbx-pending-hint' },
+                t(
+                  'pending.release.overrideHint',
+                  '结构硬项默认不能放行；勾选后需逐条勾选硬项并输入确认语，归档会标记为“不完整”，原 PDF 与运行目录保留。'
+                )
+              ),
+              overrideOn
+                ? h(
+                    KBUI.Field,
+                    { label: t('pending.release.ack', '确认语') },
+                    h(KBUI.Input, {
+                      value: ack,
+                      placeholder: phrase,
+                      onChange: function (value) {
+                        setAck(value);
+                      }
+                    })
+                  )
+                : null
+            )
+          : null,
+        missing.length
+          ? h(
+              'div',
+              { className: 'kbx-pending-formerr' },
+              tmpl(t('pending.release.missing', '还有 {n} 个阻塞项没有勾选：{list}'), {
+                n: missing.length,
+                list: missing
+                  .map(function (f) {
+                    return f.title;
+                  })
+                  .join('、')
+              })
+            )
+          : null,
+        h(
+          'div',
+          { className: 'kbx-form-actions' },
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'ghost',
+              disabled: busyKey === key,
+              onClick: function () {
+                setFormKey(null);
+              }
+            },
+            t('pending.release.cancel', '取消放行')
+          ),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'primary',
+              icon: 'check',
+              loading: busyKey === key,
+              disabled: busyKey === key || !ready,
+              onClick: function () {
+                submitRelease(batch, book);
+              }
+            },
+            busyKey === key
+              ? t('pending.release.busy', '正在归档…')
+              : t('pending.release.submit', '确认放行并归档')
+          )
+        )
+      );
+    }
+
+    function renderBook(batch, book) {
+      var key = rowKey(batch, book);
+      var title = bookTitle(book);
+      var status = book.status || 'pending';
+      var verify = book.verify || null;
+      var findings = pendingVerifyFindings(verify);
+      var blocking = findings.filter(function (f) {
+        return f.blocking;
+      });
+      var hard = findings.filter(function (f) {
+        return !f.waivable;
+      });
+      var canRelease = pendingCanRelease(book);
+      var evidenceOpen = evidenceKey === key;
+      var formOpen = formKey === key;
+      return h(
+        'article',
+        { key: key, className: KBUI.cls('kbx-pending-book', status === 'archived' && 'is-archived') },
+        h(
+          'div',
+          { className: 'kbx-pending-bookhead' },
+          h('span', { className: 'kbx-pending-booktitle', title: title }, title),
+          h(
+            KBUI.Tag,
+            {
+              kind:
+                status === 'parked'
+                  ? 'warn'
+                  : status === 'failed'
+                    ? 'err'
+                    : status === 'ocr_done'
+                      ? 'brand'
+                      : null
+            },
+            pendingStatusLabel(status)
+          ),
+          verify
+            ? h(
+                KBUI.Tag,
+                { kind: verify.ok === false ? 'err' : 'brand' },
+                verify.ok === false
+                  ? t('pending.book.verifyFail', '自检未通过')
+                  : t('pending.book.verifyOk', '自检通过')
+              )
+            : h(KBUI.Tag, { kind: null }, t('pending.book.verifyNone', '还没自检')),
+          h('span', { className: 'kbx-spacer' }),
+          h('span', { className: 'kbx-pending-bookid kbx-mono' }, String(book.doc_id || ''))
+        ),
+        status === 'parked'
+          ? h(
+              'div',
+              { className: 'kbx-pending-park' },
+              h('span', { className: 'kbx-pending-label' }, t('pending.book.park', '搁置原因')),
+              h(
+                'span',
+                { className: 'kbx-pending-parktext' },
+                book.park_reason || t('pending.book.noPark', '没有记录原因')
+              )
+            )
+          : null,
+        blocking.length
+          ? h(
+              'div',
+              { className: 'kbx-pending-blocking' },
+              h(
+                KBUI.Tag,
+                { kind: hard.length ? 'err' : 'warn' },
+                hard.length
+                  ? t('pending.book.blocking', '硬项')
+                  : t('pending.book.waivable', '可豁免')
+              ),
+              h(
+                'span',
+                { className: 'kbx-pending-blockingtext' },
+                blocking
+                  .map(function (f) {
+                    return f.title;
+                  })
+                  .join(' · ') +
+                  (blocking.length > 2
+                    ? ' · ' + tmpl(t('pending.book.more', '还有 {n} 项'), { n: blocking.length - 2 })
+                    : '')
+              )
+            )
+          : null,
+        h(
+          'div',
+          { className: 'kbx-pending-bookactions' },
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'ghost',
+              icon: 'eye',
+              onClick: function () {
+                setEvidenceKey(evidenceOpen ? null : key);
+              }
+            },
+            evidenceOpen
+              ? t('pending.book.hideEvidence', '收起证据')
+              : t('pending.book.evidence', '查看证据')
+          ),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'primary',
+              icon: 'check',
+              disabled: !canRelease,
+              title: canRelease
+                ? undefined
+                : status === 'archived'
+                  ? t('pending.book.archived', '已归档')
+                  : pendingStatusLabel(status),
+              onClick: function () {
+                if (formOpen) setFormKey(null);
+                else openReleaseForm(batch, book);
+              }
+            },
+            t('pending.book.release', '放行并归档')
+          ),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'ghost',
+              icon: 'refresh',
+              disabled: batch.state !== 'done',
+              title:
+                batch.state !== 'done'
+                  ? t('pending.reopen.onlyDone', '只有已完成（done）的批次可以重开阶段 2')
+                  : undefined,
+              loading: reopenBusy === batch.id,
+              onClick: function () {
+                doReopen(batch);
+              }
+            },
+            t('pending.book.reopen', '重开阶段 2')
+          ),
+          batch.stage2_session_id
+            ? h(
+                KBUI.Btn,
+                {
+                  size: 'sm',
+                  kind: 'ghost',
+                  icon: 'external',
+                  onClick: function () {
+                    OcrBatches.openSession(batch.stage2_session_id);
+                  }
+                },
+                t('pending.book.openStage2', '打开阶段 2')
+              )
+            : null
+        ),
+        evidenceOpen ? h(PendingEvidence, { batch: batch, book: book }) : null,
+        formOpen ? renderReleaseForm(batch, book) : null
+      );
+    }
+
+    function renderBatch(batch) {
+      var detail = details[batch.id] || null;
+      var detailErr = detailErrors[batch.id] || null;
+      var books = (detail && detail.books) || [];
+      var active = books
+        .filter(function (b) {
+          return b && b.status !== 'archived';
+        })
+        .sort(function (a, b) {
+          return pendingStatusOrder(a) - pendingStatusOrder(b);
+        });
+      var archivedBooks = books.length - active.length;
+      var counts = pendingCounts(batch);
+      var stateLabel =
+        batch.state === 'needs_human'
+          ? t('pending.state.needs_human', '待人工')
+          : t('pending.state.done', '已完成');
+      return h(
+        'section',
+        { key: batch.id, className: 'kbx-pending-batch' },
+        h(
+          'header',
+          { className: 'kbx-pending-batchhead' },
+          h('span', { className: 'kbx-pending-batchtitle' }, t('pending.batch.detail', '批次详情')),
+          h(KBUI.Tag, { kind: batch.state === 'needs_human' ? 'warn' : 'brand' }, stateLabel),
+          h(
+            'span',
+            { className: 'kbx-pending-batchmeta' },
+            tmpl(t('pending.batch.counts', '共 {total} 本 · 已归档 {archived} · 待处理 {pending}'), {
+              total: batch.count || 0,
+              archived: counts.archived || 0,
+              pending: pendingCountOf(batch)
+            }),
+            counts.parked
+              ? h(
+                  'span',
+                  { className: 'kbx-pending-batchpill' },
+                  tmpl(t('pending.count.parked', '{n} 本搁置'), { n: counts.parked })
+                )
+              : null,
+            counts.ocr_done
+              ? h(
+                  'span',
+                  { className: 'kbx-pending-batchpill' },
+                  tmpl(t('pending.count.ocrDone', '{n} 本待归档'), { n: counts.ocr_done })
+                )
+              : null
+          ),
+          h('span', { className: 'kbx-spacer' }),
+          h('span', { className: 'kbx-pending-batchid kbx-mono' }, String(batch.id)),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'ghost',
+              icon: 'refresh',
+              onClick: function () {
+                PendingQueue.refresh();
+              }
+            },
+            t('pending.refresh', '刷新')
+          )
+        ),
+        batch.error
+          ? h(
+              'div',
+              { className: 'kbx-alert kbx-alert-danger' },
+              h('div', { className: 'kbx-alert-body' }, String(batch.error))
+            )
+          : null,
+        !detail && detailErr
+          ? h(
+              'div',
+              { className: 'kbx-alert kbx-alert-danger' },
+              h(
+                'div',
+                { className: 'kbx-alert-body' },
+                tmpl(t('pending.detailFail', '读不到批次详情：{msg}'), {
+                  msg: (detailErr && detailErr.message) || String(detailErr)
+                })
+              ),
+              h(
+                KBUI.Btn,
+                {
+                  size: 'sm',
+                  kind: 'ghost',
+                  icon: 'refresh',
+                  onClick: function () {
+                    PendingQueue.refresh();
+                  }
+                },
+                t('action.retry', '重试')
+              )
+            )
+          : null,
+        !detail && !detailErr
+          ? h(
+              'div',
+              { className: 'kbx-pending-loading kbx-muted' },
+              t('pending.book.booksLoading', '正在读取书目…')
+            )
+          : null,
+        active.map(function (book) {
+          return renderBook(batch, book);
+        }),
+        archivedBooks > 0
+          ? h(
+              'div',
+              { className: 'kbx-pending-archivednote kbx-muted' },
+              tmpl(t('pending.batch.archived', '{n} 本已归档'), { n: archivedBooks })
+            )
+          : null,
+        detail && !active.length
+          ? h(
+              'div',
+              { className: 'kbx-pending-archivednote kbx-muted' },
+              t('pending.book.allArchived', '这本书已经归档。')
+            )
+          : null
+      );
+    }
+
+    var historyBlock = historyRows.length
+      ? h(
+          'section',
+          { className: 'kbx-pending-history' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'kbx-pending-historyhead',
+              onClick: function () {
+                setShowHistory(!showHistory);
+              }
+            },
+            h(KBUI.Icon, { name: 'chevron', size: 14 }),
+            h(
+              'span',
+              { className: 'kbx-pending-historytitle' },
+              t('pending.history', '历史批次（已归档）')
+            ),
+            h(
+              'span',
+              { className: 'kbx-muted' },
+              tmpl(t('pending.history.count', '{n} 个批次'), { n: historyRows.length })
+            ),
+            h('span', { className: 'kbx-spacer' }),
+            h(
+              'span',
+              { className: 'kbx-muted' },
+              showHistory
+                ? t('pending.history.hide', '收起历史')
+                : t('pending.history.show', '展开历史')
+            )
+          ),
+          showHistory
+            ? historyRows.map(function (batch) {
+                var counts = pendingCounts(batch);
+                return h(
+                  'div',
+                  { key: batch.id, className: 'kbx-pending-historyrow' },
+                  h('span', { className: 'kbx-pending-batchid kbx-mono' }, String(batch.id)),
+                  h(
+                    'span',
+                    { className: 'kbx-muted' },
+                    tmpl(
+                      t('pending.batch.counts', '共 {total} 本 · 已归档 {archived} · 待处理 {pending}'),
+                      {
+                        total: batch.count || 0,
+                        archived: counts.archived || 0,
+                        pending: pendingCountOf(batch)
+                      }
+                    )
+                  ),
+                  h(
+                    'span',
+                    { className: 'kbx-muted kbx-mono' },
+                    fmtTime(batch.updated_at)
+                  )
+                );
+              })
+            : null
+        )
+      : null;
+
+    return h(
+      'div',
+      { className: 'kbx kbx-pending' },
+      h(
+        'div',
+        { className: 'kbx-pending-head' },
+        h(
+          'div',
+          { className: 'kbx-pending-heading' },
+          h('h2', { className: 'kbx-pending-title' }, t('pending.title', '待处理')),
+          h(
+            'p',
+            { className: 'kbx-pending-sub' },
+            t(
+              'pending.subtitle',
+              '阶段 2 搁置的书需要人给结论：放行并归档，或重开阶段 2 再跑一遍。'
+            )
+          )
+        ),
+        h(
+          'div',
+          { className: 'kbx-pending-headmeta' },
+          snap.at
+            ? h(
+                'span',
+                { className: 'kbx-muted kbx-mono' },
+                tmpl(t('pending.updated', '更新于 {time}'), { time: fmtTime(snap.at) })
+              )
+            : null,
+          h('span', { className: 'kbx-muted' }, t('pending.poll', '每 4 秒自动刷新')),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'ghost',
+              icon: 'refresh',
+              onClick: function () {
+                PendingQueue.refresh();
+              }
+            },
+            t('pending.refresh', '刷新')
+          )
+        )
+      ),
+      snap.error && !rows.length
+        ? h(KBUI.ErrorBox, {
+            error: snap.error,
+            onRetry: function () {
+              PendingQueue.refresh();
+            }
+          })
+        : null,
+      !snap.loaded && !rows.length ? h(KBUI.Loading, { text: t('state.loading', '加载中…') }) : null,
+      snap.loaded && !attention.length
+        ? h(KBUI.Empty, {
+            icon: 'check',
+            title: t('pending.empty', '没有待处理的批次'),
+            desc: t(
+              'pending.emptyDesc',
+              '阶段 2 搁置（parked）或识别完成还没归档的书，会汇总到这里。'
+            )
+          })
+        : null,
+      attention.map(renderBatch),
+      historyBlock
+    );
+  }
+
+  // useOcrBatches 也要导出：面板顶栏要能显示「批量 OCR 47%」的常驻入口，
+  // 否则用户切到别的页就看不到后台跑到哪了。
+  return { Sources: Sources, Notes: Notes, Lines: Lines, Search: Search, OcrBatches: OcrBatches, useOcrBatches: useOcrBatches, Pending: Pending, PendingQueue: PendingQueue, usePending: usePending };
 })();
 
 
@@ -5946,19 +8365,54 @@ var KBShell = (function () { 'use strict';
 
   var h = React.createElement;
 
+  /**
+   * 从别处（对话页的「搜索」按钮）要求面板切到某个路由。
+   *
+   * 面板不一定已经挂载：`requestRoute` 会把请求记在 pending 里，
+   * App 自己的 effect 订阅 listener 并在挂载时取走，所以「先点按钮、后面板才打开」
+   * 也能落到搜索页。
+   */
+  var routeRequest = { pending: null, listeners: [] };
+  function requestRoute(name) {
+    if (!name) return;
+    routeRequest.pending = String(name);
+    for (var i = 0; i < routeRequest.listeners.length; i += 1) {
+      try {
+        routeRequest.listeners[i](routeRequest.pending);
+      } catch (err) {
+        /* 单个订阅者出错不影响别人 */
+      }
+    }
+  }
+  function consumeRoute() {
+    var value = routeRequest.pending;
+    routeRequest.pending = null;
+    return value;
+  }
+  function onRouteRequest(fn) {
+    if (typeof fn !== 'function') return function () {};
+    routeRequest.listeners.push(fn);
+    return function () {
+      var index = routeRequest.listeners.indexOf(fn);
+      if (index >= 0) routeRequest.listeners.splice(index, 1);
+    };
+  }
+
   // ---------- 常量 / 小工具 ----------
 
   var NAV = [
     { key: 'overview', label: '概览', icon: 'book' },
+    { key: 'pending', label: '待处理', icon: 'clock' },
     { key: 'sources', label: '资料', icon: 'doc' },
     { key: 'notes', label: '笔记', icon: 'note' },
     { key: 'lines', label: '学习线', icon: 'line' },
     { key: 'settings', label: '设置', icon: 'gear' }
   ];
 
-  var VIEW_LABEL = { Sources: '资料', Notes: '笔记', Lines: '学习线', Search: '搜索' };
+  var VIEW_LABEL = { Sources: '资料', Notes: '笔记', Lines: '学习线', Pending: '待处理', Search: '搜索' };
   var ROUTE_TITLE = {
     overview: '概览',
+    pending: '待处理',
     sources: '资料',
     notes: '笔记',
     lines: '学习线',
@@ -7428,7 +9882,7 @@ var KBShell = (function () { 'use strict';
           'DELETE',
           '/collections/' + encodeURIComponent(c.collection_id) + KBApi.qs({ store: storeId })
         );
-        UI.notify('ok', '已删除资料库 ' + (c.name || c.collection_id) + '（原件进了回收站，可恢复）');
+        UI.notify('ok', '已删除资料库 ' + (c.name || c.collection_id) + '（原件与笔记已从磁盘移除）');
         setDelTarget(null);
         // 顶部选择会自动回退到第一个资料库（currentCollection 的兜底），不用手动清
         props.onRefresh();
@@ -7583,7 +10037,7 @@ var KBShell = (function () { 'use strict';
                   icon: 'trash',
                   // 只剩一个资料库时不允许删：仓库至少要有一个
                   disabled: colls.length <= 1,
-                  title: colls.length <= 1 ? '这是最后一个资料库，不能删除' : '把资料库移入回收站',
+                  title: colls.length <= 1 ? '这是最后一个资料库，不能删除' : '永久删除这个资料库',
                   onClick: function () { setDelTarget(c); }
                 },
                 '删除'
@@ -7596,7 +10050,7 @@ var KBShell = (function () { 'use strict';
                   h(
                     'span',
                     null,
-                    '删除后整个资料库（含原件与笔记）会移入回收站，不会立刻消失。确定？'
+                    '删除后整个资料库（含 PDF 原件、笔记与索引）会从磁盘永久删除，无法恢复。确定？'
                   ),
                   h(
                     'div',
@@ -7604,7 +10058,7 @@ var KBShell = (function () { 'use strict';
                     h(
                       UI.Btn,
                       { size: 'sm', kind: 'danger', loading: delBusy, onClick: function () { removeCollection(c); } },
-                      '移入回收站'
+                      '永久删除'
                     ),
                     h(UI.Btn, { size: 'sm', onClick: function () { setDelTarget(null); } }, '取消')
                   )
@@ -8476,6 +10930,199 @@ var KBShell = (function () { 'use strict';
 
   // ---------- 设置 · 维护 ----------
 
+  // 字节数给人看：KB/MB 两位有效数字，够判断「谁占地方」。
+  function fmtBytes(value) {
+    var v = Number(value) || 0;
+    if (v < 1024) return v + ' B';
+    var units = ['KB', 'MB', 'GB', 'TB'];
+    var i = -1;
+    while (v >= 1024 && i < units.length - 1) {
+      v = v / 1024;
+      i += 1;
+    }
+    return (v >= 100 || i < 1 ? Math.round(v) : v.toFixed(1)) + ' ' + units[i];
+  }
+
+  // 存储：谁在占空间、能清掉多少。删除资料本身是就地永久删除，这里只清缓存与旧回收站。
+  function StorageSection(props) {
+    var UI = KBUI;
+    var storage = useFetch(
+      function () {
+        if (!props.daemonReady) return null;
+        return KBApi.req(
+          'GET',
+          '/storage' + (props.store ? KBApi.qs({ store: props.store }) : '')
+        );
+      },
+      [props.store, props.refreshTick, props.daemonReady]
+    );
+    var busyHook = React.useState(null);
+    var busy = busyHook[0];
+    var setBusy = busyHook[1];
+    var errHook = React.useState(null);
+    var err = errHook[0];
+    var setErr = errHook[1];
+    var confirmHook = React.useState(null);
+    var confirm = confirmHook[0];
+    var setConfirm = confirmHook[1];
+
+    var usage = storage.data || null;
+
+    function prune(emptyTrash) {
+      setConfirm(null);
+      setBusy(emptyTrash ? 'empty' : 'prune');
+      setErr(null);
+      var body = {};
+      if (props.store) body.store = props.store;
+      if (emptyTrash) body.empty_trash = true;
+      KBApi.req('POST', '/storage/prune', body).then(
+        function (res) {
+          setBusy(null);
+          var freed = (res && res.freed_bytes) || 0;
+          if (freed > 0) {
+            UI.notify(
+              'ok',
+              tmpl(t('storage.freed', '已释放 {size}'), { size: fmtBytes(freed) })
+            );
+          } else {
+            UI.notify('warn', t('storage.nothing', '没有可清理的空间'));
+          }
+          storage.reload();
+          if (props.onRefresh) props.onRefresh();
+        },
+        function (e) {
+          setBusy(null);
+          setErr(e);
+          UI.notify('err', errText(e));
+        }
+      );
+    }
+
+    var rows = usage
+      ? [
+          ['originals', t('storage.originals', 'PDF 原件')],
+          ['sources', t('storage.sources', '正文')],
+          ['notes', t('storage.notes', '笔记')],
+          ['catalogue', t('storage.catalogue', 'catalogue 目录')],
+          ['index', t('storage.index', '索引与向量')],
+          ['ocr', t('storage.ocr', 'OCR 中间产物')],
+          ['trash', t('storage.trash', '旧回收站（遗留）')]
+        ].map(function (row) {
+          return [row[1], fmtBytes(usage[row[0]])];
+        })
+      : [];
+
+    var body = null;
+    if (!props.daemonReady) {
+      body = h('p', { className: 'kb-muted' }, t('state.daemonDown', '知识管家服务未就绪'));
+    } else if (storage.error) {
+      body = h(
+        'div',
+        { className: 'kb-stack' },
+        h(UI.ErrorBox, { error: toError(storage.error), onRetry: storage.reload }),
+        err ? h(UI.ErrorBox, { error: toError(err) }) : null
+      );
+    } else if (!usage) {
+      body = h(UI.Loading, null);
+    } else {
+      body = h(
+        'div',
+        { className: 'kb-stack' },
+        h(UI.KV, {
+          items: [
+            [t('storage.total', '合计'), h('strong', null, fmtBytes(usage.total))]
+          ].concat(rows)
+        }),
+        err ? h(UI.ErrorBox, { error: toError(err) }) : null,
+        h(
+          'div',
+          { className: 'kb-row kb-row-wrap kb-row-gap' },
+          h(
+            UI.Btn,
+            {
+              kind: 'primary',
+              icon: 'trash',
+              loading: busy === 'prune',
+              disabled: !props.daemonReady || busy !== null,
+              title: t('storage.pruneHint', '清 14 天前的旧回收站条目、嵌入缓存、OCR 页图；PDF 原件与正文不会被动。'),
+              onClick: function () {
+                setConfirm('prune');
+              }
+            },
+            t('storage.prune', '清理可回收空间')
+          ),
+          h(
+            UI.Btn,
+            {
+              kind: 'ghost',
+              icon: 'trash',
+              loading: busy === 'empty',
+              disabled: !props.daemonReady || busy !== null || !usage.trash,
+              title: t('storage.emptyTrashHint', '旧版本删除留下的文件会被永久删除，无法恢复。'),
+              onClick: function () {
+                setConfirm('empty');
+              }
+            },
+            t('storage.emptyTrash', '清空旧回收站')
+          ),
+          h(
+            UI.Btn,
+            {
+              icon: 'refresh',
+              loading: storage.loading,
+              onClick: function () {
+                storage.reload();
+              }
+            },
+            t('storage.refresh', '刷新用量')
+          )
+        )
+      );
+    }
+
+    return h(
+      'div',
+      { className: 'kb-stack' },
+      h(
+        UI.Card,
+        {
+          title: t('storage.title', '存储与回收站'),
+          desc: t('storage.desc', '回收站里的书 14 天后才会被自动清理；想立刻腾出空间就手动清空。')
+        },
+        body
+      ),
+      confirm === 'prune'
+        ? h(UI.Confirm, {
+            title: t('storage.confirmPrune', '清理可回收空间'),
+            desc: t('storage.confirmPruneDesc', '会删除 14 天前的回收站条目、嵌入缓存与 OCR 页图；PDF 原件与正文不受影响。'),
+            okText: t('storage.prune', '清理可回收空间'),
+            loading: busy === 'prune',
+            onCancel: function () {
+              setConfirm(null);
+            },
+            onOk: function () {
+              prune(false);
+            }
+          })
+        : null,
+      confirm === 'empty'
+        ? h(UI.Confirm, {
+            title: t('storage.confirmEmpty', '清空回收站'),
+            desc: t('storage.confirmEmptyDesc', '回收站里的文件会被永久删除，之后无法恢复。'),
+            okText: t('storage.emptyTrash', '清空回收站'),
+            danger: true,
+            loading: busy === 'empty',
+            onCancel: function () {
+              setConfirm(null);
+            },
+            onOk: function () {
+              prune(true);
+            }
+          })
+        : null
+    );
+  }
+
   function MaintenanceSection(props) {
     var UI = KBUI;
     // 与「模型」区块共用同一条任务：谁都能看到进度，切走再回来也还在。
@@ -8792,7 +11439,8 @@ var KBShell = (function () { 'use strict';
       h(McpSection, props),
       h(ModelsSection, props),
       h(AgentSection, props),
-      h(MaintenanceSection, props)
+      h(MaintenanceSection, props),
+      h(StorageSection, props)
     );
   }
 
@@ -8970,6 +11618,35 @@ var KBShell = (function () { 'use strict';
         key: 'turnSuggest',
         label: t('agent.turnSuggest.label', '一轮结束时提示存笔记'),
         hint: t('agent.turnSuggest.hint', '本轮查过资料或引用了原文时，在回答下方提示「值得留成笔记吗」。')
+      },
+      {
+        key: 'ocrAgent',
+        label: t('ocr.agent.label', '自动开 OCR 阶段会话'),
+        hint: t(
+          'ocr.agent.hint',
+          '批量 OCR 时自动创建阶段 1（调规则）与阶段 2（复核归档）两个 harness 会话；关掉则只建批次，等人手动处理。'
+        )
+      },
+      {
+        key: 'ocrAutoOpen',
+        label: t('ocr.autoOpen.label', '会话建好自动切过去'),
+        hint: t('ocr.autoOpen.hint', '阶段会话创建后，面板自动跳到该会话，方便看着它跑。')
+      },
+      {
+        key: 'ocrAllowCodeEdit',
+        label: t('ocr.codeEdit.label', '允许阶段 1 修改 OCR 代码'),
+        hint: t(
+          'ocr.codeEdit.hint',
+          '只允许改 server/ocr/** 与 tests/ocr_core.py；daemon 验收门会再核一遍白名单与测试。关掉则阶段 1 只读诊断。'
+        )
+      },
+      {
+        key: 'ocrTeam',
+        label: t('ocr.team.label', 'OCR 阶段会话启用 Agent Teams'),
+        hint: t(
+          'ocr.team.hint',
+          '阶段 1/2 会话默认打开团队协作：可以把侦察、复核拆成共享任务分给子代理。阶段 2 的子代理同样没有 bash/网络；关掉则两个阶段都单会话执行。'
+        )
       }
     ];
 
@@ -9188,10 +11865,32 @@ var KBShell = (function () { 'use strict';
       if (UI && typeof UI.ensureStyles === 'function') UI.ensureStyles();
     }, []);
 
+    // OCR 批次：面板常驻订阅，会话建好后即使不在「资料」页也能自动切过去。
+    // （注意别写 KBData —— 那个名字从没定义过，typeof 一定是 undefined，订阅会静默失效。）
+    React.useEffect(function () {
+      if (typeof KBViews === 'undefined' || !KBViews.OcrBatches) return undefined;
+      KBViews.OcrBatches.setHost(props.host);
+      return KBViews.OcrBatches.subscribe(function () {});
+    }, [props.host]);
 
     var routeHook = React.useState('overview');
     var route = routeHook[0];
     var setRoute = routeHook[1];
+
+    // 后台批量 OCR 跑的时候顶栏常驻一个进度入口：不管在资料页还是笔记页都看得见。
+    var batchHook = KBViews.useOcrBatches();
+    // 待处理徽标：数量取自 /ocr/batches?all=1 的 pending_count；订阅常驻，
+    // 切到别的页也知道「还有几本书等人给结论」。
+    var pendingHook =
+      typeof KBViews.usePending === 'function' ? KBViews.usePending() : null;
+    var pendingCount = pendingHook ? Number(pendingHook.pending_count) || 0 : 0;
+    var activeBatch = null;
+    for (var bi = 0; bi < batchHook.length; bi += 1) {
+      if (batchHook[bi].state === 'stage1' || batchHook[bi].state === 'running' || batchHook[bi].state === 'stage2') {
+        activeBatch = batchHook[bi];
+        break;
+      }
+    }
 
     var storeHook = React.useState(null);
     var selectedStoreId = storeHook[0];
@@ -9217,6 +11916,24 @@ var KBShell = (function () { 'use strict';
     var focusHook = React.useState(0);
     var focusToken = focusHook[0];
     var setFocusToken = focusHook[1];
+
+    // 对话页的「搜索」按钮靠 requestRoute 把面板切到搜索页；按钮可能先于挂载被点，
+    // 所以挂载时既取一次 pending，也订阅之后的新请求。
+    React.useEffect(function () {
+      function applyRoute(name) {
+        if (!name) return;
+        // 从对话页点「搜索」是把人送到搜索框：顺带把焦点令牌加一（SearchScreen 自己聚焦）。
+        if (name === 'search') {
+          setFocusToken(function (n) {
+            return n + 1;
+          });
+        }
+        setRoute(String(name));
+      }
+      var pending = consumeRoute();
+      if (pending) applyRoute(pending);
+      return onRouteRequest(applyRoute);
+    }, []);
 
     // 顶部下拉选中「＋ 新建资料库…」时累加；设置页消费后清零，避免再次进入设置时重复展开。
     var createTokenHook = React.useState(0);
@@ -9445,7 +12162,8 @@ var KBShell = (function () { 'use strict';
       refreshTick: refreshTick,
       autoFocus: route === 'search',
       focusToken: focusToken,
-      daemonState: daemonState
+      daemonState: daemonState,
+      host: props.host
     };
 
     var content;
@@ -9500,7 +12218,15 @@ var KBShell = (function () { 'use strict';
       });
     } else {
       var viewName =
-        route === 'sources' ? 'Sources' : route === 'notes' ? 'Notes' : route === 'lines' ? 'Lines' : null;
+        route === 'sources'
+          ? 'Sources'
+          : route === 'notes'
+            ? 'Notes'
+            : route === 'lines'
+              ? 'Lines'
+              : route === 'pending'
+                ? 'Pending'
+                : null;
       var ViewComp = viewName ? viewComponent(viewName) : null;
       content = !daemonReady
         ? h(DaemonPanel, {
@@ -9516,7 +12242,8 @@ var KBShell = (function () { 'use strict';
     }
 
     var meta = daemonMeta(daemonState);
-    var title = ROUTE_TITLE[route] || '知识管家';
+    var title =
+      route === 'pending' ? t('nav.pending', '待处理') : ROUTE_TITLE[route] || '知识管家';
 
     var navItems = NAV.map(function (item) {
       var active = route === item.key;
@@ -9535,7 +12262,18 @@ var KBShell = (function () { 'use strict';
           'aria-current': active ? 'page' : undefined
         },
         h(UI.Icon, { name: item.icon, size: 17 }),
-        h('span', { className: 'kb-nav-label' }, t('nav.' + item.key, item.label))
+        h('span', { className: 'kb-nav-label' }, t('nav.' + item.key, item.label)),
+        item.key === 'pending' && pendingCount > 0
+          ? h(
+              'span',
+              {
+                className: 'kb-nav-badge',
+                title: tmpl(t('pending.badge', '{n} 本待处理'), { n: pendingCount }),
+                'aria-label': tmpl(t('pending.badge', '{n} 本待处理'), { n: pendingCount })
+              },
+              pendingCount > 99 ? '99+' : String(pendingCount)
+            )
+          : null
       );
     });
 
@@ -9592,6 +12330,36 @@ var KBShell = (function () { 'use strict';
         ),
         h('div', { className: 'kb-topbar-title' }, title),
         h('div', { className: 'kb-topbar-spacer' }),
+        activeBatch
+          ? h(
+              'button',
+              {
+                type: 'button',
+                className: 'kb-batchpill',
+                title:
+                  '批量 OCR：' +
+                  (activeBatch.count || 0) +
+                  ' 本，已完成 ' +
+                  (Number.isFinite(activeBatch.finished) ? activeBatch.finished : 0) +
+                  (activeBatch.current_book
+                    ? '；正在处理 ' + (activeBatch.current_book.title || activeBatch.current_book.slug || '')
+                    : '') +
+                  '（点击看资料页详情）',
+                onClick: function () {
+                  setRoute('sources');
+                }
+              },
+              h('span', { className: 'kb-batchpill-label' }, '批量 OCR'),
+              h('span', { className: 'kb-batchpill-track' },
+                h('span', {
+                  className: 'kb-batchpill-fill',
+                  style: { width: Math.max(0, Math.min(100, Number(activeBatch.progress) || 0)) + '%' }
+                })
+              ),
+              h('span', { className: 'kb-batchpill-pct' },
+                Math.max(0, Math.min(100, Number(activeBatch.progress) || 0)) + '%')
+            )
+          : null,
         stores.length > 1
           ? h(
               'label',
@@ -9667,7 +12435,10 @@ var KBShell = (function () { 'use strict';
     );
   }
 
-  return { App: App };
+  // requestRoute 供对话页的「搜索」按钮使用（见 46-agent.js 的 openPanel）。
+  // jobs / useJobState 供资料页复用同一份索引任务进度（补算向量后要显示「补算中…」，
+  // 并在跑完后自动刷新列表）——KBJobs 在这个闭包里，不导出就拿不到。
+  return { App: App, requestRoute: requestRoute, jobs: KBJobs, useJobState: useJobState };
 })();
 
 
@@ -9732,7 +12503,16 @@ var KBReader = (function () {
     delete infoSpread[drop];
   }
 
-  function pdfPageOf(docId, bookPage) {
+  /**
+   * 书页 → PDF 页。
+   *
+   * 第三个参数 explicit 是**调用方已经知道答案**的 PDF 页码（例如跳转记录里的
+   * pdf_page，或书页映射缺失时用户直接给的 PDF 页）。显式值优先于任何映射，
+   * 非法值（<=0 / 非数字）一律忽略，回落到映射逻辑。
+   */
+  function pdfPageOf(docId, bookPage, explicit) {
+    var forced = toInt(explicit, 0);
+    if (forced > 0) return forced;
     var key = String(docId);
     var page = normalizePage(bookPage);
     // 1) 逐页映射最准；命不中继续走 page_offset（与服务端 book_page_to_pdf 同序），
@@ -9865,11 +12645,11 @@ var KBReader = (function () {
 
   // ---------- 地址 ----------
 
-  function pdfUrl(docId, page) {
+  function pdfUrl(docId, page, explicit) {
     // 每次翻页都换 src（Overlay 里 key 含 docId+page 强制重建），
     // 因为 Chrome 内置 PDF 阅读器只在首次加载时解析 #page 片段。
     // 片段里的页码必须是 PDF 页码，书页要靠 book_to_pdf 换算。
-    var pdfPage = pdfPageOf(docId, page);
+    var pdfPage = pdfPageOf(docId, page, explicit);
     var fragment = pdfPage ? '#page=' + pdfPage + '&view=FitH&toolbar=1' : '';
     return apiBase() + '/docs/' + enc(docId) + '/pdf' + fragment;
   }
@@ -9980,7 +12760,7 @@ var KBReader = (function () {
     }
     if (typeof cb !== 'function') return;
     try {
-      cb({ docId: tab.docId, page: tab.page, title: tab.title, mode: tab.mode });
+      cb({ docId: tab.docId, page: tab.page, pdfPage: tab.pdfPage || undefined, title: tab.title, mode: tab.mode });
     } catch (e) {
       /* shell 回调失败不影响阅读 */
     }
@@ -9988,7 +12768,7 @@ var KBReader = (function () {
 
   /**
    * 打开/激活一本书。
-   * @param {{docId: string, page?: number, title?: string, mode?: string, pages?: number}} target
+   * @param {{docId: string, page?: number, pdfPage?: number, title?: string, mode?: string, pages?: number}} target
    */
   function open(target) {
     var src = target || {};
@@ -9997,7 +12777,14 @@ var KBReader = (function () {
       notify('warn', '没有指定要打开的资料');
       return null;
     }
-    var page = normalizePage(src.page);
+    // 显式 PDF 页码（跳转记录里的 pdf_page）：优先于 book_to_pdf 映射，
+    // 这样即使映射还没到手 / 这本书根本没有映射，也能直接落到正确的 PDF 页。
+    var explicitPdf = toInt(src.pdfPage, 0);
+    if (explicitPdf < 1) explicitPdf = 0;
+    // 只给 pdfPage、没给 page 时，把 PDF 页码当作展示/翻页用的当前页；
+    // 逐页模式仍然用书页号请求 page.png（换算交给服务端）。
+    var hasPage = src.page !== undefined && src.page !== null && String(src.page) !== '';
+    var page = normalizePage(hasPage ? src.page : explicitPdf || 1);
     var mode = src.mode === 'page' || src.mode === 'pdf' ? src.mode : lastMode;
     var title = src.title !== undefined && src.title !== null ? String(src.title) : '';
     var pages = src.pages !== undefined && src.pages !== null ? toInt(src.pages, 0) : 0;
@@ -10008,6 +12795,9 @@ var KBReader = (function () {
       tab = tabs[idx];
       if (title) tab.title = title;
       tab.mode = mode;
+      // 再次打开同一本书：带上显式 PDF 页就更新，没带就清掉旧值回到映射，
+      // 这样「不传 pdfPage 的调用」行为和以前完全一致。
+      tab.pdfPage = explicitPdf;
       activeIndex = idx;
     } else {
       tab = {
@@ -10015,18 +12805,21 @@ var KBReader = (function () {
         page: page,
         title: title || FALLBACK_TITLE,
         mode: mode,
-        pages: pages > 0 ? pages : 0
+        pages: pages > 0 ? pages : 0,
+        pdfPage: explicitPdf
       };
       tabs.push(tab);
       activeIndex = tabs.length - 1;
     }
 
     // 已知总页数时先夹住，避免 iframe 停在一个不存在的页上。
+    // 只在调用方给了书页时才夹；只给 pdfPage 时 page 是「借来展示」的 PDF 页，
+    // 拿书页总数去夹可能反而改小（PDF 145 / 书 200 页这种跨页书）。
     var cap = totalPages(tab);
-    if (cap > 0 && page > cap) page = cap;
+    if (cap > 0 && hasPage && page > cap) page = cap;
     tab.page = page;
     if (pages > 0) tab.pages = pages;
-    if (cap > 0 && tab.page > cap) tab.page = cap;
+    if (cap > 0 && hasPage && tab.page > cap) tab.page = cap;
 
     lastMode = mode;
     emit();
@@ -10193,7 +12986,10 @@ var KBReader = (function () {
 
     var tab = activeTab();
     var hasTabs = tabs.length > 0;
-    var viewKey = tab ? String(tab.docId) + '|' + tab.page + '|' + tab.mode : '';
+    // 显式 PDF 页码也进 viewKey：同一书页重新 open({pdfPage}) 时要重置加载态并重建 iframe。
+    var viewKey = tab
+      ? String(tab.docId) + '|' + tab.page + '|' + tab.mode + '|p' + (tab.pdfPage || 0)
+      : '';
 
     React.useEffect(function () {
       return subscribe(function () {
@@ -10267,7 +13063,7 @@ var KBReader = (function () {
         if (ctl) opts.signal = ctl.signal;
         Promise.resolve()
           .then(function () {
-            return window.fetch(pdfUrl(doc, at), opts);
+            return window.fetch(pdfUrl(doc, at, tab.pdfPage), opts);
           })
           .then(
             function (res) {
@@ -10329,7 +13125,8 @@ var KBReader = (function () {
     // PDF 模式下把「换算后的 PDF 页码」也放进重建键：映射到达后同一书页的
     // PDF 页码会变，而 Chrome 只在 iframe 首次加载时解析 #page 片段，
     // 光改 src 不会重新跳页，必须换 key 让它真正重建。
-    var elementKey = key + '|' + retryToken + (mode === 'pdf' ? '|p' + String(pdfPageOf(docId, page)) : '');
+    var elementKey =
+      key + '|' + retryToken + (mode === 'pdf' ? '|p' + String(pdfPageOf(docId, page, tab.pdfPage)) : '');
 
     function markLoaded() {
       setLoaded(key);
@@ -10588,7 +13385,7 @@ var KBReader = (function () {
           : h('iframe', {
               key: 'kbr-pdf-' + elementKey,
               className: 'kbr-frame',
-              src: pdfUrl(docId, page),
+              src: pdfUrl(docId, page, tab.pdfPage),
               title: title + ' · ' + TPL(T('reader.pageOf', '第 {n} 页'), { n: page }),
               onLoad: markLoaded,
               onError: markFailed
@@ -10703,6 +13500,10 @@ var KBAgentUI = (function () {
   var listeners = [];
   var disposers = {};
   var hostCtx = null;
+  // 宿主布局服务：必须通过 ctx.inject(['layout']) 取（未声明 inject 时 ctx.layout 是
+  // undefined，之前正是因此「面板」按钮点了没反应）。
+  var layout = null;
+  var SCOPE_ALL = '__all__';
 
   function noop() {}
 
@@ -10854,16 +13655,237 @@ var KBAgentUI = (function () {
     return node;
   }
 
-  function openPanel() {
+  /**
+   * 打开知识管家面板，可选地要求它切到某个路由（'search' 等）。
+   * @returns {boolean} 是否已经发出打开/切路由的请求
+   */
+  function openPanel(route) {
+    var opened = false;
+    // 先投递路由请求再开面板：面板可能是这次才挂载的，它的 effect 会自己取走 pending；
+    // 反过来（先 selectPanel 再投递）依赖 React 不在同一帧里跑完 effect，没必要冒这个险。
+    if (route && typeof KBShell !== 'undefined' && KBShell && typeof KBShell.requestRoute === 'function') {
+      KBShell.requestRoute(route);
+      opened = true;
+    }
+    var service = layout;
+    if (!service) {
+      try {
+        service = hostCtx && hostCtx.layout;
+      } catch (err) {
+        service = null;
+      }
+    }
     try {
-      if (hostCtx && hostCtx.layout && typeof hostCtx.layout.selectPanel === 'function') {
-        hostCtx.layout.selectPanel('knowledge-butler');
-        return true;
+      if (service && typeof service.selectPanel === 'function') {
+        service.selectPanel('knowledge-butler');
+        opened = true;
       }
     } catch (err) {
-      /* 布局服务不可用时退化为什么都不做 */
+      opened = false;
     }
-    return false;
+    return opened;
+  }
+
+  // ---------- PDF 跳转 / 内联搜索（P1） ----------
+  // 跳转数据的模块级版本号：开关、重扫后自增，让已经挂载的轮末行重新拉一次。
+  // dock 上的数字仍以 /session/{sid}/state 为权威（scan 成功后 refreshState）。
+  var jumpVersion = 0;
+  var jumpListeners = [];
+
+  function emitJumps() {
+    jumpVersion += 1;
+    jumpListeners.slice().forEach(function (fn) {
+      try {
+        fn(jumpVersion);
+      } catch (err) {
+        /* 单个订阅者失败不影响其他 */
+      }
+    });
+  }
+
+  function subscribeJumps(fn) {
+    if (typeof fn !== 'function') return function () {};
+    jumpListeners.push(fn);
+    return function () {
+      var at = jumpListeners.indexOf(fn);
+      if (at >= 0) jumpListeners.splice(at, 1);
+    };
+  }
+
+  function useJumpVersion() {
+    var tick = React.useState(0);
+    React.useEffect(function () {
+      return subscribeJumps(function () {
+        tick[1](function (n) {
+          return n + 1;
+        });
+      });
+    }, []);
+    return tick[0];
+  }
+
+  /** 让 dock（以及任何 useSessionState 订阅者）立刻重新拉一次会话状态。 */
+  function refreshState(sessionId) {
+    return loadState(sessionId);
+  }
+
+  function apiPath(sessionId, tail) {
+    return '/session/' + encodeURIComponent(sessionId) + tail;
+  }
+
+  function truncate(text, max) {
+    var s = String(text === undefined || text === null ? '' : text).replace(/\s+/g, ' ').trim();
+    return s.length > max ? s.slice(0, max) + '…' : s;
+  }
+
+  /** 跳转行的「书页 → PDF 页 · Ex. N」文案；缺书页时只说 PDF 页不确定。 */
+  function jumpPageText(jump) {
+    var j = jump || {};
+    var book = j.book_page;
+    var pdf = j.pdf_page;
+    var text = '';
+    var hasBook = book !== undefined && book !== null && book !== '';
+    var hasPdf = pdf !== undefined && pdf !== null && pdf !== '';
+    if (hasBook && hasPdf) {
+      text = UI.tmpl(UI.t('agent.jumps.bookPage', '书 p.{book} → PDF {pdf}'), { book: book, pdf: pdf });
+    } else if (hasPdf) {
+      text = UI.tmpl(UI.t('agent.jumps.pdfOnly', 'PDF p.{pdf}（书页不确定）'), { pdf: pdf });
+    } else if (hasBook) {
+      text = UI.tmpl(UI.t('agent.jumps.pageOnly', 'p.{book}（PDF 页不确定）'), { book: book });
+    }
+    if (j.anchor) { var label = String(j.anchor); if (!/^[A-Za-z]|^例/.test(label)) label = 'Ex. ' + label; text += (text ? ' · ' : '') + label; }
+    return text;
+  }
+
+  function jumpTitle(jump) {
+    var j = jump || {};
+    return String(j.title || j.slug || j.doc_id || '');
+  }
+
+  /** 打开跳转/搜索结果：先关浮层，再开内嵌阅读器（不切路由、不开面板）。 */
+  function openJump(jump, onClose) {
+    if (typeof onClose === 'function') onClose();
+    var j = jump || {};
+    var book = j.book_page;
+    var pdf = j.pdf_page;
+    var reader = null;
+    try {
+      reader = KBReader;
+    } catch (err) {
+      reader = null;
+    }
+    if (!reader || typeof reader.open !== 'function') return;
+    reader.open({
+      docId: j.doc_id,
+      page: book === undefined || book === null || book === '' ? undefined : book,
+      pdfPage: pdf === undefined || pdf === null || pdf === '' ? undefined : pdf,
+      title: j.title
+    });
+  }
+
+  /**
+   * 浮层定位：贴在 dock 上方，宽度跟 dock 走；拿不到 rect（测试/无布局）时用兜底值，
+   * 窄屏由 CSS 媒体查询改成底部抽屉。
+   */
+  function overlayPosition(anchorEl, fallbackWidth, maxWidth) {
+    var style = { left: '50%', transform: 'translateX(-50%)', width: fallbackWidth + 'px', bottom: '96px' };
+    var rect = null;
+    try {
+      if (anchorEl && typeof anchorEl.getBoundingClientRect === 'function') rect = anchorEl.getBoundingClientRect();
+    } catch (err) {
+      rect = null;
+    }
+    if (rect && rect.width) {
+      var viewHeight = typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 800;
+      style.transform = 'none';
+      style.left = Math.max(8, Math.round(rect.left)) + 'px';
+      style.width = Math.round(Math.max(280, Math.min(rect.width, maxWidth || 640))) + 'px';
+      style.bottom = Math.max(8, Math.round(viewHeight - rect.top + 8)) + 'px';
+    }
+    return style;
+  }
+
+  /** 外点 / Esc 关闭浮层；anchor 内部点击不算外点。 */
+  function useDismiss(ref, anchorRef, onClose) {
+    React.useEffect(function () {
+      if (typeof document === 'undefined' || !document.addEventListener) return undefined;
+      function onDown(ev) {
+        var target = ev && ev.target;
+        var box = ref && ref.current;
+        var anchor = anchorRef && anchorRef.current;
+        if (box && typeof box.contains === 'function' && box.contains(target)) return;
+        if (anchor && typeof anchor.contains === 'function' && anchor.contains(target)) return;
+        if (onClose) onClose();
+      }
+      function onKey(ev) {
+        if (!ev || ev.key !== 'Escape') return;
+        if (typeof ev.preventDefault === 'function') ev.preventDefault();
+        if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+        if (onClose) onClose();
+      }
+      document.addEventListener('mousedown', onDown, true);
+      document.addEventListener('keydown', onKey, true);
+      return function () {
+        document.removeEventListener('mousedown', onDown, true);
+        document.removeEventListener('keydown', onKey, true);
+      };
+    }, []);
+  }
+
+  /** 并发受限的批量任务：返回失败条数，单个失败不打断整批。 */
+  function runLimited(items, limit, worker) {
+    var list = (items || []).slice();
+    var at = 0;
+    var failed = 0;
+    function next() {
+      if (at >= list.length) return Promise.resolve();
+      var item = list[at];
+      at += 1;
+      return Promise.resolve()
+        .then(function () {
+          return worker(item);
+        })
+        .then(
+          function () {
+            return null;
+          },
+          function () {
+            failed += 1;
+          }
+        )
+        .then(next);
+    }
+    var workers = [];
+    var width = Math.min(Math.max(1, limit || 1), list.length);
+    for (var i = 0; i < width; i += 1) workers.push(next());
+    return Promise.all(workers).then(function () {
+      return failed;
+    });
+  }
+
+  /** 本会话的资料库范围（宿主 scope）；没拿到状态时按「全部资料库」。 */
+  function scopeOf(state) {
+    var value = state && state.scope;
+    if (value && value.mode === 'one' && value.collection) return value;
+    return { mode: 'all', store: null, collection: null, collection_name: null };
+  }
+
+  function scopeValueOf(state) {
+    var value = scopeOf(state);
+    return value.mode === 'one' ? value.collection : SCOPE_ALL;
+  }
+
+  /** 改本会话能查哪个库：POST 到宿主，然后重拉状态（line/notes 也跟着换库）。 */
+  function saveScope(sessionId, state, next) {
+    var store = state && state.store && state.store.store_id;
+    return API.req('POST', '/session/' + encodeURIComponent(sessionId) + '/scope', {
+      mode: next.mode === 'one' ? 'one' : 'all',
+      store: next.store || store || '',
+      collection: next.collection || '',
+      collection_name: next.collection_name || ''
+    }).then(function () {
+      return loadState(sessionId);
+    });
   }
 
   function fnv(str) {
@@ -10942,6 +13964,10 @@ var KBAgentUI = (function () {
     var tags = React.useState('');
     var busy = React.useState(false);
     var error = React.useState(null);
+    // 「这条回答」的原文：摘要不满意时可以一键换回整段原文再手动改。
+    var rawHook = React.useState('');
+    var loadingRaw = React.useState(false);
+    var summaryHook = React.useState(null);
 
     React.useEffect(
       function () {
@@ -10950,24 +13976,40 @@ var KBAgentUI = (function () {
       [initial]
     );
 
-    // 取消息正文：只有点了某条回答的按钮才需要
+    // 取笔记草稿：宿主把这条回答整理成「结论 + 要点 + 引用」（src/host/summary.js）。
+    // 之前这里直接把整条回答原样塞进正文，存进去的是对话抄本而不是笔记。
     React.useEffect(
       function () {
         if (!messageId || !sessionId) return undefined;
         var stopped = false;
-        API.req('GET', '/session/' + encodeURIComponent(sessionId) + '/message/' + encodeURIComponent(messageId))
+        API.req('GET', '/session/' + encodeURIComponent(sessionId) + '/message/' + encodeURIComponent(messageId) + '/summary')
           .then(function (data) {
             if (stopped) return;
-            var body = (data && data.text) || '';
-            text[1](body);
-            if (!title[0] && body) title[1](firstLine(body, 60));
-            var guess = tagsFrom(body);
+            summaryHook[1](data || null);
+            text[1]((data && data.body) || '');
+            if (!title[0] && data && data.title) title[1](data.title);
+            else if (!title[0] && data && data.body) title[1](firstLine(data.body, 60));
+            if (data && data.type) type[1](data.type);
+            var guess = data && data.tags && data.tags.length ? data.tags : tagsFrom(data && data.body);
             if (guess.length) tags[1](guess.join(', '));
-            if (guess.length) type[1]('concept');
-            else type[1]('answer');
           })
           .catch(function () {
-            if (!stopped) type[1]('answer');
+            // 摘要接口不可用（旧版宿主/消息取不到）时退回原文，至少不丢内容。
+            if (stopped) return;
+            API.req('GET', '/session/' + encodeURIComponent(sessionId) + '/message/' + encodeURIComponent(messageId))
+              .then(function (data) {
+                if (stopped) return;
+                var body = (data && data.text) || '';
+                rawHook[1](body);
+                text[1](body);
+                if (!title[0] && body) title[1](firstLine(body, 60));
+                var guess = tagsFrom(body);
+                if (guess.length) tags[1](guess.join(', '));
+                type[1](guess.length ? 'concept' : 'answer');
+              })
+              .catch(function () {
+                if (!stopped) type[1]('answer');
+              });
           });
         return function () {
           stopped = true;
@@ -10975,6 +14017,27 @@ var KBAgentUI = (function () {
       },
       [sessionId, messageId]
     );
+
+    /** 摘要不理想时换回整段原文（按需拉，不在打开弹窗时就传一大段）。 */
+    function useRawText() {
+      if (!messageId || !sessionId) return;
+      if (rawHook[0]) {
+        text[1](rawHook[0]);
+        return;
+      }
+      loadingRaw[1](true);
+      API.req('GET', '/session/' + encodeURIComponent(sessionId) + '/message/' + encodeURIComponent(messageId))
+        .then(function (data) {
+          var body = (data && data.text) || '';
+          rawHook[1](body);
+          text[1](body);
+          loadingRaw[1](false);
+        })
+        .catch(function (err) {
+          loadingRaw[1](false);
+          error[1]((err && err.message) || '取原文失败');
+        });
+    }
 
     function submit() {
       var cid = collection[0] || initial;
@@ -11022,55 +14085,86 @@ var KBAgentUI = (function () {
       return { value: c.id, label: c.name + '（' + (c.notes || 0) + ' 篇笔记）' };
     });
 
-    return portal(
-      h(
-        'div',
-        { className: 'kb-root' },
-        h(
-          UI.Modal,
-          {
-            title: '存进知识管家',
-            width: 620,
-            onClose: busy[0] ? noop : props.onClose,
-            footer: h(
-              'div',
-              { className: 'kb-modal-actions' },
-              h(UI.Btn, { onClick: props.onClose, disabled: busy[0] }, '取消'),
-              h(UI.Btn, { kind: 'primary', loading: busy[0], onClick: submit }, '保存')
-            )
-          },
+    var summaryInfo = summaryHook[0] || null;
+    var bodyHint = summaryInfo
+      ? UI.tmpl(
+          UI.t('agent.summaryHint', '已按「结论 + 要点 + 引用」整理（{cites} 处引用）；保存前可以随便改。'),
+          { cites: (summaryInfo.citations || []).length }
+        )
+      : messageId
+        ? UI.t('agent.summaryLoading', '正在整理这条回答…')
+        : UI.t('agent.bodyHint', '引用写成 slug p.N，点开可跳到原文对应页');
+
+    // UI.Modal 自己会 portal 到 body 并带上 .kb-portal（--kb-* 变量随之外移），
+    // 这里再包一层 .kb-root 只会留下一个空壳 div。
+    return h(
+      UI.Modal,
+      {
+        title: '存进知识管家',
+        width: 620,
+        onClose: busy[0] ? noop : props.onClose,
+        footer: h(
+          'div',
+          { className: 'kb-modal-actions' },
+          // 摘要是「重新组织」过的草稿；不满意就一键换成整段原文。
+          messageId && props.showUseRaw !== false
+            ? h(
+                UI.Btn,
+                { size: 'sm', kind: 'ghost', loading: loadingRaw[0], onClick: useRawText },
+                UI.t('agent.useRaw', '改用原文全文')
+              )
+            : null,
+          h('span', { className: 'kba-foot-spacer' }),
+          h(UI.Btn, { onClick: props.onClose, disabled: busy[0] }, UI.t('action.cancel', '取消')),
           h(
-            'div',
-            { className: 'kba-form' },
-            h(
-              UI.Field,
-              { label: '标题' },
-              h(UI.Input, { value: title[0], onChange: title[1], placeholder: '一句话说清这条笔记在讲什么' })
-            ),
-            h(
-              'div',
-              { className: 'kba-form-row' },
-              h(UI.Field, { label: '类型' }, h(UI.Select, {
-                value: type[0],
-                onChange: type[1],
-                options: [
-                  { value: 'concept', label: '概念' },
-                  { value: 'answer', label: '问答' },
-                  { value: 'plan', label: '计划' },
-                  { value: 'speculation', label: '推测' }
-                ]
-              })),
-              h(UI.Field, { label: '资料库' }, h(UI.Select, { value: collection[0] || '', onChange: collection[1], options: collOptions }))
-            ),
-            h(UI.Field, { label: '标签', hint: '逗号分隔，最多 4 个' }, h(UI.Input, { value: tags[0], onChange: tags[1], placeholder: 'partimento, cadence' })),
-            h(
-              UI.Field,
-              { label: '正文', hint: '引用写成 slug p.N，点开可跳到原文对应页' },
-              h(UI.Textarea, { value: text[0], onChange: text[1], rows: 12, placeholder: '把结论写清楚：现象、依据、可复核的引用' })
-            ),
-            error[0] ? h(UI.ErrorBox, { error: { message: error[0] } }) : null
+            UI.Btn,
+            { kind: 'primary', icon: 'check', loading: busy[0], onClick: submit },
+            UI.t('agent.saveConfirm', '保存笔记')
           )
         )
+      },
+      h(
+        'div',
+        { className: 'kba-form' },
+        h(
+          UI.Field,
+          { label: '标题' },
+          h(UI.Input, { value: title[0], onChange: title[1], placeholder: '一句话说清这条笔记在讲什么' })
+        ),
+        h(
+          'div',
+          { className: 'kba-form-row' },
+          h(
+            UI.Field,
+            { label: '类型' },
+            h(UI.Select, {
+              value: type[0],
+              onChange: type[1],
+              options: [
+                { value: 'concept', label: '概念' },
+                { value: 'answer', label: '问答' },
+                { value: 'plan', label: '计划' },
+                { value: 'speculation', label: '推测' }
+              ]
+            })
+          ),
+          h(
+            UI.Field,
+            { label: '资料库' },
+            h(UI.Select, { value: collection[0] || '', onChange: collection[1], options: collOptions })
+          )
+        ),
+        h(
+          UI.Field,
+          { label: '标签', hint: '逗号分隔，最多 4 个' },
+          h(UI.Input, { value: tags[0], onChange: tags[1], placeholder: 'partimento, cadence' })
+        ),
+        h(
+          UI.Field,
+          { label: '正文', hint: bodyHint },
+          h(UI.Textarea, { value: text[0], onChange: text[1], rows: 12, placeholder: '把结论写清楚：现象、依据、可复核的引用' })
+        ),
+        error[0] ? h(UI.ErrorBox, { error: { message: error[0] } }) : null
       )
     );
   }
@@ -11079,17 +14173,43 @@ var KBAgentUI = (function () {
   // 视觉参照 dsh-bottom-info-bar：整行居中、13px、次要色、`·` 分隔、
   // 窄屏逐级隐藏次要字段而不是换成一堆卡片行。
   function BarAction(props) {
+    var p = props || {};
     return h(
       'button',
       {
         type: 'button',
-        className: 'kba-bar-act',
-        onClick: props.onClick,
-        title: props.title || props.label,
-        'aria-label': props.title || props.label
+        className: 'kba-bar-act' + (p.active ? ' is-active' : '') + (p.className ? ' ' + p.className : ''),
+        onClick: p.onClick,
+        title: p.title || p.label,
+        'aria-label': p.title || p.label,
+        'aria-pressed': p.active ? 'true' : undefined,
+        'aria-expanded': p.expanded ? 'true' : 'false'
       },
-      h(UI.Icon, { name: props.icon, size: 13 }),
-      h('span', { className: 'kba-bar-act-label' }, props.label)
+      h(UI.Icon, { name: p.icon, size: 13 }),
+      h('span', { className: 'kba-bar-act-label' }, p.label)
+    );
+  }
+
+  /** dock 右侧的「PDF 跳转 N」：0 时灰态，但仍可点开看空态/开关。 */
+  function JumpButton(props) {
+    var p = props || {};
+    var total = Number(p.total) || 0;
+    var label = UI.t('agent.jumps.button', 'PDF 跳转');
+    var aria = UI.tmpl(UI.t('agent.jumps.buttonAria', '本对话 PDF 跳转 {n} 处'), { n: total });
+    return h(
+      'button',
+      {
+        type: 'button',
+        className: 'kba-bar-act kba-jump-btn' + (p.active ? ' is-active' : '') + (total ? '' : ' is-empty'),
+        title: aria,
+        'aria-label': aria,
+        'aria-haspopup': 'dialog',
+        'aria-expanded': p.active ? 'true' : 'false',
+        onClick: p.onClick
+      },
+      h(UI.Icon, { name: 'doc', size: 13 }),
+      h('span', { className: 'kba-bar-act-label' }, label),
+      h('b', { className: 'kba-jump-n' }, String(total))
     );
   }
 
@@ -11097,6 +14217,10 @@ var KBAgentUI = (function () {
     var sessionId = props && props.sessionId;
     var state = useSessionState(sessionId);
     var dialog = React.useState(false);
+    var scopeBusy = React.useState(false);
+    // 两个浮层互斥：同一时刻只开一个（null | 'search' | 'jumps'）。
+    var panel = React.useState(null);
+    var barRef = React.useRef(null);
     if (!sessionId) return null;
 
     var collections = (state && state.collections) || [];
@@ -11105,26 +14229,73 @@ var KBAgentUI = (function () {
     for (var i = 0; i < collections.length; i += 1) {
       if (collections[i].id === cid) col = collections[i];
     }
-    var line = state && state.line;
+    var scope = scopeOf(state);
+    var scopeValue = scopeValueOf(state);
+    var scopeOptions = [{ value: SCOPE_ALL, label: UI.t('agent.scopeAll', '全部资料库') }];
+    for (var j = 0; j < collections.length; j += 1) {
+      scopeOptions.push({ value: collections[j].id, label: collections[j].name });
+    }
+    // 选中的库可能已经不在列表里（被删/换个仓库）：补一项，别让下拉显示成「全部」。
+    if (scope.mode === 'one' && scopeValue) {
+      var known = false;
+      for (var k = 0; k < scopeOptions.length; k += 1) {
+        if (scopeOptions[k].value === scopeValue) known = true;
+      }
+      if (!known) scopeOptions.push({ value: scopeValue, label: scope.collection_name || scopeValue });
+    }
     var notes = (state && state.notes) || { total: 0 };
     var activity = (state && state.activity) || {};
     var dot = indexDot({ collection: col });
+    var jumpsInfo = (state && state.jumps) || {};
+    var jumpTotal = Number(jumpsInfo.total) || 0;
+
+    function togglePanel(name) {
+      panel[1](panel[0] === name ? null : name);
+    }
 
     var bits = [];
-    if (col) bits.push(h('span', { className: 'kba-bar-chip', key: 'col' }, col.name));
-    else bits.push(h('span', { className: 'kba-bar-chip', key: 'col', 'data-empty': 'true' }, '未连接'));
-    if (line) {
-      bits.push(
-        h(
-          'span',
-          { className: 'kba-bar-meta kba-bar-hide-sm', key: 'line', title: line.title || '' },
-          '掌握 ',
-          h('b', null, String(line.mastered || 0)),
-          ' · 待解 ',
-          h('b', null, String(line.open || 0))
-        )
-      );
-    }
+    // 资料库是**可选**的：选「全部资料库」时对话里的 kb_* 工具可跨库检索，
+    // 选某一个库时宿主会把这个库当作硬范围（见 src/host/agent.js 的 scopeOf/target）。
+    bits.push(
+      h(
+        'select',
+        {
+          key: 'scope',
+          className: 'kba-scope',
+          value: scopeValue,
+          title: UI.t('agent.scopeTitle', '这个会话能查哪个资料库'),
+          'aria-label': UI.t('agent.scopeTitle', '这个会话能查哪个资料库'),
+          disabled: scopeBusy[0] || !collections.length,
+          onChange: function (ev) {
+            var value = ev.target.value;
+            scopeBusy[1](true);
+            var next =
+              value === SCOPE_ALL
+                ? { mode: 'all' }
+                : {
+                    mode: 'one',
+                    collection: value,
+                    collection_name: (function () {
+                      for (var k = 0; k < collections.length; k += 1) {
+                        if (collections[k].id === value) return collections[k].name;
+                      }
+                      return value;
+                    })()
+                  };
+            saveScope(sessionId, state, next)
+              .catch(function (err) {
+                UI.notify('err', (err && err.message) || '切换资料库失败');
+              })
+              .then(function () {
+                scopeBusy[1](false);
+              });
+          }
+        },
+        scopeOptions.map(function (opt) {
+          return h('option', { key: opt.value, value: opt.value }, opt.label);
+        })
+      )
+    );
     bits.push(
       h('span', { className: 'kba-bar-meta kba-bar-hide-md', key: 'notes' }, '笔记 ', h('b', null, String(notes.total || 0)))
     );
@@ -11139,13 +14310,15 @@ var KBAgentUI = (function () {
       { className: 'kb-root kba-bar', 'data-role': 'kb-bar' },
       h(
         'div',
-        { className: 'kba-bar-inner' },
+        { className: 'kba-bar-inner', ref: barRef },
         h(
           'button',
           {
             type: 'button',
             className: 'kba-bar-lead',
-            onClick: openPanel,
+            onClick: function () {
+              openPanel();
+            },
             title: UI.t('agent.open', '打开知识管家面板')
           },
           h(UI.Icon, { name: 'book', size: 13 }),
@@ -11159,9 +14332,19 @@ var KBAgentUI = (function () {
           h(BarAction, {
             icon: 'search',
             label: UI.t('action.search', '搜索'),
-            title: UI.t('agent.searchTitle', '打开面板搜索知识库'),
+            title: UI.t('agent.searchTitle', '在当前对话里搜索知识库'),
+            active: panel[0] === 'search',
+            expanded: panel[0] === 'search',
             onClick: function () {
-              if (!openPanel()) UI.notify('info', UI.t('agent.notOpened', '面板没有打开，请从左侧栏进入知识管家'));
+              // 内联搜索：不打开面板、不切路由。
+              togglePanel('search');
+            }
+          }),
+          h(JumpButton, {
+            total: jumpTotal,
+            active: panel[0] === 'jumps',
+            onClick: function () {
+              togglePanel('jumps');
             }
           }),
           h(BarAction, {
@@ -11169,17 +14352,36 @@ var KBAgentUI = (function () {
             label: UI.t('agent.saveNote', '存成笔记'),
             title: UI.t('agent.noteTitle', '把这次结论写成一条笔记'),
             onClick: function () {
+              panel[1](null);
               dialog[1](true);
             }
-          }),
-          h(BarAction, {
-            icon: 'external',
-            label: UI.t('agent.panel', '面板'),
-            title: UI.t('agent.panelTitle', '打开完整面板'),
-            onClick: openPanel
           })
         )
       ),
+      panel[0] === 'search'
+        ? portal(
+            h(InlineSearch, {
+              key: 'kba-inline-search',
+              sessionId: sessionId,
+              anchorEl: barRef.current,
+              onClose: function () {
+                panel[1](null);
+              }
+            })
+          )
+        : null,
+      panel[0] === 'jumps'
+        ? portal(
+            h(JumpPopover, {
+              key: 'kba-jump-popover',
+              sessionId: sessionId,
+              anchorEl: barRef.current,
+              onClose: function () {
+                panel[1](null);
+              }
+            })
+          )
+        : null,
       dialog[0]
         ? h(NoteDialog, {
             sessionId: sessionId,
@@ -11190,6 +14392,716 @@ var KBAgentUI = (function () {
             onDone: function () {
               dialog[1](false);
               loadState(sessionId);
+            }
+          })
+        : null
+    );
+  }
+
+  // ---------- 内联搜索（§3.2）：固定在 dock 上方，不切路由 ----------
+  function InlineSearch(props) {
+    var sessionId = props.sessionId;
+    var anchorEl = props.anchorEl;
+    var onClose = props.onClose;
+    var inputRef = React.useRef(null);
+    var boxRef = React.useRef(null);
+    var aborter = React.useRef(null);
+    var reqSeq = React.useRef(0);
+    var queryHook = React.useState('');
+    var resultsHook = React.useState([]);
+    var loadingHook = React.useState(false);
+    var errorHook = React.useState(null);
+    var degradedHook = React.useState(false);
+    var activeHook = React.useState(-1);
+    var searchedHook = React.useState(false);
+    var query = queryHook[0];
+    var results = resultsHook[0];
+    var loading = loadingHook[0];
+    var error = errorHook[0];
+    var degraded = degradedHook[0];
+    var active = activeHook[0];
+    var searched = searchedHook[0];
+
+    useDismiss(boxRef, { current: anchorEl }, onClose);
+
+    React.useEffect(function () {
+      if (inputRef.current && typeof inputRef.current.focus === 'function') inputRef.current.focus();
+      return function () {
+        try {
+          if (aborter.current && typeof aborter.current.abort === 'function') aborter.current.abort();
+        } catch (err) {
+          /* 已结束 */
+        }
+      };
+    }, []);
+
+    function searchNow(rawQuery) {
+      var text = String(rawQuery || '').trim();
+      reqSeq.current += 1;
+      var seq = reqSeq.current;
+      try {
+        if (aborter.current && typeof aborter.current.abort === 'function') aborter.current.abort();
+      } catch (err) {
+        /* 已结束 */
+      }
+      if (!text) {
+        resultsHook[1]([]);
+        loadingHook[1](false);
+        errorHook[1](null);
+        degradedHook[1](false);
+        searchedHook[1](false);
+        activeHook[1](-1);
+        return;
+      }
+      var ctl = null;
+      try {
+        if (typeof AbortController === 'function') ctl = new AbortController();
+        else if (typeof window !== 'undefined' && typeof window.AbortController === 'function') ctl = new window.AbortController();
+      } catch (err) {
+        ctl = null;
+      }
+      aborter.current = ctl;
+      loadingHook[1](true);
+      errorHook[1](null);
+      searchedHook[1](true);
+      API.req(
+        'GET',
+        apiPath(sessionId, '/search') + API.qs({ q: text, k: 8 }),
+        undefined,
+        ctl ? { signal: ctl.signal } : undefined
+      )
+        .then(function (data) {
+          if (seq !== reqSeq.current) return;
+          var list = (data && data.results) || [];
+          loadingHook[1](false);
+          resultsHook[1](list);
+          degradedHook[1](!!(data && data.degraded));
+          activeHook[1](list.length ? 0 : -1);
+        })
+        .catch(function (err) {
+          if (seq !== reqSeq.current) return;
+          if (err && (err.name === 'AbortError' || err.code === 'aborted')) return;
+          loadingHook[1](false);
+          errorHook[1](err && err.message ? String(err.message) : String(err || ''));
+        });
+    }
+
+    // 250ms 防抖；输入清空时立刻收起结果，不发请求。
+    React.useEffect(
+      function () {
+        var text = String(query || '').trim();
+        if (!text) {
+          // 清空输入：把还在路上的请求也放弃，否则它的结果回来会重新填满列表。
+          reqSeq.current += 1;
+          try {
+            if (aborter.current && typeof aborter.current.abort === 'function') aborter.current.abort();
+          } catch (err) {
+            /* 已结束 */
+          }
+          resultsHook[1]([]);
+          loadingHook[1](false);
+          errorHook[1](null);
+          searchedHook[1](false);
+          activeHook[1](-1);
+          return undefined;
+        }
+        var timer = setTimeout(function () {
+          searchNow(text);
+        }, 250);
+        return function () {
+          clearTimeout(timer);
+        };
+      },
+      [query, sessionId]
+    );
+
+    function openHit(hit) {
+      if (!hit) return;
+      // 先关浮层再开阅读器：阅读器是页面内浮层，不应叠在搜索框下面。
+      openJump(
+        { doc_id: hit.doc_id, book_page: hit.page, pdf_page: hit.pdf_page, title: hit.title, anchor: hit.anchor },
+        onClose
+      );
+    }
+
+    function onKeyDown(ev) {
+      if (!ev) return;
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        onClose();
+        return;
+      }
+      if (ev.key === 'ArrowDown') {
+        ev.preventDefault();
+        if (results.length) activeHook[1]((active + 1) % results.length);
+        return;
+      }
+      if (ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        if (results.length) activeHook[1]((active <= 0 ? results.length : active) - 1);
+        return;
+      }
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        if (results.length) openHit(results[active >= 0 ? active : 0]);
+        else searchNow(query);
+      }
+    }
+
+    var state = null;
+    if (error) {
+      state = h(
+        'div',
+        { className: 'kba-search-state is-error', role: 'alert' },
+        h(UI.Icon, { name: 'warn', size: 14 }),
+        h('span', null, UI.tmpl(UI.t('agent.searchFail', '搜索失败：{msg}'), { msg: error })),
+        h(
+          UI.Btn,
+          {
+            size: 'sm',
+            onClick: function () {
+              searchNow(query);
+            }
+          },
+          UI.t('agent.searchRetry', '重试')
+        )
+      );
+    } else if (loading && !results.length) {
+      state = h(
+        'div',
+        { className: 'kba-search-state' },
+        h(UI.Loading, { text: UI.t('agent.searchLoading', '正在搜索…') })
+      );
+    } else if (searched && !results.length) {
+      state = h(
+        'div',
+        { className: 'kba-search-state is-empty' },
+        h(UI.Icon, { name: 'search', size: 16 }),
+        h('span', null, UI.t('agent.searchEmpty', '没有找到。试试更短的关键词，或切换资料库范围。'))
+      );
+    } else {
+      state = h(
+        'div',
+        { className: 'kba-search-list', id: 'kba-search-list', role: 'listbox' },
+        results.map(function (hit, idx) {
+          var cite = hit.citation || (hit.slug ? '[[' + hit.slug + '#p' + (hit.page || 1) + ']]' : '');
+          var pageText = jumpPageText({ book_page: hit.page, pdf_page: hit.pdf_page, anchor: hit.anchor });
+          return h(
+            'button',
+            {
+              type: 'button',
+              key: 'kba-hit-' + (hit.doc_id || idx) + '-' + idx,
+              id: 'kba-search-opt-' + idx,
+              role: 'option',
+              'aria-selected': idx === active ? 'true' : 'false',
+              className: 'kba-search-hit' + (idx === active ? ' is-active' : ''),
+              onMouseEnter: function () {
+                activeHook[1](idx);
+              },
+              onClick: function () {
+                openHit(hit);
+              }
+            },
+            h(
+              'span',
+              { className: 'kba-search-hit-top' },
+              cite ? h('span', { className: 'kba-cite' }, cite) : null,
+              h('span', { className: 'kba-search-hit-title' }, jumpTitle(hit)),
+              pageText ? h('span', { className: 'kba-search-hit-page' }, pageText) : null
+            ),
+            hit.heading ? h('span', { className: 'kba-search-hit-heading' }, truncate(hit.heading, 80)) : null,
+            hit.snippet ? h('span', { className: 'kba-search-hit-snippet' }, truncate(hit.snippet, 160)) : null,
+            hit.collection ? h('span', { className: 'kba-search-hit-col' }, '〔' + hit.collection + '〕') : null
+          );
+        }),
+        degraded
+          ? h(
+              'div',
+              { className: 'kba-search-degraded', role: 'status' },
+              h(UI.Icon, { name: 'info', size: 12 }),
+              h('span', null, UI.t('agent.searchDegraded', '跨库检索降级：结果可能不全'))
+            )
+          : null
+      );
+    }
+
+    return h(
+      'div',
+      {
+        className: 'kb-root kba-inline-search',
+        ref: boxRef,
+        role: 'dialog',
+        'aria-label': UI.t('agent.searchAria', '在知识库中搜索'),
+        style: overlayPosition(anchorEl, 560, 640)
+      },
+      h(
+        'div',
+        { className: 'kba-search-head' },
+        h(UI.Icon, { name: 'search', size: 14 }),
+        h('input', {
+          ref: inputRef,
+          className: 'kba-search-input',
+          type: 'text',
+          value: query,
+          placeholder: UI.t('agent.searchPlaceholder', '搜索资料与笔记…'),
+          'aria-label': UI.t('agent.searchAria', '在知识库中搜索'),
+          'aria-controls': 'kba-search-list',
+          'aria-expanded': results.length ? 'true' : 'false',
+          'aria-activedescendant': active >= 0 && results[active] ? 'kba-search-opt-' + active : undefined,
+          autoComplete: 'off',
+          spellCheck: false,
+          onChange: function (ev) {
+            queryHook[1](ev.target.value);
+          },
+          onKeyDown: onKeyDown
+        }),
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'kba-search-close',
+            onClick: onClose,
+            title: UI.t('agent.searchClose', '关闭搜索'),
+            'aria-label': UI.t('agent.searchClose', '关闭搜索')
+          },
+          h(UI.Icon, { name: 'close', size: 13 })
+        )
+      ),
+      h('div', { className: 'kba-search-body' }, state),
+      h(
+        'div',
+        { className: 'kba-search-foot' },
+        h('span', { className: 'kba-search-hint' }, UI.t('agent.searchHint', 'Enter 搜索 · ↑↓ 选择 · Esc 关闭')),
+        results.length
+          ? h(
+              'span',
+              { className: 'kba-search-count' },
+              UI.tmpl(UI.t('agent.searchResults', '{n} 条结果'), { n: results.length })
+            )
+          : null
+      )
+    );
+  }
+
+  // ---------- 跳转行（浮层与轮末行共用） ----------
+  function JumpLine(props) {
+    var jump = props.jump || {};
+    var text = jumpPageText(jump);
+    var title = jumpTitle(jump);
+    var aria = UI.tmpl(UI.t('agent.jumps.rowAria', '打开《{title}》{page}'), { title: title, page: text });
+    return h(
+      'button',
+      {
+        type: 'button',
+        className: 'kba-jump-row' + (props.compact ? ' is-compact' : ''),
+        title: aria,
+        'aria-label': aria,
+        onClick: function (ev) {
+          if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+          if (props.onOpen) props.onOpen(jump);
+        }
+      },
+      h(
+        'span',
+        { className: 'kba-jump-row-top' },
+        h('span', { className: 'kba-jump-row-title' }, title),
+        text ? h('span', { className: 'kba-jump-row-page' }, text) : null
+      ),
+      !props.compact && jump.quote
+        ? h('span', { className: 'kba-jump-row-quote' }, truncate(jump.quote, 120))
+        : null
+    );
+  }
+
+  // ---------- 跳转浮层（§3.3） ----------
+  function JumpPopover(props) {
+    var sessionId = props.sessionId;
+    var anchorEl = props.anchorEl;
+    var initialTurn = props.initialTurn;
+    var onClose = props.onClose;
+    var version = useJumpVersion();
+    var boxRef = React.useRef(null);
+    var aliveRef = React.useRef(true);
+    var dataHook = React.useState(null);
+    var loadingHook = React.useState(true);
+    var errorHook = React.useState(null);
+    var busyHook = React.useState(false);
+    var data = dataHook[0];
+    var loading = loadingHook[0];
+    var error = errorHook[0];
+    var busy = busyHook[0];
+
+    useDismiss(boxRef, { current: anchorEl }, onClose);
+
+    function load() {
+      if (!sessionId) return Promise.resolve(null);
+      return API.req('GET', apiPath(sessionId, '/jumps'))
+        .then(function (res) {
+          if (!aliveRef.current) return null;
+          dataHook[1](res || { enabled: true, total: 0, turns: [] });
+          loadingHook[1](false);
+          errorHook[1](null);
+          return res;
+        })
+        .catch(function (err) {
+          if (!aliveRef.current) return null;
+          loadingHook[1](false);
+          errorHook[1](err && err.message ? String(err.message) : String(err || ''));
+          return null;
+        });
+    }
+
+    React.useEffect(
+      function () {
+        aliveRef.current = true;
+        load();
+        return function () {
+          aliveRef.current = false;
+        };
+      },
+      [sessionId, version]
+    );
+
+    function toggleEnabled(next) {
+      var before = data ? data.enabled !== false : true;
+      // 乐观更新：开关先动，失败回滚并提示。
+      dataHook[1](Object.assign({}, data || { enabled: true, total: 0, turns: [] }, { enabled: next }));
+      busyHook[1](true);
+      API.req('POST', apiPath(sessionId, '/jumps/settings'), { enabled: next })
+        .then(function () {
+          if (!aliveRef.current) return null;
+          emitJumps();
+          return refreshState(sessionId);
+        })
+        .catch(function () {
+          if (!aliveRef.current) return null;
+          dataHook[1](Object.assign({}, data || { enabled: true, total: 0, turns: [] }, { enabled: before }));
+          UI.notify('err', UI.t('agent.jumps.settingsFail', '开关没有保存，请重试'));
+        })
+        .then(function () {
+          if (aliveRef.current) busyHook[1](false);
+        });
+    }
+
+    function rescan() {
+      if (busy) return;
+      var turns = [];
+      ((data && data.turns) || []).forEach(function (group) {
+        if (group && group.turn !== undefined && group.turn !== null) turns.push(Number(group.turn));
+      });
+      // 当前正在进行的这一轮也扫一次：宿主按 turn 幂等，不会重复记。
+      var cached = stateCache[sessionId] && stateCache[sessionId].data;
+      var current = cached && cached.activity && Number(cached.activity.turn);
+      if (current) turns.push(current);
+      var seen = {};
+      turns = turns.filter(function (turn) {
+        if (!isFinite(turn) || turn <= 0 || seen[turn]) return false;
+        seen[turn] = true;
+        return true;
+      });
+      busyHook[1](true);
+      runLimited(turns, 2, function (turn) {
+        return API.req('POST', apiPath(sessionId, '/jumps/scan'), { turn: turn, force: true });
+      })
+        .then(function (failed) {
+          if (!aliveRef.current) return null;
+          emitJumps();
+          return load().then(function () {
+            return refreshState(sessionId);
+          }).then(function () {
+            if (failed) {
+              UI.notify('warn', UI.tmpl(UI.t('agent.jumps.rescanPartial', '有 {n} 轮没扫描成功，稍后可再试'), { n: failed }));
+            } else {
+              UI.notify('info', UI.tmpl(UI.t('agent.jumps.rescanOk', '已重新扫描 {n} 轮'), { n: turns.length }));
+            }
+          });
+        })
+        .then(function () {
+          if (aliveRef.current) busyHook[1](false);
+        });
+    }
+
+    var enabled = !data || data.enabled !== false;
+    var total = data && data.total !== undefined && data.total !== null ? Number(data.total) || 0 : 0;
+    var groups = ((data && data.turns) || []).filter(function (group) {
+      return group && group.jumps && group.jumps.length;
+    });
+    groups = groups.slice().sort(function (a, b) {
+      var at = Number(a.turn) || 0;
+      var bt = Number(b.turn) || 0;
+      // 从某一轮点进来的（轮末行的「还有 N 页」）把那一轮排最上面。
+      if (initialTurn !== undefined && initialTurn !== null) {
+        if (at === Number(initialTurn)) return -1;
+        if (bt === Number(initialTurn)) return 1;
+      }
+      return bt - at;
+    });
+
+    var body = null;
+    if (loading && !data) {
+      body = h('div', { className: 'kba-pop-state' }, h(UI.Loading, { text: UI.t('agent.jumps.loading', '正在读取跳转记录…') }));
+    } else if (error && !data) {
+      body = h(
+        'div',
+        { className: 'kba-pop-state is-error', role: 'alert' },
+        h(UI.Icon, { name: 'warn', size: 14 }),
+        h('span', null, UI.t('agent.jumps.loadFail', '跳转记录没能加载')),
+        h(
+          UI.Btn,
+          {
+            size: 'sm',
+            onClick: function () {
+              loadingHook[1](true);
+              errorHook[1](null);
+              load();
+            }
+          },
+          UI.t('reader.retry', '重试')
+        )
+      );
+    } else if (!enabled) {
+      body = h(
+        'div',
+        { className: 'kba-pop-off' },
+        h(UI.Icon, { name: 'info', size: 14 }),
+        h('span', { className: 'kba-pop-off-text' }, UI.t('agent.jumps.off', '已关闭 · 不再维护本对话的跳转')),
+        h(
+          UI.Btn,
+          {
+            size: 'sm',
+            kind: 'primary',
+            disabled: busy,
+            onClick: function () {
+              toggleEnabled(true);
+            }
+          },
+          UI.t('agent.jumps.enable', '开启')
+        )
+      );
+    } else if (!groups.length) {
+      body = h(
+        'div',
+        { className: 'kba-pop-state is-empty' },
+        h(UI.Icon, { name: 'doc', size: 18 }),
+        h(
+          'span',
+          null,
+          UI.t(
+            'agent.jumps.empty',
+            '本对话还没有 PDF 跳转。提问涉及谱例/页码、且回答建议你回看时，会自动出现。'
+          )
+        )
+      );
+    } else {
+      body = h(
+        'div',
+        { className: 'kba-pop-groups' },
+        groups.map(function (group) {
+          var turnNo = Number(group.turn) || 0;
+          var head = turnNo > 0
+            ? UI.tmpl(UI.t('agent.jumps.turn', '第 {n} 轮 · {m} 处'), { n: turnNo, m: group.jumps.length })
+            : UI.tmpl(UI.t('agent.jumps.earlier', '更早的轮次 · {m} 处'), { m: group.jumps.length });
+          return h(
+            'div',
+            { className: 'kba-pop-group', key: 'kba-turn-' + turnNo },
+            h('div', { className: 'kba-pop-group-head' }, head),
+            group.jumps.map(function (jump, idx) {
+              return h(JumpLine, {
+                key: 'kba-jump-' + turnNo + '-' + idx,
+                jump: jump,
+                onOpen: function (item) {
+                  openJump(item, onClose);
+                }
+              });
+            })
+          );
+        })
+      );
+    }
+
+    return h(
+      'div',
+      {
+        className: 'kb-root kba-jump-pop',
+        ref: boxRef,
+        role: 'dialog',
+        'aria-label': UI.tmpl(UI.t('agent.jumps.title', '本对话 PDF 跳转 {n}'), { n: total }),
+        style: overlayPosition(anchorEl, 420, 520)
+      },
+      h(
+        'div',
+        { className: 'kba-pop-head' },
+        h(
+          'div',
+          { className: 'kba-pop-title' },
+          h(UI.Icon, { name: 'doc', size: 14 }),
+          h('span', null, UI.tmpl(UI.t('agent.jumps.title', '本对话 PDF 跳转 {n}'), { n: total }))
+        ),
+        h(
+          'label',
+          { className: 'kba-pop-switch' },
+          h('span', { className: 'kba-pop-switch-label' }, UI.t('agent.jumps.maintain', '维护本对话')),
+          h(UI.Switch, {
+            checked: enabled,
+            disabled: busy,
+            onChange: function (next) {
+              toggleEnabled(next);
+            }
+          })
+        )
+      ),
+      h('div', { className: 'kba-pop-body' }, body),
+      h(
+        'div',
+        { className: 'kba-pop-foot' },
+        h(
+          UI.Btn,
+          {
+            size: 'sm',
+            icon: 'refresh',
+            loading: busy,
+            disabled: busy || !enabled,
+            onClick: rescan
+          },
+          busy ? UI.t('agent.jumps.rescanning', '正在重新扫描…') : UI.t('agent.jumps.rescan', '重新扫描本对话')
+        )
+      )
+    );
+  }
+
+  // ---------- 轮末建议回看行（§3.4，turnTail order 90） ----------
+  function JumpRow(props) {
+    var sessionId = props && props.sessionId;
+    var turn = props && props.turn;
+    var seq = props && props.seq;
+    var version = useJumpVersion();
+    var infoHook = React.useState(null);
+    var popHook = React.useState(false);
+    var moreRef = React.useRef(null);
+    var info = infoHook[0];
+    var pop = popHook[0];
+
+    function loadTurn() {
+      var turnNo = Number(turn);
+      if (!sessionId || !isFinite(turnNo)) return Promise.resolve(null);
+      return API.req('GET', apiPath(sessionId, '/jumps') + API.qs({ turn: turnNo }))
+        .then(function (res) {
+          if (!res || res.enabled === false) {
+            infoHook[1]({ enabled: false, jumps: [] });
+            return res;
+          }
+          var group = null;
+          ((res.turns) || []).forEach(function (item) {
+            if (item && Number(item.turn) === turnNo) group = item;
+          });
+          infoHook[1]({ enabled: true, jumps: (group && group.jumps) || [] });
+          return res;
+        })
+        .catch(function () {
+          // 读取失败保持上一份，避免每轮结束时闪一下又消失。
+          return null;
+        });
+    }
+
+    // 本轮结束 / 换轮后再扫：宿主侧回答刚写完，太早扫会漏掉最后的引用。
+    // 轮末行在流式过程中就会挂上，第一次扫描可能只拿到半截回答（skipped
+    // no-answer）或还没有可回看的页（scanned_at 为空），所以按退避重试几次；
+    // 一旦拿到跳转或宿主确认扫过（scanned_at 有值）就停，避免每轮都扫三遍。
+    React.useEffect(
+      function () {
+        if (!sessionId || turn === undefined || turn === null) return undefined;
+        var alive = true;
+        var timer = null;
+        var delays = [500, 3000, 9000];
+        function attempt(index) {
+          if (!alive) return;
+          timer = setTimeout(function () {
+            API.req('POST', apiPath(sessionId, '/jumps/scan'), { turn: Number(turn) })
+              .then(function (res) {
+                if (!alive) return;
+                // scan 成功：dock 的数字来自 /state，主动刷新一次。
+                refreshState(sessionId);
+                loadTurn();
+                var ready = res && ((Array.isArray(res.jumps) && res.jumps.length > 0) || res.scanned_at);
+                if (ready) return;
+                if (index + 1 < delays.length) attempt(index + 1);
+              })
+              .catch(function () {
+                /* 失败静默；还有下一次退避重试，或用户手动「重新扫描」再补 */
+                if (alive && index + 1 < delays.length) attempt(index + 1);
+              });
+          }, delays[index]);
+        }
+        attempt(0);
+        return function () {
+          alive = false;
+          if (timer) clearTimeout(timer);
+        };
+      },
+      [sessionId, turn, seq]
+    );
+
+    React.useEffect(
+      function () {
+        loadTurn();
+      },
+      [sessionId, turn, seq, version]
+    );
+
+    if (!sessionId || turn === undefined || turn === null) return null;
+    if (!info || info.enabled === false) return null;
+    var jumps = info.jumps || [];
+    if (!jumps.length) return null;
+    var shown = jumps.slice(0, 2);
+    var more = jumps.length - shown.length;
+
+    return h(
+      'div',
+      { className: 'kb-root kba-jumps', role: 'note' },
+      h(UI.Icon, { name: 'doc', size: 14 }),
+      h(
+        'span',
+        { className: 'kba-jumps-title' },
+        UI.tmpl(UI.t('agent.jumpRow.title', '本轮建议回看 {n} 页：'), { n: jumps.length })
+      ),
+      h(
+        'div',
+        { className: 'kba-jumps-list' },
+        shown.map(function (jump, idx) {
+          return h(JumpLine, {
+            key: 'kba-row-jump-' + idx,
+            jump: jump,
+            compact: true,
+            onOpen: function (item) {
+              openJump(item);
+            }
+          });
+        })
+      ),
+      more > 0
+        ? h(
+            'button',
+            {
+              type: 'button',
+              className: 'kba-jumps-more',
+              ref: moreRef,
+              title: UI.tmpl(UI.t('agent.jumpRow.aria', '本轮建议回看 {n} 页，展开跳转列表'), { n: jumps.length }),
+              'aria-label': UI.tmpl(UI.t('agent.jumpRow.aria', '本轮建议回看 {n} 页，展开跳转列表'), { n: jumps.length }),
+              onClick: function () {
+                popHook[1](true);
+              }
+            },
+            UI.tmpl(UI.t('agent.jumps.more', '还有 {n} 页'), { n: more })
+          )
+        : null,
+      pop
+        ? h(JumpPopover, {
+            sessionId: sessionId,
+            anchorEl: moreRef.current,
+            initialTurn: turn,
+            onClose: function () {
+              popHook[1](false);
             }
           })
         : null
@@ -11288,6 +15200,16 @@ var KBAgentUI = (function () {
   }
 
   // ---------- 注册 / 注销 ----------
+  // turnTail / assistant-actions 的渲染参数只有 {turn,seq,openFile} / {messageId}，
+  // 不一定带 sessionId；用槽位的 inject 显式补上（mnemon 等插件也这么做）。
+  function slotInject(value) {
+    if (typeof value === 'string' && value) return { sessionId: value };
+    if (value && typeof value === 'object' && typeof value.sessionId === 'string' && value.sessionId) {
+      return { sessionId: value.sessionId };
+    }
+    return {};
+  }
+
   function mount(ctx, flag) {
     var off = null;
     if (flag === 'dockBar') {
@@ -11301,16 +15223,52 @@ var KBAgentUI = (function () {
     } else if (flag === 'saveAction') {
       off = ctx.slots.inject('conversation.chat.assistant-actions', function () {
         return ctx.slots.register(
-          { name: 'conversation.chat.assistant-actions', id: 'knowledge-butler-save', order: 85, locale: 'knowledge-butler' },
+          {
+            name: 'conversation.chat.assistant-actions',
+            id: 'knowledge-butler-save',
+            order: 85,
+            locale: 'knowledge-butler',
+            inject: slotInject
+          },
           SaveAction
         );
       });
     } else if (flag === 'turnSuggest') {
+      // 同一个 turnTail 槽里挂两块：先「本轮建议回看」（order 90），
+      // 再「存成笔记」提示（order 95）；卸的时候一起卸。
       off = ctx.slots.inject('conversation.chat.turnTail', function () {
-        return ctx.slots.register(
-          { name: 'conversation.chat.turnTail', id: 'knowledge-butler-turn', order: 95, locale: 'knowledge-butler' },
+        var offJumps = ctx.slots.register(
+          {
+            name: 'conversation.chat.turnTail',
+            id: 'knowledge-butler-jumps',
+            order: 90,
+            locale: 'knowledge-butler',
+            inject: slotInject
+          },
+          JumpRow
+        );
+        var offTurn = ctx.slots.register(
+          {
+            name: 'conversation.chat.turnTail',
+            id: 'knowledge-butler-turn',
+            order: 95,
+            locale: 'knowledge-butler',
+            inject: slotInject
+          },
           TurnSuggest
         );
+        if (typeof offJumps !== 'function' && typeof offTurn !== 'function') return offTurn;
+        return function () {
+          [offJumps, offTurn].forEach(function (fn) {
+            if (typeof fn === 'function') {
+              try {
+                fn();
+              } catch (err) {
+                /* ignore */
+              }
+            }
+          });
+        };
       });
     }
     return typeof off === 'function' ? off : noop;
@@ -11342,6 +15300,29 @@ var KBAgentUI = (function () {
 
   function install(ctx) {
     hostCtx = ctx;
+    // 布局服务不在 inject 常量里也能拿到：用 ctx.inject 声明一次依赖，
+    // 服务可用时赋值、作用域销毁时清空（与 dsh-open-market 的写法一致）。
+    try {
+      if (ctx && typeof ctx.inject === 'function') {
+        ctx.inject(['layout'], function (child) {
+          layout = (child && child.layout) || null;
+          try {
+            child.effect(
+              function () {
+                return function () {
+                  layout = null;
+                };
+              },
+              'knowledge-butler: layout'
+            );
+          } catch (err) {
+            /* 老版本 effect 签名不同：layout 留着也只是读不到 */
+          }
+        });
+      }
+    } catch (err) {
+      layout = null;
+    }
     if (UI && UI.ensureStyles) UI.ensureStyles();
     // P2-05：先挂载再按设置卸载会闪一下（默认值 true，服务端可能 false），
     // 这里等第一次设置到手再挂；卸载/失败前不挂任何面。
@@ -11379,6 +15360,9 @@ var KBAgentUI = (function () {
       settingsAt = 0;
       return loadSettings(true);
     },
+    // 跳转扫描成功后刷新 dock 数字；也供测试/宿主手动触发。
+    refreshState: refreshState,
+    useJumpVersion: useJumpVersion,
     _internals: {
       fnv: fnv,
       dedupeKey: dedupeKey,

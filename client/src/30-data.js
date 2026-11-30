@@ -144,6 +144,127 @@ var KBViews = (function () {
     return { text: status ? String(status) : '未知', kind: null };
   }
 
+  /**
+   * 向量覆盖（每份资料自己的状态，daemon 按 doc 算好）。
+   *
+   * 为什么不能只写「已索引」：切块和算 embedding 是两步。新加的书、或者当年
+   * 没有密钥时建的库，chunk 有、vec 没有——检索只能走关键词，可列表却挂着
+   * 「已索引」，看起来一切正常。这里把两件事分开说，缺向量就明说「需补算」。
+   */
+  function docVectorStatus(doc) {
+    var s = String((doc && doc.vector_status) || '').toLowerCase();
+    var chunks = Number(doc && doc.chunks) || 0;
+    var vectors = Number(doc && doc.vectors) || 0;
+    if (s === 'empty' || s === 'partial') {
+      return {
+        text: '需补算',
+        kind: 'warn',
+        title:
+          '向量只算了 ' + vectors + '/' + chunks + ' 块：检索目前只有关键词命中。补算只补缺失向量，不重新切块、不重读 PDF。'
+      };
+    }
+    if (s === 'model_mismatch' || s === 'dim_mismatch') {
+      return {
+        text: '向量待重建',
+        kind: 'warn',
+        title: '向量是旧模型（或不同维度）算的，换过 embedding 模型后需要整库重建索引。'
+      };
+    }
+    return null;
+  }
+
+  /** 正文从哪来：PDF 自带文本层 / OCR 识别 / 文本文件 / 还没有可用正文。 */
+  function docTextSource(doc) {
+    var src = String((doc && doc.text_source) || '');
+    if (src === 'text_layer') {
+      return {
+        text: 'PDF 文本层',
+        title:
+          '这本 PDF 是排版生成的真文本（不是扫描图），直接抽文本建索引，' +
+          '所以状态是「已索引」而不是「需 OCR」；它没走过本站 OCR 质检，' +
+          '正文干不干净还没有结论。'
+      };
+    }
+    if (src === 'scan_ocr') {
+      return {
+        text: '扫描件 OCR 文本层',
+        warn: true,
+        title:
+          '这 PDF 每页是一张扫描图，正文来自扫描件里自带的那次 OCR 文本层（不是本站识别的）。' +
+          '这种叠层能抽出几万字，但词序错乱、重复字、断词都很常见——' +
+          '所以它虽然「已索引」，正文并不可信。勾选它点「批量 OCR」重做一遍才算过关。'
+      };
+    }
+    if (src === 'ocr') {
+      var ocr = (doc && doc.ocr) || {};
+      var bits = ['正文由 OCR 识别'];
+      if (typeof ocr.score === 'number') bits.push('质检 ' + Math.round(ocr.score * 100) / 100);
+      if (ocr.passed === false) bits.push('质检未通过，建议复核');
+      return { text: 'OCR', title: bits.join('，') };
+    }
+    return null;
+  }
+
+  /**
+   * 文本脏到什么程度：OCR 质检分 + 引用解析率。
+   *
+   * 用户看到「已索引」会以为是干净的正文；实际上 OCR 过的书可能质检没过、
+   * 正文里的编号引用也可能对不上锚点（那就按不了页引用）。列表把这两个数字
+   * 直接摆出来，脏不脏一眼可见；没跑过质检的书明说「未质检」，别假装没问题。
+   */
+  function docQualityText(doc) {
+    var q = doc && doc.quality;
+    var anchors = Number((doc && doc.anchors) || 0) || 0;
+    var src = String((doc && doc.text_source) || '');
+    if (!q) {
+      if (src === 'scan_ocr') {
+        return {
+          text: '待核 OCR',
+          warn: true,
+          title:
+            '正文是扫描件自带的 OCR 叠层，没经过本站质检：词序和断字都可能不可靠，' +
+            '按页取正文/按 p.N 引用前建议先重做一次 OCR。' +
+            '勾选它点「批量 OCR」就会给出质检分与引用解析率。'
+        };
+      }
+      if (src !== 'ocr' && src !== 'text_layer') return null;
+      return {
+        text: '未质检',
+        warn: false,
+        title:
+          '这本书的正文来自 PDF 自带文本层，没走过本站 OCR 质检，' +
+          '所以「正文有多脏 / 引用对得上多少」都还不知道。' +
+          '勾选它走一次批量 OCR 就能拿到质检分与引用解析率。'
+      };
+    }
+    var bits = [];
+    var checks = Number(q.checks) || 0;
+    var okChecks = Number(q.checks_ok) || 0;
+    if (checks > 0) bits.push('质检 ' + okChecks + '/' + checks);
+    else if (typeof q.score === 'number') bits.push('质检 ' + Math.round(q.score * 100) / 100);
+    if (typeof q.citation_rate === 'number') {
+      bits.push('引用 ' + (Math.round(q.citation_rate * 10) / 10) + '%');
+    }
+    if (!bits.length) bits.push('未质检');
+    var dirty =
+      q.passed === false ||
+      (typeof q.citation_rate === 'number' && q.citation_rate < 95) ||
+      (checks > 0 && okChecks < checks);
+    var detail = [];
+    if (checks > 0) detail.push('OCR 质检 ' + okChecks + '/' + checks + ' 项通过' + (q.summary ? '（' + q.summary + '）' : ''));
+    else if (typeof q.score === 'number') detail.push('OCR 质检分 ' + q.score);
+    if (typeof q.refs === 'number' && typeof q.resolved === 'number') {
+      detail.push(
+        '引用解析 ' + q.resolved + '/' + q.refs + ' 条' +
+          (typeof q.citation_rate === 'number' ? '（' + q.citation_rate + '%）' : '')
+      );
+    }
+    detail.push('锚点 ' + (typeof q.anchors === 'number' ? q.anchors : anchors) + ' 个');
+    if (q.reviewed) detail.push('已人工复核');
+    if (dirty) detail.push('存在未通过项：正文可能带噪声，引用/页码可能对不上');
+    return { text: bits.join(' · '), warn: dirty, title: detail.join('；') };
+  }
+
   function lineStatus(status) {
     var s = String(status || '').toLowerCase();
     if (s === 'active') return { text: '进行中', kind: 'brand' };
@@ -436,6 +557,575 @@ var KBViews = (function () {
     useEffect(function () {
       return OcrJobs.subscribe(function (jobs) {
         setSnap(Object.assign({}, jobs));
+      });
+    }, []);
+    return snap;
+  }
+
+  // 批次（两阶段 OCR）的客户端影子：只读 daemon 的状态，不做任务决策。
+  // 自动打开会话也在这里：daemon 写回 stage1/2_session_id 后，客户端切过去。
+  var OcrBatches = (function () {
+    var rows = [];
+    var subs = [];
+    var timer = null;
+    var host = null;
+    var autoOpen = null;
+    var opened = {};
+
+    function emit() {
+      subs.slice().forEach(function (fn) {
+        try {
+          fn(rows);
+        } catch (err) {
+          /* 单个订阅者出错不影响其它 */
+        }
+      });
+    }
+
+    function service() {
+      if (!host) return null;
+      try {
+        if (typeof host.get === 'function') return host.get('uiWorkspace');
+      } catch (err) {
+        /* 未注入 uiWorkspace 时降级 */
+      }
+      return host.uiWorkspace || null;
+    }
+
+    function snapshotOf(name) {
+      if (!host || typeof host.get !== 'function') return null;
+      try {
+        var svc = host.get(name);
+        var source = svc && svc.list;
+        return source && typeof source.getSnapshot === 'function' ? source.getSnapshot() : null;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    // Host 先 create、再 attach 到 workspace，客户端收到 api-session/added 时
+    // workspace 成员关系可能还没跟上；等它出现在 workspace 会话列表里再切，
+    // 否则 uiWorkspace 会落到「请选择工作目录」的空 draft。
+    function sessionReady(sessionId) {
+      var workspaces = snapshotOf('workspaces');
+      if (workspaces && workspaces.items) {
+        return workspaces.items.some(function (row) {
+          return row && (row.sessionIds || []).indexOf(sessionId) >= 0;
+        });
+      }
+      var sessions = snapshotOf('sessions');
+      if (sessions && sessions.byId) return !!sessions.byId[sessionId];
+      return true;
+    }
+
+    function openSession(sessionId, attempt) {
+      var svc = service();
+      if (!sessionId || !svc || typeof svc.openSession !== 'function') return false;
+      if (!sessionReady(sessionId)) {
+        if ((attempt || 0) < 20) {
+          setTimeout(function () {
+            openSession(sessionId, (attempt || 0) + 1);
+          }, 250);
+          return true;
+        }
+        return false;
+      }
+      try {
+        svc.openSession(sessionId);
+        return true;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    function maybeOpen() {
+      if (autoOpen !== true) return;
+      rows.forEach(function (row) {
+        [['stage1', 'stage1_session_id'], ['stage2', 'stage2_session_id']].forEach(function (pair) {
+          var key = row.id + ':' + pair[0];
+          var sessionId = row[pair[1]];
+          if (!sessionId || opened[key] === sessionId) return;
+          if (openSession(sessionId)) opened[key] = sessionId;
+        });
+      });
+    }
+
+    function schedule(ms) {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(fetch, ms || 4000);
+      if (timer && typeof timer.unref === 'function') timer.unref();
+    }
+
+    function fetch() {
+      timer = null;
+      KBApi.req('GET', '/ocr/batches' + KBApi.qs({ active: 1 })).then(
+        function (data) {
+          rows = (data && data.batches) || [];
+          emit();
+          maybeOpen();
+          schedule(4000);
+        },
+        function () {
+          schedule(6000);
+        }
+      );
+    }
+
+    function ensure() {
+      if (timer) return;
+      fetch();
+      if (autoOpen === null) {
+        KBApi.req('GET', '/settings').then(
+          function (data) {
+            autoOpen = !data || data.ocrAutoOpen !== false;
+            maybeOpen();
+          },
+          function () {
+            autoOpen = true;
+          }
+        );
+      }
+    }
+
+    return {
+      setHost: function (next) {
+        host = next;
+      },
+      subscribe: function (fn) {
+        subs.push(fn);
+        ensure();
+        // 新订阅者先拿到当前快照：组件重挂（切视图回来）时不必等下一次轮询。
+        if (rows.length) {
+          try {
+            fn(rows.slice());
+          } catch (err) {
+            /* 订阅者自己的问题，不影响别人 */
+          }
+        }
+        return function () {
+          var i = subs.indexOf(fn);
+          if (i >= 0) subs.splice(i, 1);
+        };
+      },
+      // 手动刷新：立刻拉一次（刚开完批次要马上看到进度，别等 4s 轮询）。
+      refresh: function () {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        fetch();
+      },
+      cancel: function (batchId) {
+        return KBApi.req('POST', '/ocr/batches/' + encodeURIComponent(batchId) + '/cancel', {}).then(function (result) {
+          if (timer) {
+            clearTimeout(timer);
+            timer = null;
+          }
+          fetch();
+          return result;
+        });
+      },
+      openSession: openSession,
+      start: function (docIds, store, collection) {
+        return KBApi.req('POST', '/ocr/batches', {
+          doc_ids: docIds,
+          store: store,
+          collection: collection
+        });
+      }
+    };
+  })();
+
+  function useOcrBatches() {
+    var [snap, setSnap] = useState([]);
+    useEffect(function () {
+      return OcrBatches.subscribe(function (rows) {
+        setSnap(rows.slice());
+      });
+    }, []);
+    return snap;
+  }
+
+  // ---------- 待处理（阶段 2 搁置 / 待归档） ----------
+  // 和 OcrBatches 分开：这里拉 all=1（要连 done 批次一起看，已完成的批次不能凭空消失），
+  // 队列只看「还有书等人管」的批次；全部归档的 done 批次收进历史区。
+  function pendingCounts(row) {
+    return (row && row.counts) || {};
+  }
+
+  // 服务端给了 pending_count 就用它；老服务端没这个字段时按 parked + ocr_done 估。
+  function pendingCountOf(row) {
+    if (!row) return 0;
+    var n = Number(row.pending_count);
+    if (isFinite(n)) return Math.max(0, n);
+    var counts = pendingCounts(row);
+    return Math.max(0, (Number(counts.parked) || 0) + (Number(counts.ocr_done) || 0));
+  }
+
+  function pendingNeedsAttention(row) {
+    if (!row) return false;
+    if (row.state !== 'needs_human' && row.state !== 'done') return false;
+    return pendingCountOf(row) > 0;
+  }
+
+  function pendingIsHistory(row) {
+    if (!row || row.state !== 'done') return false;
+    var counts = pendingCounts(row);
+    var total = Number(row.count) || 0;
+    var archived = Number(counts.archived) || 0;
+    if (total > 0) return archived >= total;
+    return !pendingNeedsAttention(row);
+  }
+
+  function pendingPageList(list) {
+    if (!Array.isArray(list) || !list.length) return '—';
+    var head = list.slice(0, 8).join(', ');
+    return list.length > 8 ? head + ' … +' + (list.length - 8) : head;
+  }
+
+  // 服务端将来会给 verify.findings（[{id,title,reason,waivable}]）；老数据只有
+  // missing_pages / duplicate_pages / nul / qa_passed 这些结构化字段。这里统一成
+  // 一种 shape，UI 只认 id / title / reason / waivable，硬项 waivable=false。
+  function pendingVerifyFindings(verify) {
+    if (!verify) return [];
+    if (Array.isArray(verify.findings) && verify.findings.length) {
+      return verify.findings
+        .filter(function (f) {
+          return !!f;
+        })
+        .map(function (f, i) {
+          // 以服务端的 waivable 为准：blocking 与 waivable 是两条独立的
+          // 轴。旧代码把 blocking=true 一律当成不可豁免，导致 verify 明确
+          // 标了 waivable=true 的软项（例如引用解析率）在 UI 里被禁用。
+          var blocking = f.blocking === true;
+          var waivable =
+            typeof f.waivable === 'boolean' ? f.waivable : !blocking;
+          return {
+            id: String(f.id || f.code || 'finding-' + (i + 1)),
+            title: String(
+              f.title || f.message || f.code || t('pending.finding.unknown', '未命名的 finding')
+            ),
+            reason: String(f.reason || f.detail || ''),
+            waivable: waivable,
+            blocking: blocking
+          };
+        });
+    }
+    var out = [];
+    var missing = Array.isArray(verify.missing_pages) ? verify.missing_pages : [];
+    var extra = Array.isArray(verify.extra_pages) ? verify.extra_pages : [];
+    var duplicate = Array.isArray(verify.duplicate_pages) ? verify.duplicate_pages : [];
+    if (missing.length) {
+      out.push({
+        id: 'missing_pages',
+        title: tmpl(t('pending.finding.missing', '缺页 {n} 页'), { n: missing.length }),
+        reason: tmpl(t('pending.finding.missingReason', '页标记缺这些页：{list}'), {
+          list: pendingPageList(missing)
+        }),
+        waivable: false,
+        blocking: true
+      });
+    }
+    if (extra.length) {
+      out.push({
+        id: 'extra_pages',
+        title: tmpl(t('pending.finding.extra', '多出 {n} 页'), { n: extra.length }),
+        reason: tmpl(t('pending.finding.extraReason', '页标记里多出：{list}'), {
+          list: pendingPageList(extra)
+        }),
+        waivable: true,
+        blocking: false
+      });
+    }
+    if (duplicate.length) {
+      out.push({
+        id: 'duplicate_pages',
+        title: tmpl(t('pending.finding.duplicate', '重复扫描 {n} 页'), { n: duplicate.length }),
+        reason: tmpl(t('pending.finding.duplicateReason', '同一页出现多次：{list}'), {
+          list: pendingPageList(duplicate)
+        }),
+        waivable: false,
+        blocking: true
+      });
+    }
+    if (verify.nul) {
+      out.push({
+        id: 'nul',
+        title: t('pending.finding.nul', '正文含 NUL 字节'),
+        reason: t('pending.finding.nulReason', 'NUL 会截断阅读器正文，先修再归档'),
+        waivable: false,
+        blocking: true
+      });
+    }
+    if (verify.qa_passed === false) {
+      out.push({
+        id: 'qa',
+        title: t('pending.finding.qa', 'QA 未通过'),
+        reason: tmpl(t('pending.finding.qaReason', '质量检查没过（score {score}）'), {
+          score:
+            verify.qa_score === undefined || verify.qa_score === null ? '—' : verify.qa_score
+        }),
+        waivable: true,
+        blocking: false
+      });
+    }
+    if (!out.length && verify.ok === false) {
+      out.push({
+        id: 'verify',
+        title: t('pending.finding.verify', '自检未通过'),
+        reason: t('pending.finding.verifyReason', '自检 ok=false，但没有给出具体项'),
+        waivable: false,
+        blocking: true
+      });
+    }
+    return out;
+  }
+
+  var PENDING_STATUS_ORDER = {
+    parked: 0,
+    ocr_done: 1,
+    failed: 2,
+    running: 3,
+    pending: 4,
+    archived: 5
+  };
+
+  var PENDING_STATUS_LABEL = {
+    pending: ['pending.status.pending', '排队中'],
+    running: ['pending.status.running', '识别中'],
+    ocr_done: ['pending.status.ocr_done', '识别完成，待归档'],
+    parked: ['pending.status.parked', '已搁置'],
+    archived: ['pending.status.archived', '已归档'],
+    failed: ['pending.status.failed', '识别失败']
+  };
+
+  function pendingStatusLabel(status) {
+    var pair = PENDING_STATUS_LABEL[status];
+    return pair ? t(pair[0], pair[1]) : String(status || '—');
+  }
+
+  function pendingStatusOrder(book) {
+    var status = (book && book.status) || 'pending';
+    return PENDING_STATUS_ORDER[status] === undefined ? 4 : PENDING_STATUS_ORDER[status];
+  }
+
+  function pendingCanRelease(book) {
+    var status = (book && book.status) || '';
+    return status === 'parked' || status === 'ocr_done' || status === 'failed';
+  }
+
+  // 列表 4s 一轮；批次详情（books / verify / park_reason）按 updated_at 缓存，
+  // 批次没变就不重复拉，避免 4s 一次把每个批次详情都读一遍。
+  var PendingQueue = (function () {
+    var rows = [];
+    var details = {};
+    var detailStamp = {};
+    var detailErrors = {};
+    var detailBusy = {};
+    var subs = [];
+    var timer = null;
+    var inFlight = false;
+    var loaded = false;
+    var error = null;
+    var at = null;
+    var count = 0;
+
+    function snapshot() {
+      return {
+        rows: rows,
+        details: details,
+        detailErrors: detailErrors,
+        pending_count: count,
+        at: at,
+        loaded: loaded,
+        error: error
+      };
+    }
+
+    function emit() {
+      var snap = snapshot();
+      subs.slice().forEach(function (fn) {
+        try {
+          fn(snap);
+        } catch (err) {
+          /* 单个订阅者出错不影响其它 */
+        }
+      });
+    }
+
+    function withKey(obj, key, value) {
+      var next = Object.assign({}, obj);
+      next[key] = value;
+      return next;
+    }
+
+    function schedule(ms) {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(fetchList, ms || 4000);
+      if (timer && typeof timer.unref === 'function') timer.unref();
+    }
+
+    function refreshDetails() {
+      rows.forEach(function (row) {
+        if (!pendingNeedsAttention(row)) return;
+        var stamp = String(row.updated_at || '');
+        if (details[row.id] && detailStamp[row.id] === stamp) return;
+        if (detailBusy[row.id]) return;
+        detailBusy[row.id] = true;
+        KBApi.req('GET', '/ocr/batches/' + encodeURIComponent(row.id)).then(
+          function (data) {
+            detailBusy[row.id] = false;
+            detailErrors = withKey(detailErrors, row.id, null);
+            detailStamp[row.id] = stamp;
+            details = withKey(details, row.id, data);
+            emit();
+          },
+          function (err) {
+            detailBusy[row.id] = false;
+            detailErrors = withKey(detailErrors, row.id, err);
+            emit();
+          }
+        );
+      });
+    }
+
+    function fetchList() {
+      timer = null;
+      if (inFlight) return;
+      inFlight = true;
+      KBApi.req('GET', '/ocr/batches' + KBApi.qs({ all: 1 })).then(
+        function (data) {
+          inFlight = false;
+          rows = (data && data.batches) || [];
+          loaded = true;
+          error = null;
+          at = new Date().toISOString();
+          var sum = 0;
+          rows.forEach(function (row) {
+            if (pendingNeedsAttention(row)) sum += pendingCountOf(row);
+          });
+          var top = Number(data && data.pending_count);
+          count = isFinite(top) ? Math.max(0, top) : sum;
+          refreshDetails();
+          emit();
+          schedule(4000);
+        },
+        function (err) {
+          inFlight = false;
+          error = err;
+          loaded = true;
+          emit();
+          schedule(6000);
+        }
+      );
+    }
+
+    function ensure() {
+      if (timer || inFlight) return;
+      fetchList();
+    }
+
+    function dropDetail(batchId) {
+      if (!Object.prototype.hasOwnProperty.call(details, batchId)) return;
+      var nextDetails = Object.assign({}, details);
+      delete nextDetails[batchId];
+      details = nextDetails;
+      var nextStamps = Object.assign({}, detailStamp);
+      delete nextStamps[batchId];
+      detailStamp = nextStamps;
+    }
+
+    return {
+      snapshot: snapshot,
+      subscribe: function (fn) {
+        subs.push(fn);
+        ensure();
+        if (loaded) {
+          try {
+            fn(snapshot());
+          } catch (err) {
+            /* 订阅者自己的问题 */
+          }
+        }
+        return function () {
+          var i = subs.indexOf(fn);
+          if (i >= 0) subs.splice(i, 1);
+        };
+      },
+      // 手动刷新：放行 / 归档 / 重开之后马上重拉，不等下一轮 4s。
+      refresh: function () {
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        fetchList();
+      },
+      detail: function (batchId) {
+        return details[batchId] || null;
+      },
+      verify: function (batchId, docId) {
+        return KBApi.req(
+          'GET',
+          '/ocr/batches/' +
+            encodeURIComponent(batchId) +
+            '/books/' +
+            encodeURIComponent(docId) +
+            '/verify'
+        );
+      },
+      // 放行 = 一次 POST release（记理由与豁免项）再 POST archive；
+      // archive 失败时打上 kbStage 标记，UI 才能说清「放行了但没归档」。
+      release: function (batchId, docId, payload) {
+        var p = payload || {};
+        var base =
+          '/ocr/batches/' +
+          encodeURIComponent(batchId) +
+          '/books/' +
+          encodeURIComponent(docId);
+        var body = {
+          reason: String(p.reason || ''),
+          waived: Array.isArray(p.waived) ? p.waived : [],
+          by: String(p.by || '')
+        };
+        if (p.override) body.override = true;
+        if (p.acknowledge) body.acknowledge = String(p.acknowledge);
+        return KBApi.req('POST', base + '/release', body)
+          .then(function (released) {
+            return KBApi.req('POST', base + '/archive', {}).then(
+              function (archived) {
+                return { release: released, archive: archived };
+              },
+              function (err) {
+                if (err) err.kbStage = 'archive';
+                throw err;
+              }
+            );
+          })
+          .then(function (out) {
+            dropDetail(batchId);
+            PendingQueue.refresh();
+            return out;
+          });
+      },
+      reopen: function (batchId) {
+        return KBApi.req(
+          'POST',
+          '/ocr/batches/' + encodeURIComponent(batchId) + '/stage2/reopen',
+          {}
+        ).then(function (result) {
+          dropDetail(batchId);
+          PendingQueue.refresh();
+          return result;
+        });
+      }
+    };
+  })();
+
+  function usePending() {
+    var [snap, setSnap] = useState(PendingQueue.snapshot());
+    useEffect(function () {
+      return PendingQueue.subscribe(function (next) {
+        setSnap(next);
       });
     }, []);
     return snap;
@@ -889,8 +1579,20 @@ var KBViews = (function () {
         h('span', { className: 'kbx-upload-name', title: u.name }, u.name),
         h(
           'span',
-          { className: KBUI.cls('kbx-upload-state', u.state === 'failed' && 'is-err') },
-          u.state === 'done' ? '已完成' : u.state === 'failed' ? '失败' : u.message || '处理中…'
+          {
+            className: KBUI.cls(
+              'kbx-upload-state',
+              u.state === 'failed' && 'is-err',
+              u.state === 'needs_ocr' && 'is-warn'
+            )
+          },
+          u.state === 'done'
+            ? '已完成'
+            : u.state === 'failed'
+            ? '失败'
+            : u.state === 'needs_ocr'
+            ? u.message || '没有文本层，需要 OCR'
+            : u.message || '处理中…'
         ),
         pct !== null && busy ? h('span', { className: 'kbx-muted' }, pct + '%') : null
       ),
@@ -907,6 +1609,21 @@ var KBViews = (function () {
       h(
         'div',
         { className: 'kbx-upload-actions' },
+        // 扫描件：上传时就告诉用户下一步是 OCR，并就地给按钮（省得回头去列表里找）。
+        u.state === 'needs_ocr' && props.onOcr
+          ? h(
+              KBUI.Btn,
+              {
+                size: 'sm',
+                kind: 'primary',
+                icon: 'doc',
+                onClick: function () {
+                  props.onOcr(u);
+                }
+              },
+              'OCR'
+            )
+          : null,
         u.state === 'failed' && u.file
           ? h(
               KBUI.Btn,
@@ -958,17 +1675,43 @@ var KBViews = (function () {
     var [dragActive, setDragActive] = useState(false);
     var [deleteTarget, setDeleteTarget] = useState(null);
     var [deleting, setDeleting] = useState(false);
-    // PDF 没有文本层时（status=needs_ocr）要显式起一个 OCR 任务：
-    // 这是唯一需要用户点头的动作 —— 一本几百页的书要跑几十秒到几分钟。
-    var [ocrTarget, setOcrTarget] = useState(null);
+    // 删完要不要顺手重建 catalogue：只有它能让 00_INDEX.md 立刻反映删除。
+    var [deleteRebuild, setDeleteRebuild] = useState(false);
     // 进度存在模块级的 OcrJobs 里：切视图、关面板再回来都还在
     var ocrMap = useOcrJobs();
+    // 批量 OCR：勾选的是「这次一起处理」的书；批次本身由 daemon 管。
+    var [checked, setChecked] = useState({});
+    var [batchBusy, setBatchBusy] = useState(false);
+    var [cancelBusy, setCancelBusy] = useState('');
+    var batches = useOcrBatches();
+    OcrBatches.setHost(props.host);
 
     var fileRef = useRef(null);
     var dragDepth = useRef(0);
     var timers = useRef([]);
     var uploadSeq = useRef(0);
     var alive = useAlive();
+
+    // 补算向量：新加的书、或者当年没配密钥时建的库，常常「切了块没算 embedding」。
+    // 以前只能去设置页点两次才补得上，这里直接在列表页补。
+    var [backfillBusy, setBackfillBusy] = useState(false);
+    // 补算/重建都跑在 daemon 里：订阅 40-shell 的同一份任务进度，跑完自动刷新列表。
+    var indexJob =
+      typeof KBShell !== 'undefined' && KBShell.useJobState ? KBShell.useJobState() : null;
+    var indexJobDone = useRef('');
+    useEffect(
+      function () {
+        var job = indexJob && indexJob.job;
+        if (!job || !job.job_id) return;
+        if (job.state !== 'done' && job.state !== 'failed') return;
+        var key = job.job_id + ':' + job.state;
+        if (indexJobDone.current === key) return;
+        indexJobDone.current = key;
+        invalidateDocsCache();
+        docsState.reload();
+      },
+      [indexJob]
+    );
 
     function docsPath() {
       // P2-06：把分页意图告诉服务端（limit/offset 是契约里预留的查询参数，
@@ -990,6 +1733,43 @@ var KBViews = (function () {
     );
 
     var allDocs = (docsState.data && docsState.data.docs) || [];
+    // 库级的向量覆盖（daemon 在列表响应里一并给出）：有没有缺、缺多少块、用的是哪个模型。
+    var docsMeta = docsState.data || {};
+    var vectorInfo = docsMeta.vectors || null;
+    var embeddingInfo = docsMeta.embedding || null;
+    var missingVectors = Number((vectorInfo && vectorInfo.missing_docs) || 0) || 0;
+    var missingChunks = Number((vectorInfo && vectorInfo.missing_chunks) || 0) || 0;
+    var mismatchVectors = Number((vectorInfo && vectorInfo.mismatch_docs) || 0) || 0;
+    var noKey = !!(embeddingInfo && embeddingInfo.has_key === false);
+
+    function startBackfill() {
+      if (!collection || backfillBusy) return;
+      setBackfillBusy(true);
+      // has_key 是 daemon 内存里的状态：它重启过、宿主还没来得及补推时会是 false，
+      // 但凭据其实还在。所以不拦人：先让它重新读一次密钥，再发起补算。
+      var ready = noKey ? KBApi.req('POST', '/admin/key', {}).catch(function () { return null; }) : Promise.resolve(null);
+      ready.then(function () {
+        return KBApi.req('POST', '/admin/reindex', { mode: 'vectors', store: store, collection: collection });
+      }).then(
+        function (data) {
+          if (!data || !data.job_id) throw new Error('服务端没有返回任务编号');
+          if (KBShell && KBShell.jobs && typeof KBShell.jobs.start === 'function') {
+            KBShell.jobs.start(data.job_id, '补算向量');
+          }
+          toast('info', '向量补算已在后台开始，跑完这份列表会自动刷新');
+        },
+        function (err) {
+          toast('err', errText(err));
+        }
+      ).then(
+        function () {
+          setBackfillBusy(false);
+        },
+        function () {
+          setBackfillBusy(false);
+        }
+      );
+    }
 
     // P2-06 列表窗口：先画一屏，剩下的用「加载更多」增量展开。
     var [docShown, setDocShown] = useState(DOC_PAGE_SIZE);
@@ -1078,6 +1858,27 @@ var KBViews = (function () {
     );
 
     var shownDocs = filtered.slice(0, docShown);
+
+    // 能走 OCR 的行：待 OCR 的、以及所有 PDF（已有文本层的书重跑一遍也合法——
+    // 那是拿质检分的唯一途径）。md 不参与，列表里的勾选框也只在它们身上出现。
+    var selectableDocs = filtered.filter(function (d) {
+      return d.status === 'needs_ocr' || String(d.format || '').toLowerCase() !== 'md';
+    });
+    var allSelectableChecked =
+      selectableDocs.length > 0 &&
+      selectableDocs.every(function (d) {
+        return !!checked[d.doc_id];
+      });
+
+    function toggleSelectAll(ev) {
+      var on = !!(ev && ev.target && ev.target.checked);
+      var next = Object.assign({}, checked);
+      selectableDocs.forEach(function (d) {
+        if (on) next[d.doc_id] = true;
+        else delete next[d.doc_id];
+      });
+      setChecked(next);
+    }
 
     var selectedDoc = useMemo(
       function () {
@@ -1193,6 +1994,19 @@ var KBViews = (function () {
         ).then(
           function (res) {
             if (!alive.current) return;
+            // PDF 没有文本层时 daemon 会直接回 needs_ocr：这不是「已完成」，
+            // 得在卡片上说清楚，用户才知道下一步要 OCR。
+            if (res && res.status === 'needs_ocr') {
+              patchUpload(key, {
+                state: 'needs_ocr',
+                docId: res && res.doc_id ? res.doc_id : null,
+                progress: null,
+                message: '没有文本层（扫描件），需要 OCR 后才能检索'
+              });
+              invalidateDocsCache();
+              docsState.reload();
+              return;
+            }
             patchUpload(key, {
               state: 'processing',
               docId: res && res.doc_id ? res.doc_id : null,
@@ -1211,6 +2025,14 @@ var KBViews = (function () {
           }
         );
       });
+    }
+
+    // 上传卡片上的「OCR」：直接对刚进来的这份资料起 OCR，并收回卡片
+    // （列表里那一行会接着显示识别进度）。
+    function startOcrFromUpload(u) {
+      if (!u || !u.docId) return;
+      dismissUpload(u.key);
+      startOcr({ doc_id: u.docId, title: u.name });
     }
 
     function retryUpload(u) {
@@ -1251,7 +2073,15 @@ var KBViews = (function () {
       if (!deleteTarget) return;
       var target = deleteTarget;
       setDeleting(true);
-      KBApi.req('DELETE', '/docs/' + enc(target.doc_id) + KBApi.qs({ store: store, collection: collection })).then(
+      KBApi.req(
+        'DELETE',
+        '/docs/' + enc(target.doc_id) +
+          KBApi.qs({
+            store: store,
+            collection: collection,
+            rebuild_catalogue: deleteRebuild ? 1 : 0
+          })
+      ).then(
         function () {
           if (!alive.current) return;
           setDeleting(false);
@@ -1266,7 +2096,13 @@ var KBViews = (function () {
           } catch (e) {
             /* 阅读器未安装时忽略 */
           }
-          toast('ok', '已移到回收站');
+          // 重建过 catalogue 就给个明确回执，否则用户不知道目录文件已经刷新。
+          toast(
+            'ok',
+            deleteRebuild
+              ? t('data.delete.doneRebuilt', '已删除，catalogue 已重建')
+              : t('data.delete.done', '已删除')
+          );
           docsState.reload();
         },
         function (err) {
@@ -1280,7 +2116,6 @@ var KBViews = (function () {
     function startOcr(doc) {
       if (!doc) return;
       var docId = doc.doc_id;
-      setOcrTarget(null);
       KBApi.req('POST', '/docs/' + enc(docId) + '/ocr', { store: store, collection: collection }).then(
         function (data) {
           if (!data || !data.job_id) {
@@ -1293,6 +2128,51 @@ var KBViews = (function () {
           toast('info', 'OCR 已在后台开始，可以切到别的视图，回来还能看到进度');
         },
         function (err) {
+          toast('err', errText(err));
+        }
+      );
+    }
+
+    function toggleChecked(docId, on) {
+      setChecked(function (prev) {
+        var next = Object.assign({}, prev);
+        if (on) next[docId] = true;
+        else delete next[docId];
+        return next;
+      });
+    }
+
+    var checkedIds = Object.keys(checked);
+    var checkedCount = checkedIds.length;
+
+    function startBatch() {
+      if (!checkedCount || batchBusy) return;
+      setBatchBusy(true);
+      OcrBatches.start(checkedIds, store, collection).then(
+        function (data) {
+          setBatchBusy(false);
+          setChecked({});
+          OcrBatches.refresh();
+          var count = (data && (data.count || (data.books || []).length)) || checkedCount;
+          toast('ok', '已开 OCR 批次（' + count + ' 本），阶段 1 会话马上创建');
+        },
+        function (err) {
+          setBatchBusy(false);
+          toast('err', errText(err));
+        }
+      );
+    }
+
+    function cancelBatch(row) {
+      if (cancelBusy) return;
+      setCancelBusy(row.id);
+      OcrBatches.cancel(row.id).then(
+        function () {
+          setCancelBusy('');
+          toast('info', '已取消批次 ' + row.id);
+        },
+        function (err) {
+          setCancelBusy('');
           toast('err', errText(err));
         }
       );
@@ -1346,6 +2226,7 @@ var KBViews = (function () {
                 key: u.key,
                 item: u,
                 onRetry: retryUpload,
+                onOcr: startOcrFromUpload,
                 onDismiss: dismissUpload
               });
             })
@@ -1439,6 +2320,20 @@ var KBViews = (function () {
           },
           '刷新'
         ),
+        h(
+          KBUI.Btn,
+          {
+            size: 'sm',
+            kind: checkedCount ? 'primary' : 'ghost',
+            icon: 'text',
+            disabled: !checkedCount || batchBusy,
+            title:
+              '先在左侧勾选要处理的 PDF，再点这里一起 OCR：没有文本层的生成正文，' +
+              '已有文本层的重跑一遍并出质检分（阶段 1 调规则 → 批量识别 → 阶段 2 复核归档）',
+            onClick: startBatch
+          },
+          checkedCount ? '批量 OCR（' + checkedCount + '）' : '批量 OCR'
+        ),
         props.onOpenSearch || typeof props.onNavigate === 'function'
           ? h(KBUI.Btn, { size: 'sm', icon: 'search', onClick: openSearch }, '全局搜索')
           : null,
@@ -1470,6 +2365,160 @@ var KBViews = (function () {
       counts.failed ? h('span', { className: 'kbx-doc-stat-failed' }, '· 失败 ' + counts.failed) : null,
       q || format ? h('span', { className: 'kbx-muted' }, '· 当前筛选 ' + filtered.length + ' 条') : null
     );
+
+    // 「需补算」提示条：把「缺向量」这件事从设置页搬到资料页，点一下就能补，
+    // 不用先跳设置、再选资料库（那就是用户抱怨的两次跳转）。
+    var vectorRunning = !!(indexJob && indexJob.job && (indexJob.job.state === 'running' || indexJob.job.state === 'queued'));
+    var vectorBanner =
+      missingVectors || mismatchVectors
+        ? h(
+            'div',
+            { className: 'kbx-vectorbar' },
+            h(
+              'div',
+              { className: 'kbx-vectorbar-text' },
+              missingVectors
+                ? h(
+                    'div',
+                    null,
+                    h('strong', null, missingVectors + ' 份资料需补算向量'),
+                    missingChunks ? h('span', { className: 'kbx-vectorbar-hint' }, '（共缺 ' + missingChunks + ' 块）') : null,
+                    h('span', { className: 'kbx-vectorbar-hint' }, '只算缺失向量，不重新切块、不重读 PDF')
+                  )
+                : null,
+              mismatchVectors
+                ? h(
+                    'div',
+                    { className: 'kbx-vectorbar-hint' },
+                    mismatchVectors + ' 份资料的向量是旧模型算的，需要整库重建（设置 → 重建索引）'
+                  )
+                : null
+            ),
+            missingVectors
+              ? h(
+                  KBUI.Btn,
+                  {
+                    kind: 'primary',
+                    size: 'sm',
+                    icon: 'refresh',
+                    loading: backfillBusy,
+                    disabled: vectorRunning,
+                    title: '补算缺失的向量，不重新切块',
+                    onClick: startBackfill
+                  },
+                  vectorRunning ? '补算中…' : '补算向量'
+                )
+              : null,
+            missingVectors && noKey
+              ? h('span', { className: 'kbx-vectorbar-hint' }, '服务还没拿到密钥，补算会先让它重新读取一次')
+              : null
+          )
+        : null;
+
+    var BATCH_STATE_LABEL = {
+      stage1: '阶段 1 · 调规则',
+      running: '批量 OCR 中',
+      stage2: '阶段 2 · 复核归档',
+      needs_human: '待人工',
+      interrupted: '已中断，可重试'
+    };
+    // 批次进度条：整批跑在后台（阶段 1 调规则 → 识别 → 阶段 2 复核），
+    // 进度按页数加权，跑一本厚书时不会一直停在 0。
+    var batchBar = batches.length
+      ? h(
+          'div',
+          { className: 'kbx-batchbar' },
+          batches.map(function (row) {
+            var sessionId = row.state === 'stage2' ? row.stage2_session_id : row.stage1_session_id;
+            var counts = row.counts || {};
+            var total = row.count || 0;
+            var finished = Number.isFinite(row.finished)
+              ? row.finished
+              : (counts.archived || 0) + (counts.parked || 0) + (counts.ocr_done || 0);
+            var pct = Number.isFinite(row.progress) ? Math.max(0, Math.min(100, row.progress)) : 0;
+            var currentBook = row.current_book || null;
+            var running = row.state !== 'done' && row.state !== 'cancelled' && row.state !== 'needs_human';
+            var pageText = '';
+            if (currentBook && currentBook.total > 0) {
+              pageText = 'p.' + (currentBook.page || 1) + '/' + currentBook.total;
+            } else if (currentBook && currentBook.page > 0) {
+              pageText = 'p.' + currentBook.page;
+            }
+            var bookName = currentBook
+              ? String(currentBook.title || currentBook.slug || currentBook.doc_id || '')
+              : '';
+            // 批次 state 在识别期间一直是 stage1，光看 state 会说「阶段 1 · 调规则」，
+            // 其实这时候 worker 正在一页页识别——有 current_book 就说明在识别。
+            var stateLabel = currentBook
+              ? '识别中'
+              : BATCH_STATE_LABEL[row.state] || row.state;
+            return h(
+              'div',
+              { key: row.id, className: 'kbx-batchrow' },
+              h('div', { className: 'kbx-batchhead' },
+                h('span', { className: 'kbx-batchtitle' }, '批量 OCR'),
+                h(KBUI.Tag, { kind: row.state === 'needs_human' ? 'warn' : null }, stateLabel),
+                h('span', { className: 'kbx-batchmeta' },
+                  total + ' 本 · 已完成 ' + finished + (counts.failed ? ' · 失败 ' + counts.failed : '')),
+                h('span', { className: 'kbx-batchspacer' }),
+                h('span', { className: 'kbx-batchpct' }, pct + '%'),
+                h('span', { className: 'kbx-batchid kbx-mono' }, row.id)
+              ),
+              h(
+                'div',
+                {
+                  className: 'kbx-progress kbx-progress--batch',
+                  role: 'progressbar',
+                  'aria-valuemin': 0,
+                  'aria-valuemax': 100,
+                  'aria-valuenow': pct,
+                  'aria-label': '批量 OCR 进度'
+                },
+                h('div', {
+                  className: KBUI.cls(
+                    'kbx-progress-bar',
+                    row.state === 'done' ? 'is-done' : running ? '' : 'is-warn'
+                  ),
+                  style: { width: pct + '%' }
+                })
+              ),
+              currentBook || row.error
+                ? h('div', { className: 'kbx-batchsub' },
+                    currentBook
+                      ? h('span', { className: 'kbx-batchnow', title: bookName },
+                          '正在处理：' + bookName + (pageText ? ' · ' + pageText : ''))
+                      : null,
+                    row.error ? h('span', { className: 'kbx-batchmeta' }, row.error) : null
+                  )
+                : null,
+              h('div', { className: 'kbx-batchactions' },
+                row.state !== 'done' && row.state !== 'cancelled'
+                  ? h(KBUI.Btn, {
+                      size: 'sm',
+                      kind: 'danger',
+                      icon: 'close',
+                      loading: cancelBusy === row.id,
+                      title: '停掉 worker 与阶段会话；已跑完的书保留',
+                      onClick: function () {
+                        cancelBatch(row);
+                      }
+                    }, '取消批次')
+                  : null,
+                sessionId
+                  ? h(KBUI.Btn, {
+                      size: 'sm',
+                      kind: 'ghost',
+                      icon: 'doc',
+                      onClick: function () {
+                        OcrBatches.openSession(sessionId);
+                      }
+                    }, row.state === 'stage2' ? '打开阶段 2' : '打开阶段 1')
+                  : h('span', { className: 'kbx-muted' }, '会话准备中…')
+              )
+            );
+          })
+        )
+      : null;
 
     var selectedBlock = selectedDoc
       ? h(
@@ -1540,6 +2589,19 @@ var KBViews = (function () {
         h(
           'div',
           { className: 'kbx-doc-thead', role: 'row' },
+          h(
+            'div',
+            { className: 'kbx-doc-cell kbx-doc-check', role: 'columnheader' },
+            selectableDocs.length
+              ? h('input', {
+                  type: 'checkbox',
+                  checked: allSelectableChecked,
+                  title: '全选可 OCR 的 PDF（' + selectableDocs.length + ' 本）',
+                  'aria-label': '全选可 OCR 的 PDF',
+                  onChange: toggleSelectAll
+                })
+              : ''
+          ),
           h('div', { className: 'kbx-doc-cell kbx-doc-titlecell', role: 'columnheader' }, '标题'),
           h('div', { className: 'kbx-doc-cell', role: 'columnheader' }, 'slug'),
           h('div', { className: 'kbx-doc-cell', role: 'columnheader' }, '格式'),
@@ -1551,6 +2613,11 @@ var KBViews = (function () {
         ),
         shownDocs.map(function (d) {
           var st = docStatus(d.status);
+          // 正文从哪来 + 向量算全没有：两件事分开标，避免「已索引」把缺向量盖住。
+          var src = docTextSource(d);
+          // 正文脏不脏：OCR 质检分 + 引用解析率（没跑过质检就明说「未质检」）。
+          var qual = docQualityText(d);
+          var vec = docVectorStatus(d);
           var ocr = ocrMap[d.doc_id] || null;
           return h(
             'div',
@@ -1572,6 +2639,24 @@ var KBViews = (function () {
             },
             h(
               'div',
+              { className: 'kbx-doc-cell kbx-doc-check', role: 'cell' },
+              d.status === 'needs_ocr' || String(d.format || '').toLowerCase() !== 'md'
+                ? h('input', {
+                    type: 'checkbox',
+                    checked: !!checked[d.doc_id],
+                    title: '勾选后一起批量 OCR',
+                    onClick: function (ev) {
+                      ev.stopPropagation();
+                    },
+                    onChange: function (ev) {
+                      ev.stopPropagation();
+                      toggleChecked(d.doc_id, ev.target.checked);
+                    }
+                  })
+                : null
+            ),
+            h(
+              'div',
               { className: 'kbx-doc-cell kbx-doc-titlecell', role: 'cell', 'data-label': '标题' },
               h('div', { className: 'kbx-doc-title', title: d.title || d.slug }, d.title || d.slug || d.doc_id),
               h(
@@ -1587,13 +2672,37 @@ var KBViews = (function () {
             h('div', { className: 'kbx-doc-cell', role: 'cell', 'data-label': '字符数' }, d.chars ? fmtNum(d.chars) + ' 字' : '—'),
             h(
               'div',
-              { className: 'kbx-doc-cell', role: 'cell', 'data-label': '状态' },
-              h(KBUI.Tag, st.kind ? { kind: st.kind } : null, st.text)
+              { className: 'kbx-doc-cell kbx-doc-status', role: 'cell', 'data-label': '状态' },
+              h(
+                'span',
+                { className: 'kbx-doc-status-line' },
+                h(KBUI.Tag, st.kind ? { kind: st.kind } : null, st.text),
+                src
+                  ? h(
+                      'span',
+                      {
+                        className: KBUI.cls('kbx-doc-src', src.warn && 'is-warn'),
+                        title: src.title
+                      },
+                      src.text
+                    )
+                  : null
+              ),
+              qual
+                ? h(
+                    'span',
+                    { className: KBUI.cls('kbx-doc-quality', qual.warn && 'is-warn'), title: qual.title },
+                    qual.text
+                  )
+                : null,
+              vec ? h('span', { className: 'kbx-doc-vec', title: vec.title }, h(KBUI.Tag, { kind: vec.kind }, vec.text)) : null
             ),
             h('div', { className: 'kbx-doc-cell kbx-doc-time', role: 'cell', 'data-label': '更新时间' }, fmtTime(d.updated_at)),
             h(
               'div',
               { className: 'kbx-doc-cell kbx-doc-actions', role: 'cell', 'data-label': '操作' },
+              // 行内只保留「正在跑」的进度，不再放 OCR 按钮：跑哪几本由勾选 +
+              // 工具条上的「批量 OCR」决定（单本也走这条路，入口只有一个）。
               d.status === 'needs_ocr' && ocr
                 ? h(
                     'span',
@@ -1609,23 +2718,12 @@ var KBViews = (function () {
                           : 'OCR 准备中'
                     )
                   )
-                : d.status === 'needs_ocr'
-                  ? h(KBUI.Btn, {
-                      size: 'sm',
-                      kind: 'primary',
-                      icon: 'text',
-                      title: '这份 PDF 没有文本层，跑一次 OCR 生成可检索正文（可以在后台跑，切走也不会停）',
-                      onClick: function (ev) {
-                        ev.stopPropagation();
-                        setOcrTarget(d);
-                      }
-                    }, 'OCR')
-                  : null,
+                : null,
               h(KBUI.Btn, {
                 size: 'sm',
                 kind: 'ghost',
                 icon: 'trash',
-                title: '移到回收站',
+                title: '永久删除（不可恢复）',
                 onClick: function (ev) {
                   ev.stopPropagation();
                   setDeleteTarget(d);
@@ -1662,6 +2760,8 @@ var KBViews = (function () {
       { className: 'kbx kbx-sources' },
       toolbar,
       statsLine,
+      vectorBanner,
+      batchBar,
       dropzone,
       uploadsBlock,
       selectedBlock,
@@ -1669,12 +2769,38 @@ var KBViews = (function () {
       loadMoreBlock,
       deleteTarget
         ? h(KBUI.Confirm, {
-            title: '移到回收站',
-            desc:
-              '「' +
-              (deleteTarget.title || deleteTarget.slug || deleteTarget.doc_id) +
-              '」将从资料列表移除，文件会被移到仓库的 .kb-butler/trash/，需要时可以恢复。',
-            okText: '移到回收站',
+            title: '永久删除',
+            desc: [
+              h(
+                'div',
+                { key: 'text' },
+                '「' +
+                  (deleteTarget.title || deleteTarget.slug || deleteTarget.doc_id) +
+                  '」会从资料列表永久删除：正文、PDF 原件、笔记与 OCR 产物都会直接从磁盘移除，无法恢复。'
+              ),
+              h(
+                'div',
+                { key: 'opt', className: 'kb-row kb-row-gap kb-delete-option' },
+                h(KBUI.Switch, {
+                  checked: deleteRebuild,
+                  disabled: deleting,
+                  onChange: function (next) {
+                    setDeleteRebuild(next);
+                  }
+                }),
+                h(
+                  'div',
+                  null,
+                  h('div', null, t('data.delete.rebuild', '同时重建 catalogue')),
+                  h(
+                    'div',
+                    { className: 'kb-muted' },
+                    t('data.delete.rebuildHint', '让 catalogue/00_INDEX.md 等文件立刻反映这次删除')
+                  )
+                )
+              )
+            ],
+            okText: '永久删除',
             cancelText: '取消',
             danger: true,
             loading: deleting,
@@ -1682,26 +2808,6 @@ var KBViews = (function () {
               if (!deleting) setDeleteTarget(null);
             },
             onOk: doDelete
-          })
-        : null,
-      ocrTarget
-        ? h(KBUI.Confirm, {
-            title: '开始 OCR',
-            desc:
-              '「' +
-              (ocrTarget.title || ocrTarget.slug || ocrTarget.doc_id) +
-              '」没有文本层（扫描件），需要 OCR 才能检索。' +
-              (ocrTarget.pages ? '共 ' + ocrTarget.pages + ' 页，' : '') +
-              '识别在后台进行，可以切走继续别的工作，回来能看到进度；整理好的正文会替换原来的「需 OCR」状态。',
-            okText: '开始 OCR',
-            cancelText: '取消',
-            loading: false,
-            onCancel: function () {
-              setOcrTarget(null);
-            },
-            onOk: function () {
-              startOcr(ocrTarget);
-            }
           })
         : null
     );
@@ -3095,7 +4201,9 @@ var KBViews = (function () {
         h(KBUI.Input, {
           value: q,
           placeholder: '搜索资料与笔记，回车执行，例如：半终止 延留',
-          onChange: setQuery
+          // 这个组件里状态 setter 是 setQ；`setQuery` 是「资料」屏那个兼容原生事件的包装，
+          // 写在这里会 ReferenceError，整块搜索屏直接白屏（对话页「搜索」按钮就是为了它才被点开）。
+          onChange: setQ
         }),
         h(
           KBUI.Btn,
@@ -3408,5 +4516,946 @@ var KBViews = (function () {
     );
   }
 
-  return { Sources: Sources, Notes: Notes, Lines: Lines, Search: Search };
+  // ---------- 待处理视图 ----------
+  // 证据区自己拉一次 GET .../verify：列表里的 verify 可能是几分钟前的，
+  // 放行前要看到最新的缺页 / 重复扫描；拉不到就退回列表里已有的结果。
+  function PendingEvidence(props) {
+    var batch = props.batch;
+    var book = props.book;
+    var res = KBUI.useAsync(
+      function () {
+        return PendingQueue.verify(batch.id, book.doc_id).then(
+          function (data) {
+            var record =
+              data && data.verify ? data.verify : data && data.ok !== undefined ? data : null;
+            if (!record) return book.verify || null;
+            return record;
+          },
+          function (err) {
+            if (book.verify) return book.verify;
+            throw err;
+          }
+        );
+      },
+      [batch.id, String(book.doc_id || ''), String((book.verify && book.verify.checked_at) || '')]
+    );
+
+    var verify = res.data || null;
+    var findings = pendingVerifyFindings(verify);
+    var hard = findings.filter(function (f) {
+      return !f.waivable;
+    });
+    var waivable = findings.filter(function (f) {
+      return f.waivable;
+    });
+
+    function findingList(list) {
+      if (!list.length) {
+        return h('div', { className: 'kbx-muted' }, t('pending.evidence.none', '无'));
+      }
+      return h(
+        'ul',
+        { className: 'kbx-pending-findings' },
+        list.map(function (f) {
+          return h(
+            'li',
+            { key: f.id, className: 'kbx-pending-finding' },
+            h('span', { className: 'kbx-pending-findingtitle' }, f.title),
+            f.reason ? h('span', { className: 'kbx-pending-findingreason' }, f.reason) : null
+          );
+        })
+      );
+    }
+
+    var body;
+    if (res.loading) {
+      body = h(KBUI.Loading, { text: t('pending.evidence.loading', '正在读取自检结果…') });
+    } else if (res.error) {
+      body = h(KBUI.ErrorBox, { error: res.error, onRetry: res.reload });
+    } else if (!verify) {
+      body = h('div', { className: 'kbx-muted' }, t('pending.book.verifyNone', '还没自检'));
+    } else {
+      body = h(
+        'div',
+        null,
+        h(
+          'div',
+          { className: 'kbx-pending-evidencehead' },
+          h(
+            KBUI.Tag,
+            { kind: verify.ok === false ? 'err' : 'brand' },
+            verify.ok === false
+              ? t('pending.book.verifyFail', '自检未通过')
+              : t('pending.book.verifyOk', '自检通过')
+          ),
+          verify.checked_at
+            ? h(
+                'span',
+                { className: 'kbx-muted kbx-mono' },
+                tmpl(t('pending.evidence.checked', '自检时间：{time}'), {
+                  time: fmtTime(verify.checked_at)
+                })
+              )
+            : null,
+          verify.expected_pages !== undefined
+            ? h(
+                'span',
+                { className: 'kbx-muted' },
+                tmpl(t('pending.evidence.pages', '页标记：{markers} / 期望 {expected}'), {
+                  markers: verify.markers === undefined ? '—' : verify.markers,
+                  expected: verify.expected_pages
+                })
+              )
+            : null
+        ),
+        h(
+          'div',
+          { className: 'kbx-pending-evidencegroup' },
+          h(
+            'div',
+            { className: 'kbx-pending-grouptitle' },
+            t('pending.evidence.hardTitle', '硬项（必须修）')
+          ),
+          findingList(hard)
+        ),
+        h(
+          'div',
+          { className: 'kbx-pending-evidencegroup' },
+          h(
+            'div',
+            { className: 'kbx-pending-grouptitle' },
+            t('pending.evidence.waivableTitle', '可豁免项')
+          ),
+          findingList(waivable)
+        ),
+        findings.length
+          ? null
+          : h(
+              'div',
+              { className: 'kbx-pending-allgood' },
+              t('pending.evidence.empty', '没有 finding：自检没有发现问题，直接归档即可。')
+            )
+      );
+    }
+
+    return h(
+      'div',
+      { className: 'kbx-pending-evidence' },
+      h(
+        'div',
+        { className: 'kbx-pending-evidencebar' },
+        h('span', { className: 'kbx-pending-label' }, t('pending.evidence.title', '自检证据')),
+        h('span', { className: 'kbx-spacer' }),
+        h(
+          KBUI.Btn,
+          { size: 'sm', kind: 'ghost', icon: 'refresh', loading: res.loading, onClick: res.reload },
+          t('pending.evidence.retry', '重新读取')
+        )
+      ),
+      body
+    );
+  }
+
+  function Pending(props) {
+    var snap = usePending();
+    var rows = snap.rows || [];
+    var details = snap.details || {};
+    var detailErrors = snap.detailErrors || {};
+    var attention = rows.filter(pendingNeedsAttention);
+    var historyRows = rows.filter(pendingIsHistory);
+
+    // 一次只开一个表单 / 一份证据：行数多的时候全开会把页面撑爆。
+    var formKeyHook = useState(null);
+    var formKey = formKeyHook[0];
+    var setFormKey = formKeyHook[1];
+    var reasonHook = useState('');
+    var reason = reasonHook[0];
+    var setReason = reasonHook[1];
+    var byHook = useState(t('pending.release.byDefault', '本地用户'));
+    var by = byHook[0];
+    var setBy = byHook[1];
+    var waivedHook = useState([]);
+    var waived = waivedHook[0];
+    var setWaived = waivedHook[1];
+    var overrideHook = useState(false);
+    var overrideOn = overrideHook[0];
+    var setOverrideOn = overrideHook[1];
+    var ackHook = useState('');
+    var ack = ackHook[0];
+    var setAck = ackHook[1];
+    var formErrHook = useState('');
+    var formErr = formErrHook[0];
+    var setFormErr = formErrHook[1];
+    var busyHook = useState(null);
+    var busyKey = busyHook[0];
+    var setBusyKey = busyHook[1];
+    var evidenceHook = useState(null);
+    var evidenceKey = evidenceHook[0];
+    var setEvidenceKey = evidenceHook[1];
+    var reopenHook = useState(null);
+    var reopenBusy = reopenHook[0];
+    var setReopenBusy = reopenHook[1];
+    var historyHook = useState(false);
+    var showHistory = historyHook[0];
+    var setShowHistory = historyHook[1];
+
+    useEffect(
+      function () {
+        OcrBatches.setHost(props.host);
+      },
+      [props.host]
+    );
+
+    function rowKey(batch, book) {
+      return batch.id + '|' + String(book.doc_id || book.slug || '');
+    }
+
+    function bookTitle(book) {
+      return String(book.title || book.slug || book.doc_id || '');
+    }
+
+    function openReleaseForm(batch, book) {
+      setFormKey(rowKey(batch, book));
+      setReason('');
+      setBy(t('pending.release.byDefault', '本地用户'));
+      setWaived([]);
+      setOverrideOn(false);
+      setAck('');
+      setFormErr('');
+    }
+
+    function toggleWaived(id) {
+      var next = waived.slice();
+      var i = next.indexOf(id);
+      if (i >= 0) next.splice(i, 1);
+      else next.push(id);
+      setWaived(next);
+    }
+
+    function submitRelease(batch, book) {
+      var text = String(reason || '').trim();
+      if (!text) {
+        setFormErr(t('pending.release.reasonRequired', '请填写放行理由'));
+        return;
+      }
+      var findings = pendingVerifyFindings(book.verify);
+      var blocking = findings.filter(function (f) {
+        return f.blocking;
+      });
+      var missing = blocking.filter(function (f) {
+        return waived.indexOf(f.id) < 0;
+      });
+      if (missing.length) {
+        setFormErr(
+          tmpl(t('pending.release.missing', '还有 {n} 个阻塞项没有勾选：{list}'), {
+            n: missing.length,
+            list: missing
+              .map(function (f) {
+                return f.title;
+              })
+              .join('、')
+          })
+        );
+        return;
+      }
+      var hard = blocking.filter(function (f) {
+        return !f.waivable;
+      });
+      var hardSelected = hard.filter(function (f) {
+        return waived.indexOf(f.id) >= 0;
+      });
+      var phrase = t('pending.release.ackPhrase', '我接受结构缺陷');
+      if (hardSelected.length && String(ack || '').trim() !== phrase) {
+        setFormErr(
+          tmpl(t('pending.release.ackRequired', '接受结构硬项需要输入：{phrase}'), {
+            phrase: phrase
+          })
+        );
+        return;
+      }
+      var key = rowKey(batch, book);
+      setFormErr('');
+      setBusyKey(key);
+      PendingQueue.release(batch.id, book.doc_id, {
+        reason: text,
+        waived: waived.slice(),
+        by: String(by || '').trim() || t('pending.release.byDefault', '本地用户'),
+        override: hardSelected.length > 0,
+        acknowledge: hardSelected.length ? String(ack || '').trim() : ''
+      }).then(
+        function () {
+          setBusyKey(null);
+          setFormKey(null);
+          setReason('');
+          toast(
+            'ok',
+            tmpl(t('pending.release.ok', '已放行并归档：{title}'), { title: bookTitle(book) })
+          );
+        },
+        function (err) {
+          setBusyKey(null);
+          var archiveStage = !!(err && err.kbStage === 'archive');
+          var text2 = tmpl(
+            t(
+              archiveStage ? 'pending.release.archiveFail' : 'pending.release.fail',
+              archiveStage ? '已放行，但归档失败：{msg}' : '放行失败：{msg}'
+            ),
+            { msg: (err && err.message) || String(err) }
+          );
+          setFormErr(text2);
+          toast('err', text2);
+        }
+      );
+    }
+
+    function doReopen(batch) {
+      if (batch.state !== 'done') return;
+      setReopenBusy(batch.id);
+      PendingQueue.reopen(batch.id).then(
+        function () {
+          setReopenBusy(null);
+          toast(
+            'ok',
+            tmpl(t('pending.reopen.ok', '已重开阶段 2：{id}'), { id: batch.id })
+          );
+        },
+        function (err) {
+          setReopenBusy(null);
+          toast(
+            'err',
+            tmpl(t('pending.reopen.fail', '重开阶段 2 失败：{msg}'), {
+              msg: (err && err.message) || String(err)
+            })
+          );
+        }
+      );
+    }
+
+    function renderFindingCheck(finding) {
+      var checked = waived.indexOf(finding.id) >= 0;
+      var locked = !finding.waivable && !overrideOn;
+      return h(
+        'label',
+        {
+          key: finding.id,
+          className: KBUI.cls('kbx-pending-check', locked && 'is-disabled'),
+          title: finding.reason || ''
+        },
+        h('input', {
+          type: 'checkbox',
+          checked: checked,
+          disabled: locked,
+          onChange: function () {
+            if (!locked) toggleWaived(finding.id);
+          }
+        }),
+        h('span', { className: 'kbx-pending-checktext' }, finding.title),
+        finding.reason
+          ? h('span', { className: 'kbx-pending-checkreason kbx-muted' }, finding.reason)
+          : null
+      );
+    }
+
+    function renderReleaseForm(batch, book) {
+      var findings = pendingVerifyFindings(book.verify);
+      var blocking = findings.filter(function (f) {
+        return f.blocking;
+      });
+      var hard = blocking.filter(function (f) {
+        return !f.waivable;
+      });
+      var hardSelected = hard.filter(function (f) {
+        return waived.indexOf(f.id) >= 0;
+      });
+      var missing = blocking.filter(function (f) {
+        return waived.indexOf(f.id) < 0;
+      });
+      var phrase = t('pending.release.ackPhrase', '我接受结构缺陷');
+      var ackOk = !hardSelected.length || String(ack || '').trim() === phrase;
+      var ready = !!String(reason || '').trim() && !missing.length && ackOk;
+      var key = rowKey(batch, book);
+
+      function setOverride(on) {
+        setOverrideOn(on);
+        if (!on) {
+          // 关掉 override 时把已勾选的硬项一并撤掉，避免留下看不见的豁免。
+          setWaived(
+            waived.filter(function (id) {
+              var hit = findings.filter(function (f) {
+                return f.id === id;
+              })[0];
+              return !hit || hit.waivable;
+            })
+          );
+        }
+      }
+
+      return h(
+        'div',
+        { className: 'kbx-pending-form' },
+        h(
+          'div',
+          { className: 'kbx-pending-formtitle' },
+          tmpl(t('pending.release.title', '放行并归档：{title}'), { title: bookTitle(book) })
+        ),
+        h(
+          'p',
+          { className: 'kbx-pending-hint' },
+          t(
+            'pending.release.hint',
+            '放行只针对这一次归档：理由与豁免项会记进批次事件；下次重开阶段 2 仍会重新自检。'
+          )
+        ),
+        h(
+          KBUI.Field,
+          {
+            label: t('pending.release.reason', '放行理由'),
+            required: true,
+            error: formErr || undefined
+          },
+          h(KBUI.Textarea, {
+            value: reason,
+            rows: 3,
+            placeholder: t(
+              'pending.release.reasonPlaceholder',
+              '例如：缺页是原书装订问题，正文已人工看过'
+            ),
+            onChange: function (value) {
+              setReason(value);
+            }
+          })
+        ),
+        h(
+          KBUI.Field,
+          { label: t('pending.release.by', '操作人') },
+          h(KBUI.Input, {
+            value: by,
+            onChange: function (value) {
+              setBy(value);
+            }
+          })
+        ),
+        findings.length
+          ? h(
+              'div',
+              { className: 'kbx-pending-checks' },
+              h(
+                'div',
+                { className: 'kbx-pending-grouptitle' },
+                t('pending.release.waived', '勾选要豁免的 finding')
+              ),
+              findings.map(renderFindingCheck)
+            )
+          : h(
+              'div',
+              { className: 'kbx-muted' },
+              t('pending.release.noWaivable', '没有可豁免的 finding')
+            ),
+        hard.length
+          ? h(
+              'div',
+              { className: 'kbx-pending-override' },
+              h(
+                'label',
+                { className: 'kbx-pending-check' },
+                h('input', {
+                  type: 'checkbox',
+                  checked: overrideOn,
+                  onChange: function (event) {
+                    setOverride(!!event.target.checked);
+                  }
+                }),
+                h(
+                  'span',
+                  { className: 'kbx-pending-checktext' },
+                  t('pending.release.override', '仍要归档（接受结构缺陷）')
+                )
+              ),
+              h(
+                'p',
+                { className: 'kbx-pending-hint' },
+                t(
+                  'pending.release.overrideHint',
+                  '结构硬项默认不能放行；勾选后需逐条勾选硬项并输入确认语，归档会标记为“不完整”，原 PDF 与运行目录保留。'
+                )
+              ),
+              overrideOn
+                ? h(
+                    KBUI.Field,
+                    { label: t('pending.release.ack', '确认语') },
+                    h(KBUI.Input, {
+                      value: ack,
+                      placeholder: phrase,
+                      onChange: function (value) {
+                        setAck(value);
+                      }
+                    })
+                  )
+                : null
+            )
+          : null,
+        missing.length
+          ? h(
+              'div',
+              { className: 'kbx-pending-formerr' },
+              tmpl(t('pending.release.missing', '还有 {n} 个阻塞项没有勾选：{list}'), {
+                n: missing.length,
+                list: missing
+                  .map(function (f) {
+                    return f.title;
+                  })
+                  .join('、')
+              })
+            )
+          : null,
+        h(
+          'div',
+          { className: 'kbx-form-actions' },
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'ghost',
+              disabled: busyKey === key,
+              onClick: function () {
+                setFormKey(null);
+              }
+            },
+            t('pending.release.cancel', '取消放行')
+          ),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'primary',
+              icon: 'check',
+              loading: busyKey === key,
+              disabled: busyKey === key || !ready,
+              onClick: function () {
+                submitRelease(batch, book);
+              }
+            },
+            busyKey === key
+              ? t('pending.release.busy', '正在归档…')
+              : t('pending.release.submit', '确认放行并归档')
+          )
+        )
+      );
+    }
+
+    function renderBook(batch, book) {
+      var key = rowKey(batch, book);
+      var title = bookTitle(book);
+      var status = book.status || 'pending';
+      var verify = book.verify || null;
+      var findings = pendingVerifyFindings(verify);
+      var blocking = findings.filter(function (f) {
+        return f.blocking;
+      });
+      var hard = findings.filter(function (f) {
+        return !f.waivable;
+      });
+      var canRelease = pendingCanRelease(book);
+      var evidenceOpen = evidenceKey === key;
+      var formOpen = formKey === key;
+      return h(
+        'article',
+        { key: key, className: KBUI.cls('kbx-pending-book', status === 'archived' && 'is-archived') },
+        h(
+          'div',
+          { className: 'kbx-pending-bookhead' },
+          h('span', { className: 'kbx-pending-booktitle', title: title }, title),
+          h(
+            KBUI.Tag,
+            {
+              kind:
+                status === 'parked'
+                  ? 'warn'
+                  : status === 'failed'
+                    ? 'err'
+                    : status === 'ocr_done'
+                      ? 'brand'
+                      : null
+            },
+            pendingStatusLabel(status)
+          ),
+          verify
+            ? h(
+                KBUI.Tag,
+                { kind: verify.ok === false ? 'err' : 'brand' },
+                verify.ok === false
+                  ? t('pending.book.verifyFail', '自检未通过')
+                  : t('pending.book.verifyOk', '自检通过')
+              )
+            : h(KBUI.Tag, { kind: null }, t('pending.book.verifyNone', '还没自检')),
+          h('span', { className: 'kbx-spacer' }),
+          h('span', { className: 'kbx-pending-bookid kbx-mono' }, String(book.doc_id || ''))
+        ),
+        status === 'parked'
+          ? h(
+              'div',
+              { className: 'kbx-pending-park' },
+              h('span', { className: 'kbx-pending-label' }, t('pending.book.park', '搁置原因')),
+              h(
+                'span',
+                { className: 'kbx-pending-parktext' },
+                book.park_reason || t('pending.book.noPark', '没有记录原因')
+              )
+            )
+          : null,
+        blocking.length
+          ? h(
+              'div',
+              { className: 'kbx-pending-blocking' },
+              h(
+                KBUI.Tag,
+                { kind: hard.length ? 'err' : 'warn' },
+                hard.length
+                  ? t('pending.book.blocking', '硬项')
+                  : t('pending.book.waivable', '可豁免')
+              ),
+              h(
+                'span',
+                { className: 'kbx-pending-blockingtext' },
+                blocking
+                  .map(function (f) {
+                    return f.title;
+                  })
+                  .join(' · ') +
+                  (blocking.length > 2
+                    ? ' · ' + tmpl(t('pending.book.more', '还有 {n} 项'), { n: blocking.length - 2 })
+                    : '')
+              )
+            )
+          : null,
+        h(
+          'div',
+          { className: 'kbx-pending-bookactions' },
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'ghost',
+              icon: 'eye',
+              onClick: function () {
+                setEvidenceKey(evidenceOpen ? null : key);
+              }
+            },
+            evidenceOpen
+              ? t('pending.book.hideEvidence', '收起证据')
+              : t('pending.book.evidence', '查看证据')
+          ),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'primary',
+              icon: 'check',
+              disabled: !canRelease,
+              title: canRelease
+                ? undefined
+                : status === 'archived'
+                  ? t('pending.book.archived', '已归档')
+                  : pendingStatusLabel(status),
+              onClick: function () {
+                if (formOpen) setFormKey(null);
+                else openReleaseForm(batch, book);
+              }
+            },
+            t('pending.book.release', '放行并归档')
+          ),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'ghost',
+              icon: 'refresh',
+              disabled: batch.state !== 'done',
+              title:
+                batch.state !== 'done'
+                  ? t('pending.reopen.onlyDone', '只有已完成（done）的批次可以重开阶段 2')
+                  : undefined,
+              loading: reopenBusy === batch.id,
+              onClick: function () {
+                doReopen(batch);
+              }
+            },
+            t('pending.book.reopen', '重开阶段 2')
+          ),
+          batch.stage2_session_id
+            ? h(
+                KBUI.Btn,
+                {
+                  size: 'sm',
+                  kind: 'ghost',
+                  icon: 'external',
+                  onClick: function () {
+                    OcrBatches.openSession(batch.stage2_session_id);
+                  }
+                },
+                t('pending.book.openStage2', '打开阶段 2')
+              )
+            : null
+        ),
+        evidenceOpen ? h(PendingEvidence, { batch: batch, book: book }) : null,
+        formOpen ? renderReleaseForm(batch, book) : null
+      );
+    }
+
+    function renderBatch(batch) {
+      var detail = details[batch.id] || null;
+      var detailErr = detailErrors[batch.id] || null;
+      var books = (detail && detail.books) || [];
+      var active = books
+        .filter(function (b) {
+          return b && b.status !== 'archived';
+        })
+        .sort(function (a, b) {
+          return pendingStatusOrder(a) - pendingStatusOrder(b);
+        });
+      var archivedBooks = books.length - active.length;
+      var counts = pendingCounts(batch);
+      var stateLabel =
+        batch.state === 'needs_human'
+          ? t('pending.state.needs_human', '待人工')
+          : t('pending.state.done', '已完成');
+      return h(
+        'section',
+        { key: batch.id, className: 'kbx-pending-batch' },
+        h(
+          'header',
+          { className: 'kbx-pending-batchhead' },
+          h('span', { className: 'kbx-pending-batchtitle' }, t('pending.batch.detail', '批次详情')),
+          h(KBUI.Tag, { kind: batch.state === 'needs_human' ? 'warn' : 'brand' }, stateLabel),
+          h(
+            'span',
+            { className: 'kbx-pending-batchmeta' },
+            tmpl(t('pending.batch.counts', '共 {total} 本 · 已归档 {archived} · 待处理 {pending}'), {
+              total: batch.count || 0,
+              archived: counts.archived || 0,
+              pending: pendingCountOf(batch)
+            }),
+            counts.parked
+              ? h(
+                  'span',
+                  { className: 'kbx-pending-batchpill' },
+                  tmpl(t('pending.count.parked', '{n} 本搁置'), { n: counts.parked })
+                )
+              : null,
+            counts.ocr_done
+              ? h(
+                  'span',
+                  { className: 'kbx-pending-batchpill' },
+                  tmpl(t('pending.count.ocrDone', '{n} 本待归档'), { n: counts.ocr_done })
+                )
+              : null
+          ),
+          h('span', { className: 'kbx-spacer' }),
+          h('span', { className: 'kbx-pending-batchid kbx-mono' }, String(batch.id)),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'ghost',
+              icon: 'refresh',
+              onClick: function () {
+                PendingQueue.refresh();
+              }
+            },
+            t('pending.refresh', '刷新')
+          )
+        ),
+        batch.error
+          ? h(
+              'div',
+              { className: 'kbx-alert kbx-alert-danger' },
+              h('div', { className: 'kbx-alert-body' }, String(batch.error))
+            )
+          : null,
+        !detail && detailErr
+          ? h(
+              'div',
+              { className: 'kbx-alert kbx-alert-danger' },
+              h(
+                'div',
+                { className: 'kbx-alert-body' },
+                tmpl(t('pending.detailFail', '读不到批次详情：{msg}'), {
+                  msg: (detailErr && detailErr.message) || String(detailErr)
+                })
+              ),
+              h(
+                KBUI.Btn,
+                {
+                  size: 'sm',
+                  kind: 'ghost',
+                  icon: 'refresh',
+                  onClick: function () {
+                    PendingQueue.refresh();
+                  }
+                },
+                t('action.retry', '重试')
+              )
+            )
+          : null,
+        !detail && !detailErr
+          ? h(
+              'div',
+              { className: 'kbx-pending-loading kbx-muted' },
+              t('pending.book.booksLoading', '正在读取书目…')
+            )
+          : null,
+        active.map(function (book) {
+          return renderBook(batch, book);
+        }),
+        archivedBooks > 0
+          ? h(
+              'div',
+              { className: 'kbx-pending-archivednote kbx-muted' },
+              tmpl(t('pending.batch.archived', '{n} 本已归档'), { n: archivedBooks })
+            )
+          : null,
+        detail && !active.length
+          ? h(
+              'div',
+              { className: 'kbx-pending-archivednote kbx-muted' },
+              t('pending.book.allArchived', '这本书已经归档。')
+            )
+          : null
+      );
+    }
+
+    var historyBlock = historyRows.length
+      ? h(
+          'section',
+          { className: 'kbx-pending-history' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'kbx-pending-historyhead',
+              onClick: function () {
+                setShowHistory(!showHistory);
+              }
+            },
+            h(KBUI.Icon, { name: 'chevron', size: 14 }),
+            h(
+              'span',
+              { className: 'kbx-pending-historytitle' },
+              t('pending.history', '历史批次（已归档）')
+            ),
+            h(
+              'span',
+              { className: 'kbx-muted' },
+              tmpl(t('pending.history.count', '{n} 个批次'), { n: historyRows.length })
+            ),
+            h('span', { className: 'kbx-spacer' }),
+            h(
+              'span',
+              { className: 'kbx-muted' },
+              showHistory
+                ? t('pending.history.hide', '收起历史')
+                : t('pending.history.show', '展开历史')
+            )
+          ),
+          showHistory
+            ? historyRows.map(function (batch) {
+                var counts = pendingCounts(batch);
+                return h(
+                  'div',
+                  { key: batch.id, className: 'kbx-pending-historyrow' },
+                  h('span', { className: 'kbx-pending-batchid kbx-mono' }, String(batch.id)),
+                  h(
+                    'span',
+                    { className: 'kbx-muted' },
+                    tmpl(
+                      t('pending.batch.counts', '共 {total} 本 · 已归档 {archived} · 待处理 {pending}'),
+                      {
+                        total: batch.count || 0,
+                        archived: counts.archived || 0,
+                        pending: pendingCountOf(batch)
+                      }
+                    )
+                  ),
+                  h(
+                    'span',
+                    { className: 'kbx-muted kbx-mono' },
+                    fmtTime(batch.updated_at)
+                  )
+                );
+              })
+            : null
+        )
+      : null;
+
+    return h(
+      'div',
+      { className: 'kbx kbx-pending' },
+      h(
+        'div',
+        { className: 'kbx-pending-head' },
+        h(
+          'div',
+          { className: 'kbx-pending-heading' },
+          h('h2', { className: 'kbx-pending-title' }, t('pending.title', '待处理')),
+          h(
+            'p',
+            { className: 'kbx-pending-sub' },
+            t(
+              'pending.subtitle',
+              '阶段 2 搁置的书需要人给结论：放行并归档，或重开阶段 2 再跑一遍。'
+            )
+          )
+        ),
+        h(
+          'div',
+          { className: 'kbx-pending-headmeta' },
+          snap.at
+            ? h(
+                'span',
+                { className: 'kbx-muted kbx-mono' },
+                tmpl(t('pending.updated', '更新于 {time}'), { time: fmtTime(snap.at) })
+              )
+            : null,
+          h('span', { className: 'kbx-muted' }, t('pending.poll', '每 4 秒自动刷新')),
+          h(
+            KBUI.Btn,
+            {
+              size: 'sm',
+              kind: 'ghost',
+              icon: 'refresh',
+              onClick: function () {
+                PendingQueue.refresh();
+              }
+            },
+            t('pending.refresh', '刷新')
+          )
+        )
+      ),
+      snap.error && !rows.length
+        ? h(KBUI.ErrorBox, {
+            error: snap.error,
+            onRetry: function () {
+              PendingQueue.refresh();
+            }
+          })
+        : null,
+      !snap.loaded && !rows.length ? h(KBUI.Loading, { text: t('state.loading', '加载中…') }) : null,
+      snap.loaded && !attention.length
+        ? h(KBUI.Empty, {
+            icon: 'check',
+            title: t('pending.empty', '没有待处理的批次'),
+            desc: t(
+              'pending.emptyDesc',
+              '阶段 2 搁置（parked）或识别完成还没归档的书，会汇总到这里。'
+            )
+          })
+        : null,
+      attention.map(renderBatch),
+      historyBlock
+    );
+  }
+
+  // useOcrBatches 也要导出：面板顶栏要能显示「批量 OCR 47%」的常驻入口，
+  // 否则用户切到别的页就看不到后台跑到哪了。
+  return { Sources: Sources, Notes: Notes, Lines: Lines, Search: Search, OcrBatches: OcrBatches, useOcrBatches: useOcrBatches, Pending: Pending, PendingQueue: PendingQueue, usePending: usePending };
 })();

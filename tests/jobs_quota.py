@@ -296,6 +296,24 @@ def test_quota_usage_and_prune():
               and os.path.exists(os.path.join(col.sources_dir, "a.md"))
               and os.path.exists(col.index_path))
 
+        # empty_trash：不等 TTL；被删资料库的整目录进了 trash 之后，
+        # 里面的 originals/ 与 index.sqlite 也必须真的被删掉（否则回收站只进不出）。
+        gone = os.path.join(trash, "20260101-000000-collection-gone")
+        write_file(os.path.join(gone, "originals", "x.pdf"), 120)
+        write_file(os.path.join(gone, "index.sqlite"), 80)
+        write_file(os.path.join(gone, "catalogue", "00_INDEX.md"), 20)
+        total_before = quota.usage(store)["total"]
+        emptied = quota.prune(store, empty_trash=True)
+        after = quota.usage(store)
+        check("empty_trash 连被删资料库的 originals 一起清",
+              not os.path.isdir(gone), os.listdir(trash) if os.path.isdir(trash) else "gone")
+        check("empty_trash freed_bytes 与用量减少一致",
+              emptied["freed_bytes"] == total_before - after["total"],
+              "%s vs %s" % (emptied["freed_bytes"], total_before - after["total"]))
+        check("empty_trash 不动 live originals",
+              os.path.exists(os.path.join(col.path, "originals", "book.pdf")))
+        check("empty_trash 之后回收站为空", after["trash"] == 0, str(after["trash"]))
+
 
 # ---------------------------------------------------------------- db
 DOC_SQL = (
@@ -636,10 +654,12 @@ def test_embed_cache_prune():
         db.close()
 
 
-def test_trash_ttl_follows_delete_time():
-    """P2-09：trash TTL 按「删除时间」算，新删的大目录不能因内部文件旧而立刻过期。"""
-    from kb import service as service_mod
+def test_legacy_trash_ttl():
+    """旧回收站 TTL 按顶层目录的 mtime 算（P24：新删除已不产生 trash 条目）。
 
+    目录内部可能还留着几十天前的旧文件；如果按内部文件算，一个刚删的库会被
+    立刻清掉，所以只看顶层目录的 mtime。
+    """
     with tempfile.TemporaryDirectory() as tmp:
         store, col = _make_store(tmp)
         col.db.close()
@@ -661,17 +681,9 @@ def test_trash_ttl_follows_delete_time():
         os.utime(moved, (old, old))
         second = quota.prune(store, keep_ocr=True)
         check(
-            "P2-09 目录删除时间到期后清理",
+            "P2-09 旧回收站目录到期后清理",
             not os.path.exists(moved) and second["freed_bytes"] >= 40,
             second,
-        )
-        stamp_probe = os.path.join(tmp, "stamp.bin")
-        write_file(stamp_probe, 4, mtime=old)
-        service_mod._stamp_trash_time(stamp_probe)
-        check(
-            "P2-09 _stamp_trash_time 刷新删除时间",
-            abs(os.path.getmtime(stamp_probe) - time.time()) < 5,
-            os.path.getmtime(stamp_probe),
         )
 
 
@@ -878,7 +890,7 @@ def main():
     test_registry_high_version_guard()
     test_error_code_contract()
     test_embed_cache_prune()
-    test_trash_ttl_follows_delete_time()
+    test_legacy_trash_ttl()
     test_embedding_base_url_per_collection()
     test_ocr_writeback_lock()
     test_p2_11_daemon_helpers()

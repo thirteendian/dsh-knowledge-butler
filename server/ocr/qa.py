@@ -22,9 +22,12 @@ PAGE_ANY_RE = re.compile(r"〔p\.(\d+)〕|〔p\.\?\?/pdf\.(\d+)〕")
 ANCHOR_LINE_PREFIX = "> 🎼"
 APPENDIX_TITLE = "## 附录：谱例页码索引"
 
+# 引用号只接受紧贴的 ``2.31`` / ``2-31``；不要跨空格或换行合并。
+# 真实书里 ``Figure 2. 31`` 常是「图 2 + 段号 31」或「Figure 29…57」的
+# 目录式省略，旧正则会把它们拼成 fig-2.31 / fig-29.57，制造假未解析。
 REF_RE = re.compile(
-    r"(?i:(?:see |cf\. |见)?\s*(?:ex\.|exs?\.|examples?|example|figures?|figure|谱例)\s*)"
-    r"(\d{1,3}|[IVXLC]+)\s*(?:([.\-–])\s*(\d{1,3}))?"
+    r"(?i:(?:see |cf\. |见)?[ \t]*(?:ex\.|exs?\.|examples?|example|figures?|figure|谱例)[ \t]*)"
+    r"(\d{1,3}|[IVXLC]+)(?:([.\-–])(\d{1,3}))?"
     r"(?:\(?([a-zA-Z])\)?)?(?![A-Za-z])"
 )
 
@@ -138,15 +141,31 @@ def _resolve_refs(refs: List[Tuple[str, str]], anchors: List[Dict[str, Any]]) ->
     return resolved, unresolved
 
 
-def _count_noise(body: str) -> int:
+def _count_noise(body: str, music_pages: Optional[set] = None) -> int:
+    """统计可疑噪声行。
+
+    ``music_pages`` 里的书页是谱例/图表密集页：帕蒂门托数字低音本来就会
+    出现大量裸数字与 ``b ♭`` 记号，不能按普通正文的噪声算。当前页的裸页
+    码（``24``）也一律跳过，不要求 OCR 删掉印刷页码。
+    """
     noise = 0
+    music_pages = music_pages or set()
+    current_page: Optional[int] = None
     for line in body.splitlines():
-        if not line.strip():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        m = PAGE_MARKER_RE.search(line)
+        if m:
+            current_page = int(m.group(1))
+        if current_page is not None and stripped == str(current_page):
             continue
         short = len(line) < 80
         if re.search(r"==+", line) or "e • le" in line:
             noise += 1
         elif short and re.fullmatch(r"[\d#b♭♯\s]+", line):
+            if current_page in music_pages:
+                continue
             noise += 1
         elif short and re.search(r"\b[a-z]{1,2}\.[a-z]{1,2}\b", line) \
                 and not _ABBREV_RE.search(line):
@@ -188,13 +207,34 @@ def run_qa(md: str, anchors: Optional[List[Dict[str, Any]]] = None,
     known = [int(x) for x in PAGE_MARKER_RE.findall(text)]
     unknown_pages = [int(x) for x in PAGE_UNKNOWN_RE.findall(text)]
     total_markers = len(known) + len(unknown_pages)
-    expected = int(pdf_pages or len(page_map) or 0)
-    ok1 = expected > 0 and total_markers == expected
+    book_pages: List[int] = []
+    for row in page_map:
+        bp = row.get("book_page")
+        if bp is None:
+            continue
+        try:
+            book_pages.append(int(bp))
+        except (TypeError, ValueError):
+            continue
+    book_pages = sorted(set(book_pages))
+    # 跨页扫描/书页偏移时，书页数才是页标的预期；PDF 页数只在没有页映射时兜底。
+    # 没有书页号的页（封面、罗马数字前言、JSTOR 外壳）也会各落一个
+    # 〔p.??/pdf.N〕页标，必须计入预期，否则已知页 + 未知页永远对不上。
+    unknown_slots = sum(1 for row in page_map if row.get("book_page") is None)
+    if book_pages:
+        expected = len(book_pages) + unknown_slots
+    else:
+        expected = int(pdf_pages or len(page_map) or 0)
+    known_set = set(book_pages)
+    duplicate_markers = (len(known) != len(set(known))
+                         or len(unknown_pages) != len(set(unknown_pages)))
+    ok1 = expected > 0 and total_markers == expected and not duplicate_markers
     checks = [_check(
         "page_conservation", "页数守恒", ok1,
         total_markers, expected,
-        f"页标 {total_markers}（已知 {len(known)} + 未知 {len(unknown_pages)}）/ PDF 页 {expected}"
-        + ("" if ok1 else "；必须相等"),
+        f"页标 {total_markers}（已知 {len(known)} + 未知 {len(unknown_pages)}，去重 {len(set(known)) + len(set(unknown_pages))}）/ 预期书页 {expected}"
+        + ("；必须相等" if total_markers != expected else "")
+        + ("；存在重复页标" if duplicate_markers else ""),
     )]
 
     # 2) 页码单调
@@ -231,7 +271,11 @@ def run_qa(md: str, anchors: Optional[List[Dict[str, Any]]] = None,
             pdf = None
             if pos < len(page_map):
                 pdf = int(page_map[pos].get("pdf_page") or 0)
-            if pdf not in allowed_jump_pdfs:
+            # 源书缺页（扫描本本身没有 148–273）会在页映射里整段缺失；
+            # 这种跳变可以解释。若中间页在 page_map 里存在，仍算装配错误。
+            gap = range(prev + 1, bp)
+            source_gap = bool(known_set) and not any(x in known_set for x in gap)
+            if pdf not in allowed_jump_pdfs and not source_gap:
                 monotonic_errors.append(f"p.{prev}->p.{bp} 无法用分段解释")
         prev = bp
     ok2 = not monotonic_errors
@@ -270,7 +314,13 @@ def run_qa(md: str, anchors: Optional[List[Dict[str, Any]]] = None,
     ))
 
     # 5) 噪声残留
-    noise = _count_noise(body)
+    music_pages = set()
+    for a in anchors:
+        try:
+            music_pages.add(int(a.get("page")))
+        except (TypeError, ValueError):
+            continue
+    noise = _count_noise(body, music_pages)
     ok5 = noise <= 9
     checks.append(_check(
         "noise_residue", "噪声残留", ok5,

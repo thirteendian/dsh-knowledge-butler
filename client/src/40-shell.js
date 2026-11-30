@@ -10,19 +10,54 @@ var KBShell = (function () { 'use strict';
 
   var h = React.createElement;
 
+  /**
+   * 从别处（对话页的「搜索」按钮）要求面板切到某个路由。
+   *
+   * 面板不一定已经挂载：`requestRoute` 会把请求记在 pending 里，
+   * App 自己的 effect 订阅 listener 并在挂载时取走，所以「先点按钮、后面板才打开」
+   * 也能落到搜索页。
+   */
+  var routeRequest = { pending: null, listeners: [] };
+  function requestRoute(name) {
+    if (!name) return;
+    routeRequest.pending = String(name);
+    for (var i = 0; i < routeRequest.listeners.length; i += 1) {
+      try {
+        routeRequest.listeners[i](routeRequest.pending);
+      } catch (err) {
+        /* 单个订阅者出错不影响别人 */
+      }
+    }
+  }
+  function consumeRoute() {
+    var value = routeRequest.pending;
+    routeRequest.pending = null;
+    return value;
+  }
+  function onRouteRequest(fn) {
+    if (typeof fn !== 'function') return function () {};
+    routeRequest.listeners.push(fn);
+    return function () {
+      var index = routeRequest.listeners.indexOf(fn);
+      if (index >= 0) routeRequest.listeners.splice(index, 1);
+    };
+  }
+
   // ---------- 常量 / 小工具 ----------
 
   var NAV = [
     { key: 'overview', label: '概览', icon: 'book' },
+    { key: 'pending', label: '待处理', icon: 'clock' },
     { key: 'sources', label: '资料', icon: 'doc' },
     { key: 'notes', label: '笔记', icon: 'note' },
     { key: 'lines', label: '学习线', icon: 'line' },
     { key: 'settings', label: '设置', icon: 'gear' }
   ];
 
-  var VIEW_LABEL = { Sources: '资料', Notes: '笔记', Lines: '学习线', Search: '搜索' };
+  var VIEW_LABEL = { Sources: '资料', Notes: '笔记', Lines: '学习线', Pending: '待处理', Search: '搜索' };
   var ROUTE_TITLE = {
     overview: '概览',
+    pending: '待处理',
     sources: '资料',
     notes: '笔记',
     lines: '学习线',
@@ -1492,7 +1527,7 @@ var KBShell = (function () { 'use strict';
           'DELETE',
           '/collections/' + encodeURIComponent(c.collection_id) + KBApi.qs({ store: storeId })
         );
-        UI.notify('ok', '已删除资料库 ' + (c.name || c.collection_id) + '（原件进了回收站，可恢复）');
+        UI.notify('ok', '已删除资料库 ' + (c.name || c.collection_id) + '（原件与笔记已从磁盘移除）');
         setDelTarget(null);
         // 顶部选择会自动回退到第一个资料库（currentCollection 的兜底），不用手动清
         props.onRefresh();
@@ -1647,7 +1682,7 @@ var KBShell = (function () { 'use strict';
                   icon: 'trash',
                   // 只剩一个资料库时不允许删：仓库至少要有一个
                   disabled: colls.length <= 1,
-                  title: colls.length <= 1 ? '这是最后一个资料库，不能删除' : '把资料库移入回收站',
+                  title: colls.length <= 1 ? '这是最后一个资料库，不能删除' : '永久删除这个资料库',
                   onClick: function () { setDelTarget(c); }
                 },
                 '删除'
@@ -1660,7 +1695,7 @@ var KBShell = (function () { 'use strict';
                   h(
                     'span',
                     null,
-                    '删除后整个资料库（含原件与笔记）会移入回收站，不会立刻消失。确定？'
+                    '删除后整个资料库（含 PDF 原件、笔记与索引）会从磁盘永久删除，无法恢复。确定？'
                   ),
                   h(
                     'div',
@@ -1668,7 +1703,7 @@ var KBShell = (function () { 'use strict';
                     h(
                       UI.Btn,
                       { size: 'sm', kind: 'danger', loading: delBusy, onClick: function () { removeCollection(c); } },
-                      '移入回收站'
+                      '永久删除'
                     ),
                     h(UI.Btn, { size: 'sm', onClick: function () { setDelTarget(null); } }, '取消')
                   )
@@ -2540,6 +2575,199 @@ var KBShell = (function () { 'use strict';
 
   // ---------- 设置 · 维护 ----------
 
+  // 字节数给人看：KB/MB 两位有效数字，够判断「谁占地方」。
+  function fmtBytes(value) {
+    var v = Number(value) || 0;
+    if (v < 1024) return v + ' B';
+    var units = ['KB', 'MB', 'GB', 'TB'];
+    var i = -1;
+    while (v >= 1024 && i < units.length - 1) {
+      v = v / 1024;
+      i += 1;
+    }
+    return (v >= 100 || i < 1 ? Math.round(v) : v.toFixed(1)) + ' ' + units[i];
+  }
+
+  // 存储：谁在占空间、能清掉多少。删除资料本身是就地永久删除，这里只清缓存与旧回收站。
+  function StorageSection(props) {
+    var UI = KBUI;
+    var storage = useFetch(
+      function () {
+        if (!props.daemonReady) return null;
+        return KBApi.req(
+          'GET',
+          '/storage' + (props.store ? KBApi.qs({ store: props.store }) : '')
+        );
+      },
+      [props.store, props.refreshTick, props.daemonReady]
+    );
+    var busyHook = React.useState(null);
+    var busy = busyHook[0];
+    var setBusy = busyHook[1];
+    var errHook = React.useState(null);
+    var err = errHook[0];
+    var setErr = errHook[1];
+    var confirmHook = React.useState(null);
+    var confirm = confirmHook[0];
+    var setConfirm = confirmHook[1];
+
+    var usage = storage.data || null;
+
+    function prune(emptyTrash) {
+      setConfirm(null);
+      setBusy(emptyTrash ? 'empty' : 'prune');
+      setErr(null);
+      var body = {};
+      if (props.store) body.store = props.store;
+      if (emptyTrash) body.empty_trash = true;
+      KBApi.req('POST', '/storage/prune', body).then(
+        function (res) {
+          setBusy(null);
+          var freed = (res && res.freed_bytes) || 0;
+          if (freed > 0) {
+            UI.notify(
+              'ok',
+              tmpl(t('storage.freed', '已释放 {size}'), { size: fmtBytes(freed) })
+            );
+          } else {
+            UI.notify('warn', t('storage.nothing', '没有可清理的空间'));
+          }
+          storage.reload();
+          if (props.onRefresh) props.onRefresh();
+        },
+        function (e) {
+          setBusy(null);
+          setErr(e);
+          UI.notify('err', errText(e));
+        }
+      );
+    }
+
+    var rows = usage
+      ? [
+          ['originals', t('storage.originals', 'PDF 原件')],
+          ['sources', t('storage.sources', '正文')],
+          ['notes', t('storage.notes', '笔记')],
+          ['catalogue', t('storage.catalogue', 'catalogue 目录')],
+          ['index', t('storage.index', '索引与向量')],
+          ['ocr', t('storage.ocr', 'OCR 中间产物')],
+          ['trash', t('storage.trash', '旧回收站（遗留）')]
+        ].map(function (row) {
+          return [row[1], fmtBytes(usage[row[0]])];
+        })
+      : [];
+
+    var body = null;
+    if (!props.daemonReady) {
+      body = h('p', { className: 'kb-muted' }, t('state.daemonDown', '知识管家服务未就绪'));
+    } else if (storage.error) {
+      body = h(
+        'div',
+        { className: 'kb-stack' },
+        h(UI.ErrorBox, { error: toError(storage.error), onRetry: storage.reload }),
+        err ? h(UI.ErrorBox, { error: toError(err) }) : null
+      );
+    } else if (!usage) {
+      body = h(UI.Loading, null);
+    } else {
+      body = h(
+        'div',
+        { className: 'kb-stack' },
+        h(UI.KV, {
+          items: [
+            [t('storage.total', '合计'), h('strong', null, fmtBytes(usage.total))]
+          ].concat(rows)
+        }),
+        err ? h(UI.ErrorBox, { error: toError(err) }) : null,
+        h(
+          'div',
+          { className: 'kb-row kb-row-wrap kb-row-gap' },
+          h(
+            UI.Btn,
+            {
+              kind: 'primary',
+              icon: 'trash',
+              loading: busy === 'prune',
+              disabled: !props.daemonReady || busy !== null,
+              title: t('storage.pruneHint', '清 14 天前的旧回收站条目、嵌入缓存、OCR 页图；PDF 原件与正文不会被动。'),
+              onClick: function () {
+                setConfirm('prune');
+              }
+            },
+            t('storage.prune', '清理可回收空间')
+          ),
+          h(
+            UI.Btn,
+            {
+              kind: 'ghost',
+              icon: 'trash',
+              loading: busy === 'empty',
+              disabled: !props.daemonReady || busy !== null || !usage.trash,
+              title: t('storage.emptyTrashHint', '旧版本删除留下的文件会被永久删除，无法恢复。'),
+              onClick: function () {
+                setConfirm('empty');
+              }
+            },
+            t('storage.emptyTrash', '清空旧回收站')
+          ),
+          h(
+            UI.Btn,
+            {
+              icon: 'refresh',
+              loading: storage.loading,
+              onClick: function () {
+                storage.reload();
+              }
+            },
+            t('storage.refresh', '刷新用量')
+          )
+        )
+      );
+    }
+
+    return h(
+      'div',
+      { className: 'kb-stack' },
+      h(
+        UI.Card,
+        {
+          title: t('storage.title', '存储与回收站'),
+          desc: t('storage.desc', '回收站里的书 14 天后才会被自动清理；想立刻腾出空间就手动清空。')
+        },
+        body
+      ),
+      confirm === 'prune'
+        ? h(UI.Confirm, {
+            title: t('storage.confirmPrune', '清理可回收空间'),
+            desc: t('storage.confirmPruneDesc', '会删除 14 天前的回收站条目、嵌入缓存与 OCR 页图；PDF 原件与正文不受影响。'),
+            okText: t('storage.prune', '清理可回收空间'),
+            loading: busy === 'prune',
+            onCancel: function () {
+              setConfirm(null);
+            },
+            onOk: function () {
+              prune(false);
+            }
+          })
+        : null,
+      confirm === 'empty'
+        ? h(UI.Confirm, {
+            title: t('storage.confirmEmpty', '清空回收站'),
+            desc: t('storage.confirmEmptyDesc', '回收站里的文件会被永久删除，之后无法恢复。'),
+            okText: t('storage.emptyTrash', '清空回收站'),
+            danger: true,
+            loading: busy === 'empty',
+            onCancel: function () {
+              setConfirm(null);
+            },
+            onOk: function () {
+              prune(true);
+            }
+          })
+        : null
+    );
+  }
+
   function MaintenanceSection(props) {
     var UI = KBUI;
     // 与「模型」区块共用同一条任务：谁都能看到进度，切走再回来也还在。
@@ -2856,7 +3084,8 @@ var KBShell = (function () { 'use strict';
       h(McpSection, props),
       h(ModelsSection, props),
       h(AgentSection, props),
-      h(MaintenanceSection, props)
+      h(MaintenanceSection, props),
+      h(StorageSection, props)
     );
   }
 
@@ -3034,6 +3263,35 @@ var KBShell = (function () { 'use strict';
         key: 'turnSuggest',
         label: t('agent.turnSuggest.label', '一轮结束时提示存笔记'),
         hint: t('agent.turnSuggest.hint', '本轮查过资料或引用了原文时，在回答下方提示「值得留成笔记吗」。')
+      },
+      {
+        key: 'ocrAgent',
+        label: t('ocr.agent.label', '自动开 OCR 阶段会话'),
+        hint: t(
+          'ocr.agent.hint',
+          '批量 OCR 时自动创建阶段 1（调规则）与阶段 2（复核归档）两个 harness 会话；关掉则只建批次，等人手动处理。'
+        )
+      },
+      {
+        key: 'ocrAutoOpen',
+        label: t('ocr.autoOpen.label', '会话建好自动切过去'),
+        hint: t('ocr.autoOpen.hint', '阶段会话创建后，面板自动跳到该会话，方便看着它跑。')
+      },
+      {
+        key: 'ocrAllowCodeEdit',
+        label: t('ocr.codeEdit.label', '允许阶段 1 修改 OCR 代码'),
+        hint: t(
+          'ocr.codeEdit.hint',
+          '只允许改 server/ocr/** 与 tests/ocr_core.py；daemon 验收门会再核一遍白名单与测试。关掉则阶段 1 只读诊断。'
+        )
+      },
+      {
+        key: 'ocrTeam',
+        label: t('ocr.team.label', 'OCR 阶段会话启用 Agent Teams'),
+        hint: t(
+          'ocr.team.hint',
+          '阶段 1/2 会话默认打开团队协作：可以把侦察、复核拆成共享任务分给子代理。阶段 2 的子代理同样没有 bash/网络；关掉则两个阶段都单会话执行。'
+        )
       }
     ];
 
@@ -3252,10 +3510,32 @@ var KBShell = (function () { 'use strict';
       if (UI && typeof UI.ensureStyles === 'function') UI.ensureStyles();
     }, []);
 
+    // OCR 批次：面板常驻订阅，会话建好后即使不在「资料」页也能自动切过去。
+    // （注意别写 KBData —— 那个名字从没定义过，typeof 一定是 undefined，订阅会静默失效。）
+    React.useEffect(function () {
+      if (typeof KBViews === 'undefined' || !KBViews.OcrBatches) return undefined;
+      KBViews.OcrBatches.setHost(props.host);
+      return KBViews.OcrBatches.subscribe(function () {});
+    }, [props.host]);
 
     var routeHook = React.useState('overview');
     var route = routeHook[0];
     var setRoute = routeHook[1];
+
+    // 后台批量 OCR 跑的时候顶栏常驻一个进度入口：不管在资料页还是笔记页都看得见。
+    var batchHook = KBViews.useOcrBatches();
+    // 待处理徽标：数量取自 /ocr/batches?all=1 的 pending_count；订阅常驻，
+    // 切到别的页也知道「还有几本书等人给结论」。
+    var pendingHook =
+      typeof KBViews.usePending === 'function' ? KBViews.usePending() : null;
+    var pendingCount = pendingHook ? Number(pendingHook.pending_count) || 0 : 0;
+    var activeBatch = null;
+    for (var bi = 0; bi < batchHook.length; bi += 1) {
+      if (batchHook[bi].state === 'stage1' || batchHook[bi].state === 'running' || batchHook[bi].state === 'stage2') {
+        activeBatch = batchHook[bi];
+        break;
+      }
+    }
 
     var storeHook = React.useState(null);
     var selectedStoreId = storeHook[0];
@@ -3281,6 +3561,24 @@ var KBShell = (function () { 'use strict';
     var focusHook = React.useState(0);
     var focusToken = focusHook[0];
     var setFocusToken = focusHook[1];
+
+    // 对话页的「搜索」按钮靠 requestRoute 把面板切到搜索页；按钮可能先于挂载被点，
+    // 所以挂载时既取一次 pending，也订阅之后的新请求。
+    React.useEffect(function () {
+      function applyRoute(name) {
+        if (!name) return;
+        // 从对话页点「搜索」是把人送到搜索框：顺带把焦点令牌加一（SearchScreen 自己聚焦）。
+        if (name === 'search') {
+          setFocusToken(function (n) {
+            return n + 1;
+          });
+        }
+        setRoute(String(name));
+      }
+      var pending = consumeRoute();
+      if (pending) applyRoute(pending);
+      return onRouteRequest(applyRoute);
+    }, []);
 
     // 顶部下拉选中「＋ 新建资料库…」时累加；设置页消费后清零，避免再次进入设置时重复展开。
     var createTokenHook = React.useState(0);
@@ -3509,7 +3807,8 @@ var KBShell = (function () { 'use strict';
       refreshTick: refreshTick,
       autoFocus: route === 'search',
       focusToken: focusToken,
-      daemonState: daemonState
+      daemonState: daemonState,
+      host: props.host
     };
 
     var content;
@@ -3564,7 +3863,15 @@ var KBShell = (function () { 'use strict';
       });
     } else {
       var viewName =
-        route === 'sources' ? 'Sources' : route === 'notes' ? 'Notes' : route === 'lines' ? 'Lines' : null;
+        route === 'sources'
+          ? 'Sources'
+          : route === 'notes'
+            ? 'Notes'
+            : route === 'lines'
+              ? 'Lines'
+              : route === 'pending'
+                ? 'Pending'
+                : null;
       var ViewComp = viewName ? viewComponent(viewName) : null;
       content = !daemonReady
         ? h(DaemonPanel, {
@@ -3580,7 +3887,8 @@ var KBShell = (function () { 'use strict';
     }
 
     var meta = daemonMeta(daemonState);
-    var title = ROUTE_TITLE[route] || '知识管家';
+    var title =
+      route === 'pending' ? t('nav.pending', '待处理') : ROUTE_TITLE[route] || '知识管家';
 
     var navItems = NAV.map(function (item) {
       var active = route === item.key;
@@ -3599,7 +3907,18 @@ var KBShell = (function () { 'use strict';
           'aria-current': active ? 'page' : undefined
         },
         h(UI.Icon, { name: item.icon, size: 17 }),
-        h('span', { className: 'kb-nav-label' }, t('nav.' + item.key, item.label))
+        h('span', { className: 'kb-nav-label' }, t('nav.' + item.key, item.label)),
+        item.key === 'pending' && pendingCount > 0
+          ? h(
+              'span',
+              {
+                className: 'kb-nav-badge',
+                title: tmpl(t('pending.badge', '{n} 本待处理'), { n: pendingCount }),
+                'aria-label': tmpl(t('pending.badge', '{n} 本待处理'), { n: pendingCount })
+              },
+              pendingCount > 99 ? '99+' : String(pendingCount)
+            )
+          : null
       );
     });
 
@@ -3656,6 +3975,36 @@ var KBShell = (function () { 'use strict';
         ),
         h('div', { className: 'kb-topbar-title' }, title),
         h('div', { className: 'kb-topbar-spacer' }),
+        activeBatch
+          ? h(
+              'button',
+              {
+                type: 'button',
+                className: 'kb-batchpill',
+                title:
+                  '批量 OCR：' +
+                  (activeBatch.count || 0) +
+                  ' 本，已完成 ' +
+                  (Number.isFinite(activeBatch.finished) ? activeBatch.finished : 0) +
+                  (activeBatch.current_book
+                    ? '；正在处理 ' + (activeBatch.current_book.title || activeBatch.current_book.slug || '')
+                    : '') +
+                  '（点击看资料页详情）',
+                onClick: function () {
+                  setRoute('sources');
+                }
+              },
+              h('span', { className: 'kb-batchpill-label' }, '批量 OCR'),
+              h('span', { className: 'kb-batchpill-track' },
+                h('span', {
+                  className: 'kb-batchpill-fill',
+                  style: { width: Math.max(0, Math.min(100, Number(activeBatch.progress) || 0)) + '%' }
+                })
+              ),
+              h('span', { className: 'kb-batchpill-pct' },
+                Math.max(0, Math.min(100, Number(activeBatch.progress) || 0)) + '%')
+            )
+          : null,
         stores.length > 1
           ? h(
               'label',
@@ -3731,5 +4080,8 @@ var KBShell = (function () { 'use strict';
     );
   }
 
-  return { App: App };
+  // requestRoute 供对话页的「搜索」按钮使用（见 46-agent.js 的 openPanel）。
+  // jobs / useJobState 供资料页复用同一份索引任务进度（补算向量后要显示「补算中…」，
+  // 并在跑完后自动刷新列表）——KBJobs 在这个闭包里，不导出就拿不到。
+  return { App: App, requestRoute: requestRoute, jobs: KBJobs, useJobState: useJobState };
 })();

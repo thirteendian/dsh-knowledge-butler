@@ -42,6 +42,9 @@ _PAGE_SPEC_RE = re.compile(
 _BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
 _FIELD_SPLIT_RE = re.compile(r"[｜|]")
 _KIND_SPLIT_RE = re.compile(r"^(\S+)\s+(.+)$")
+# 目录行的点线引导符：``The medieval gamut ...... 4``。这种行没有书页，
+# 只有 PDF 页（目录页本身），把它当谱例锚点会让引用跳到目录而不是谱例。
+_TOC_LEADER_RE = re.compile(r"\.{3,}\s*\d+\s*$")
 
 _ANCHOR_KEYS = (
     "doc_id",
@@ -289,6 +292,10 @@ def _parse_anchor_text(line):
             continue
         title = candidate
         break
+
+    # 目录行：没有书页，标题以「...... 4」结尾。它不是谱例锚点，跳过。
+    if book_page is None and title and _TOC_LEADER_RE.search(title):
+        return None
 
     kind, label = _split_kind(label)
     if not label and not title:
@@ -551,6 +558,20 @@ def _render_index(collection, sources, anchor_map, page_count, generated_at):
         )
     if not sources:
         lines.append("| — | 0 | — | 0 |")
+
+    # 合集级的数据边界说明（例如原始 page_map 的已知冲突/缺页），由
+    # collection.json 的 catalogue_notes 提供；没有就不渲染这一段。
+    meta = getattr(collection, "meta", None)
+    notes = []
+    if isinstance(meta, dict) and isinstance(meta.get("catalogue_notes"), list):
+        notes = [
+            _clean_text(item)
+            for item in meta["catalogue_notes"]
+            if _clean_text(item)
+        ]
+    if notes:
+        lines.extend(["", "## 数据边界", ""])
+        lines.extend("- %s" % note for note in notes)
 
     lines.extend(
         [

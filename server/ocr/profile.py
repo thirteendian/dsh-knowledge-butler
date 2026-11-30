@@ -150,6 +150,7 @@ def classify(pdf_path: str, pages: Optional[List[int]] = None,
                 "bad_ratio": round(st["bad_ratio"], 4),
                 "cjk_ratio": round(st["cjk_ratio"], 4),
                 "image_coverage": coverage,
+                "text_overflow": engines.text_layout_overflow(page),
                 "width": round(width, 2),
                 "height": round(height, 2),
                 "aspect": aspect,
@@ -161,8 +162,12 @@ def classify(pdf_path: str, pages: Optional[List[int]] = None,
 
     n = len(samples)
     half = max(1, math.ceil(n / 2))
+    # 文本层能不能用，不只看有没有字：文字层按另一版心排版的页（JSTOR
+    # 扫描件常见）会把长行整行排在页外，按页取字时整行消失，字符数却仍
+    # 然“够”。这种页只能 OCR，不能算作可用文本层。
     text_pages = [s for s in samples
-                  if s["chars"] >= _TEXT_MIN_CHARS and s["bad_ratio"] < 0.02]
+                  if s["chars"] >= _TEXT_MIN_CHARS and s["bad_ratio"] < 0.02
+                  and s["text_overflow"] <= engines.TEXT_FIT_MAX]
     image_pages = [s for s in samples if s["image_coverage"] >= 0.5]
     med_chars = _median([s["chars"] for s in samples])
     med_aspect = _median([s["aspect"] for s in samples], 1.0)
@@ -204,7 +209,7 @@ def classify(pdf_path: str, pages: Optional[List[int]] = None,
 
     notes: List[str] = []
     if kind == "text_layer":
-        notes.append("抽样页文本层干净，可直接取字；若个别页空白再用 mixed 兜底。")
+        notes.append("抽样页文本层干净，直接取字；若个别页空白、是扫描插页或版面溢出，会逐页回退到 vision/tesseract（若可用）。")
     elif kind == "scan":
         notes.append("抽样页为整页扫描图，必须 OCR。")
     elif kind == "mixed":
@@ -213,6 +218,14 @@ def classify(pdf_path: str, pages: Optional[List[int]] = None,
         notes.append("抽样无法判断书型：页面几乎空白或文本层/图像都不可用。")
     if spread:
         notes.append("页宽大于页高，疑似跨页扫描；按 SOP book=pdf，请在 sample 中确认。")
+    bad_fit = [s for s in samples
+               if s["text_overflow"] > engines.TEXT_FIT_MAX]
+    if bad_fit:
+        worst = max(float(s["text_overflow"]) for s in bad_fit)
+        notes.append(
+            "抽样页文本层与页面几何不匹配（%d/%d 页有 %.0f%% 字符落在页外）："
+            "按页取字会整行丢字，这些页 engine=mixed 会自动改走 OCR。"
+            % (len(bad_fit), n, worst * 100))
     if engine is None:
         notes.append("vision 与 tesseract 均不可用；需要先安装 OCR 引擎。")
     elif kind != "text_layer" and engine == "tesseract":

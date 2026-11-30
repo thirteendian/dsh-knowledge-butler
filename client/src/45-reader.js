@@ -58,7 +58,16 @@ var KBReader = (function () {
     delete infoSpread[drop];
   }
 
-  function pdfPageOf(docId, bookPage) {
+  /**
+   * 书页 → PDF 页。
+   *
+   * 第三个参数 explicit 是**调用方已经知道答案**的 PDF 页码（例如跳转记录里的
+   * pdf_page，或书页映射缺失时用户直接给的 PDF 页）。显式值优先于任何映射，
+   * 非法值（<=0 / 非数字）一律忽略，回落到映射逻辑。
+   */
+  function pdfPageOf(docId, bookPage, explicit) {
+    var forced = toInt(explicit, 0);
+    if (forced > 0) return forced;
     var key = String(docId);
     var page = normalizePage(bookPage);
     // 1) 逐页映射最准；命不中继续走 page_offset（与服务端 book_page_to_pdf 同序），
@@ -191,11 +200,11 @@ var KBReader = (function () {
 
   // ---------- 地址 ----------
 
-  function pdfUrl(docId, page) {
+  function pdfUrl(docId, page, explicit) {
     // 每次翻页都换 src（Overlay 里 key 含 docId+page 强制重建），
     // 因为 Chrome 内置 PDF 阅读器只在首次加载时解析 #page 片段。
     // 片段里的页码必须是 PDF 页码，书页要靠 book_to_pdf 换算。
-    var pdfPage = pdfPageOf(docId, page);
+    var pdfPage = pdfPageOf(docId, page, explicit);
     var fragment = pdfPage ? '#page=' + pdfPage + '&view=FitH&toolbar=1' : '';
     return apiBase() + '/docs/' + enc(docId) + '/pdf' + fragment;
   }
@@ -306,7 +315,7 @@ var KBReader = (function () {
     }
     if (typeof cb !== 'function') return;
     try {
-      cb({ docId: tab.docId, page: tab.page, title: tab.title, mode: tab.mode });
+      cb({ docId: tab.docId, page: tab.page, pdfPage: tab.pdfPage || undefined, title: tab.title, mode: tab.mode });
     } catch (e) {
       /* shell 回调失败不影响阅读 */
     }
@@ -314,7 +323,7 @@ var KBReader = (function () {
 
   /**
    * 打开/激活一本书。
-   * @param {{docId: string, page?: number, title?: string, mode?: string, pages?: number}} target
+   * @param {{docId: string, page?: number, pdfPage?: number, title?: string, mode?: string, pages?: number}} target
    */
   function open(target) {
     var src = target || {};
@@ -323,7 +332,14 @@ var KBReader = (function () {
       notify('warn', '没有指定要打开的资料');
       return null;
     }
-    var page = normalizePage(src.page);
+    // 显式 PDF 页码（跳转记录里的 pdf_page）：优先于 book_to_pdf 映射，
+    // 这样即使映射还没到手 / 这本书根本没有映射，也能直接落到正确的 PDF 页。
+    var explicitPdf = toInt(src.pdfPage, 0);
+    if (explicitPdf < 1) explicitPdf = 0;
+    // 只给 pdfPage、没给 page 时，把 PDF 页码当作展示/翻页用的当前页；
+    // 逐页模式仍然用书页号请求 page.png（换算交给服务端）。
+    var hasPage = src.page !== undefined && src.page !== null && String(src.page) !== '';
+    var page = normalizePage(hasPage ? src.page : explicitPdf || 1);
     var mode = src.mode === 'page' || src.mode === 'pdf' ? src.mode : lastMode;
     var title = src.title !== undefined && src.title !== null ? String(src.title) : '';
     var pages = src.pages !== undefined && src.pages !== null ? toInt(src.pages, 0) : 0;
@@ -334,6 +350,9 @@ var KBReader = (function () {
       tab = tabs[idx];
       if (title) tab.title = title;
       tab.mode = mode;
+      // 再次打开同一本书：带上显式 PDF 页就更新，没带就清掉旧值回到映射，
+      // 这样「不传 pdfPage 的调用」行为和以前完全一致。
+      tab.pdfPage = explicitPdf;
       activeIndex = idx;
     } else {
       tab = {
@@ -341,18 +360,21 @@ var KBReader = (function () {
         page: page,
         title: title || FALLBACK_TITLE,
         mode: mode,
-        pages: pages > 0 ? pages : 0
+        pages: pages > 0 ? pages : 0,
+        pdfPage: explicitPdf
       };
       tabs.push(tab);
       activeIndex = tabs.length - 1;
     }
 
     // 已知总页数时先夹住，避免 iframe 停在一个不存在的页上。
+    // 只在调用方给了书页时才夹；只给 pdfPage 时 page 是「借来展示」的 PDF 页，
+    // 拿书页总数去夹可能反而改小（PDF 145 / 书 200 页这种跨页书）。
     var cap = totalPages(tab);
-    if (cap > 0 && page > cap) page = cap;
+    if (cap > 0 && hasPage && page > cap) page = cap;
     tab.page = page;
     if (pages > 0) tab.pages = pages;
-    if (cap > 0 && tab.page > cap) tab.page = cap;
+    if (cap > 0 && hasPage && tab.page > cap) tab.page = cap;
 
     lastMode = mode;
     emit();
@@ -519,7 +541,10 @@ var KBReader = (function () {
 
     var tab = activeTab();
     var hasTabs = tabs.length > 0;
-    var viewKey = tab ? String(tab.docId) + '|' + tab.page + '|' + tab.mode : '';
+    // 显式 PDF 页码也进 viewKey：同一书页重新 open({pdfPage}) 时要重置加载态并重建 iframe。
+    var viewKey = tab
+      ? String(tab.docId) + '|' + tab.page + '|' + tab.mode + '|p' + (tab.pdfPage || 0)
+      : '';
 
     React.useEffect(function () {
       return subscribe(function () {
@@ -593,7 +618,7 @@ var KBReader = (function () {
         if (ctl) opts.signal = ctl.signal;
         Promise.resolve()
           .then(function () {
-            return window.fetch(pdfUrl(doc, at), opts);
+            return window.fetch(pdfUrl(doc, at, tab.pdfPage), opts);
           })
           .then(
             function (res) {
@@ -655,7 +680,8 @@ var KBReader = (function () {
     // PDF 模式下把「换算后的 PDF 页码」也放进重建键：映射到达后同一书页的
     // PDF 页码会变，而 Chrome 只在 iframe 首次加载时解析 #page 片段，
     // 光改 src 不会重新跳页，必须换 key 让它真正重建。
-    var elementKey = key + '|' + retryToken + (mode === 'pdf' ? '|p' + String(pdfPageOf(docId, page)) : '');
+    var elementKey =
+      key + '|' + retryToken + (mode === 'pdf' ? '|p' + String(pdfPageOf(docId, page, tab.pdfPage)) : '');
 
     function markLoaded() {
       setLoaded(key);
@@ -914,7 +940,7 @@ var KBReader = (function () {
           : h('iframe', {
               key: 'kbr-pdf-' + elementKey,
               className: 'kbr-frame',
-              src: pdfUrl(docId, page),
+              src: pdfUrl(docId, page, tab.pdfPage),
               title: title + ' · ' + TPL(T('reader.pageOf', '第 {n} 页'), { n: page }),
               onLoad: markLoaded,
               onError: markFailed

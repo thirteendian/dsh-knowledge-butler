@@ -66,6 +66,33 @@ CAPTION_RE = re.compile(
 SENT_END_RE = re.compile(r"[.!?。！？；;:：]\s*$")
 TERMINAL_PUNCT_RE = re.compile(r"[.!?。！？；;:：,，]\s*$")
 
+# 页码里被 OCR 读成同形字母的数字：31б -> 316、l0 -> 10、1O -> 10。
+# 只在「整行几乎全是数字/同形字母」的页眉页脚短行上做替换，不动正文。
+DIGIT_LOOKALIKE = {
+    "б": "6", "Б": "6", "b": "6", "O": "0", "o": "0", "О": "0", "о": "0",
+    "З": "3", "з": "3", "l": "1", "I": "1", "|": "1", "｜": "1",
+    "S": "5", "s": "5", "B": "8", "g": "9", "q": "9", "Z": "2", "z": "2",
+}
+
+
+def folio_digits(text: str) -> Optional[str]:
+    """把页眉/页脚里形如页码的短行归一成阿拉伯数字，否则返回 None。
+
+    只接受长度 ≤6、至少含一个真数字、其余全是数字或同形字母的整行，
+    避免把正文词（如 "So" / "B 12" 之外的东西）当页码。
+    """
+    s = str(text or "").strip()
+    if not s or len(s) > 6 or len(s) < 2:
+        return None
+    if re.fullmatch(r"[IVXLCDM]{2,}", s):
+        # 纯罗马数字（II / III）留给罗马页码路径，别被 I->1 拆成 11/111
+        return None
+    if not any(ch.isdigit() for ch in s):
+        return None
+    mapped = "".join(DIGIT_LOOKALIKE.get(ch, ch) for ch in s)
+    return mapped if mapped.isdigit() else None
+
+
 ROMAN = {
     "I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7,
     "VIII": 8, "IX": 9, "X": 10, "XI": 11, "XII": 12, "XIII": 13,
@@ -96,6 +123,60 @@ class OcrError(Exception):
 # ---------------------------------------------------------------------------
 # 小工具
 # ---------------------------------------------------------------------------
+def _drop_order_conflicts(segments: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """丢掉与页序自相矛盾的假分段（多为目录页的条目页码）。
+
+    目录页上「Fingering 41」这类数字都落在页眉页脚带里、宽度又短，会变成
+    页码候选；凑够 3 面就能拟合出一条假直线，把开头几页映到几百页之后。
+    分段本身没有对错可判，但书页必须随 PDF 页单调增：假分段一旦和真分段
+    冲突（前段末尾书页 >= 后段开头书页），按支持度丢掉小的那一段。真书的
+    分段缺口只会让后段更大，不会被误删。
+    """
+    out = sorted(segments, key=lambda s: (int(s["first"]), int(s["last"])))
+    while len(out) > 1:
+        victim = None
+        for i in range(1, len(out)):
+            prev, cur = out[i - 1], out[i]
+            prev_val = prev["step"] * prev["last"] + prev["intercept"]
+            cur_val = cur["step"] * cur["first"] + cur["intercept"]
+            if cur_val <= prev_val:
+                # 只处理「页码整体回退一大截、又只有零星支持」的假分段。
+                # 页码在新一卷重新从 1 开始的真书，两段支持度相当，这里
+                # 不动它（保持原有兜底行为），免得把半本书判成未知页。
+                if prev_val - cur_val <= 2:
+                    break
+                if min(prev["support"], cur["support"]) > 0.5 * max(
+                        prev["support"], cur["support"]):
+                    break
+                victim = prev if prev["support"] < cur["support"] else cur
+                break
+        if victim is None:
+            break
+        out.remove(victim)
+    return out
+
+
+def _same_scan_text(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
+    """两页正文是否几乎相同（同一张纸被扫了两次的判据）。
+
+    只比较 OCR 文本，不看图像：跨页扫描的重复页通常一张偏亮/一张偏暗，
+    aHash 距离可能不够小，但正文逐字相同。OCR 的阅读顺序在两张扫描上
+    可能不同（先右页/先左页），所以按词袋比较；空白页也视为相同。
+    """
+    from collections import Counter
+    ta = Counter(re.findall(r"[0-9a-z\u00c0-\u024f]+",
+                            (a.get("text") or "").lower()))
+    tb = Counter(re.findall(r"[0-9a-z\u00c0-\u024f]+",
+                            (b.get("text") or "").lower()))
+    total_a, total_b = sum(ta.values()), sum(tb.values())
+    if not total_a and not total_b:
+        return True
+    if min(total_a, total_b) < 20:
+        return ta == tb
+    overlap = sum((ta & tb).values())
+    return overlap / max(1, max(total_a, total_b)) >= 0.85
+
+
 def _slugify(name: str) -> str:
     s = unicodedata.normalize("NFKC", str(name or ""))
     s = re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]+", "-", s).strip("-").lower()
@@ -356,8 +437,11 @@ class Run:
 
     def _make_default_plan(self, profile: Dict[str, Any], resolved: str) -> Dict[str, Any]:
         meta = self._default_metadata()
-        if resolved == "mixed":
-            ocr_engine = "vision" if engines.vision_available() else "tesseract"
+        if resolved in ("mixed", "text_layer"):
+            # text_layer 也保留逐页回退引擎：封面/插图版/扫描插页没有可用
+            # 文本层时，整本不会因为 kind=text_layer 而留下空白页。
+            ocr_engine = "vision" if engines.vision_available() else (
+                "tesseract" if engines.tesseract_available() else None)
         elif resolved in engines.OCR_ENGINES:
             ocr_engine = resolved
         else:
@@ -452,10 +536,11 @@ class Run:
         if p["engine"] not in engines.SUPPORTED_ENGINES:
             raise OcrError("bad_engine", f"plan.engine 非法: {p['engine']!r}",
                            {"engine": p["engine"]})
-        if p["engine"] == "mixed":
+        if p["engine"] in ("mixed", "text_layer"):
             ocr = p.get("ocr_engine")
             if ocr not in engines.OCR_ENGINES:
-                ocr = "vision" if engines.vision_available() else "tesseract"
+                ocr = "vision" if engines.vision_available() else (
+                    "tesseract" if engines.tesseract_available() else None)
             p["ocr_engine"] = ocr
         elif p["engine"] in engines.OCR_ENGINES:
             p["ocr_engine"] = p["engine"]
@@ -511,12 +596,19 @@ class Run:
 
     def _params(self, plan: Dict[str, Any]) -> Dict[str, Any]:
         ocr_engine = plan.get("ocr_engine") or plan["engine"]
+        extra = {
+            "plan_engine": plan["engine"],
+            "text_layer_min_chars": plan["text_layer_min_chars"],
+        }
+        if plan["engine"] in ("text_layer", "mixed"):
+            # 取字范围与版面判据都变了，旧的文本层缓存要作废
+            extra["text_layout"] = engines.TEXT_LAYOUT
+        if ocr_engine == "vision":
+            # vision 改成整页切带识别后，缓存里的整页结果要作废
+            extra["vision_layout"] = engines.VISION_LAYOUT
         payload = engines.params_hash_payload(
             ocr_engine, plan["langs"], plan["dpi"], plan["psm"],
-            extra={
-                "plan_engine": plan["engine"],
-                "text_layer_min_chars": plan["text_layer_min_chars"],
-            },
+            extra=extra,
         )
         return payload
 
@@ -555,26 +647,32 @@ class Run:
         timeout = plan["timeout"]
         image_path: Optional[str] = None
         actual = mode
-        if mode == "text_layer":
+        rejected = None
+        if mode in ("text_layer", "mixed"):
             raw = engines.extract_page(
                 "text_layer", self.pdf_path, langs, timeout,
                 page=page, psm=plan["psm"], doc=self._open_doc(),
             )
-            actual = "text_layer"
-        elif mode == "mixed":
-            raw = engines.extract_page(
-                "text_layer", self.pdf_path, langs, timeout,
-                page=page, psm=plan["psm"], doc=self._open_doc(),
-            )
-            if len((raw.get("text") or "").strip()) >= plan["text_layer_min_chars"]:
+            enough = len((raw.get("text") or "").strip()) >= plan["text_layer_min_chars"]
+            if enough and float(raw.get("layout_overflow") or 0.0) > engines.TEXT_FIT_MAX:
+                # 文字层按另一版心排版：长行整行落在页外，取字会每隔一行丢
+                # 一行，字符数却看着够。这种页只能 OCR。
+                enough = False
+                rejected = "layout"
+            if enough:
                 actual = "text_layer"
             else:
-                image_path = self._render_page(page, plan)
-                raw = engines.extract_page(
-                    plan["ocr_engine"], image_path, langs, timeout,
-                    page=page, psm=plan["psm"],
-                )
-                actual = plan["ocr_engine"]
+                ocr_engine = plan.get("ocr_engine")
+                if ocr_engine:
+                    rejected = rejected or "short"
+                    image_path = self._render_page(page, plan)
+                    raw = engines.extract_page(
+                        ocr_engine, image_path, langs, timeout,
+                        page=page, psm=plan["psm"],
+                    )
+                    actual = ocr_engine
+                else:
+                    actual = "text_layer"
         else:
             image_path = self._render_page(page, plan)
             raw = engines.extract_page(
@@ -597,9 +695,11 @@ class Run:
             "confidence": float(raw.get("confidence") or 0.0),
             "ms": int(raw.get("ms") or 0),
             "dpi": int(plan["dpi"]) if actual != "text_layer" else None,
-            "source": "text" if actual == "text_layer" else "ocr",
+            "source": "text_layer" if actual == "text_layer" else "ocr",
             "created_at": utc_now(),
         }
+        if rejected:
+            record["text_layer_rejected"] = rejected
         return record, image_path
 
     def _clean_image(self, page: int, plan: Dict[str, Any]) -> None:
@@ -622,6 +722,100 @@ class Run:
             if p not in out:
                 out.append(p)
         return out
+
+    # -- P4b 重复扫描检测 ---------------------------------------------------
+    def _image_signature(self, page: int) -> Optional[Tuple[int, float]]:
+        """16×16 灰度 aHash + 墨迹比例；用于找整页重复扫描。"""
+        if fitz is None:
+            return None
+        try:
+            doc = self._open_doc()
+            pix = doc.load_page(page - 1).get_pixmap(
+                matrix=fitz.Matrix(0.22, 0.22), colorspace=fitz.csGRAY, alpha=False)
+        except Exception:
+            return None
+        w, h = int(pix.width), int(pix.height)
+        if w <= 0 or h <= 0:
+            return None
+        samples = pix.samples
+        stride = int(pix.stride)
+        cells = 16
+        vals: List[float] = []
+        for by in range(cells):
+            y0 = by * h // cells
+            y1 = max(y0 + 1, (by + 1) * h // cells)
+            for bx in range(cells):
+                x0 = bx * w // cells
+                x1 = max(x0 + 1, (bx + 1) * w // cells)
+                total = 0
+                count = 0
+                for y in range(y0, y1, 2):
+                    row = y * stride
+                    for x in range(x0, x1, 2):
+                        total += samples[row + x]
+                        count += 1
+                vals.append(total / count if count else 255.0)
+        mean = sum(vals) / len(vals)
+        bits = 0
+        for v in vals:
+            bits = (bits << 1) | (1 if v < mean else 0)
+        ink = sum(1 for v in vals if v < 250.0) / len(vals)
+        return bits, ink
+
+    def duplicates(self, pages: Optional[Sequence[int]] = None,
+                   max_distance: int = 12) -> List[Dict[str, Any]]:
+        """相邻/全书页图近似重复检测；结果缓存到 run_dir/duplicates.json。
+
+        只做报告，不自动删页：重复扫描有时是「左页/右页」同版式，直接删会
+        丢内容。阶段 1 拿到 pairs 后决定在 plan/assemble 里怎么处理。
+        """
+        cache_path = os.path.join(self.run_dir, "duplicates.json")
+        cached = read_json(cache_path, None)
+        sha = None
+        try:
+            sha = self._coerce_plan(None).get("pdf_sha256")
+        except Exception:
+            sha = None
+        if (isinstance(cached, dict) and cached.get("pdf_sha256") == sha
+                and cached.get("max_distance") == int(max_distance)
+                and isinstance(cached.get("pairs"), list)):
+            return cached["pairs"]
+        if fitz is None:
+            return []
+        total = self.pdf_pages
+        page_list = sorted({int(x) for x in (pages or range(1, total + 1))
+                            if 1 <= int(x) <= total})
+        sig: Dict[int, Tuple[int, float]] = {}
+        for page in page_list:
+            got = self._image_signature(page)
+            if got is None:
+                continue
+            bits, ink = got
+            if ink < 0.005 or ink > 0.95:
+                continue
+            sig[page] = (bits, ink)
+        ordered = sorted(sig)
+        pairs: List[Dict[str, Any]] = []
+        for i, a in enumerate(ordered):
+            ba, ia = sig[a]
+            for b in ordered[i + 1:]:
+                bb, ib = sig[b]
+                dist = (ba ^ bb).bit_count()
+                if dist <= max_distance and abs(ia - ib) <= 0.06:
+                    pairs.append({
+                        "a": a, "b": b, "distance": dist,
+                        "ink_a": round(ia, 3), "ink_b": round(ib, 3),
+                    })
+        data = {
+            "pdf_sha256": sha,
+            "pages_scanned": len(sig),
+            "max_distance": max_distance,
+            "pairs": pairs,
+            "duplicate_pages": sorted({p for pair in pairs for p in (pair["a"], pair["b"])}),
+            "generated_at": utc_now(),
+        }
+        atomic_write_json(cache_path, data)
+        return pairs
 
     def sample(self, plan: Optional[Dict[str, Any]] = None,
                pages: Optional[List[int]] = None) -> Dict[str, Any]:
@@ -660,6 +854,7 @@ class Run:
                     "page": page,
                     "cached": bool(is_cached),
                     "engine": rec.get("engine"),
+                    "source": rec.get("source"),
                     "chars": int(rec.get("chars") or 0),
                     "confidence": round(float(rec.get("confidence") or 0.0), 3),
                     "ms": rec.get("ms"),
@@ -674,13 +869,17 @@ class Run:
         chars = [r["chars"] for r in results]
         confs = [r["confidence"] for r in results if r["confidence"] > 0]
         empty = [r["page"] for r in results if r["chars"] < 20]
-        ocr_needed = p["engine"] in engines.OCR_ENGINES or p["engine"] == "mixed" or bool(empty)
+        fallback = [r["page"] for r in results
+                    if r.get("source") == "ocr" and p["engine"] == "text_layer"]
+        ocr_needed = (p["engine"] in engines.OCR_ENGINES or p["engine"] == "mixed"
+                      or bool(empty) or bool(fallback))
         metrics = {
             "pages": len(results),
             "cached": cached,
             "chars_total": sum(chars),
             "chars_median": int(statistics.median(chars)) if chars else 0,
             "empty_pages": empty,
+            "fallback_pages": fallback,
             "mean_confidence": round(statistics.mean(confs), 3) if confs else 0.0,
             "ocr_needed": bool(ocr_needed),
             "errors": len(errors),
@@ -697,6 +896,8 @@ class Run:
             "needs_ocr": bool(ocr_needed),
             "elapsed_ms": int((time.time() - t0) * 1000),
             "cache_hits": cached,
+            # 只抽 1–2 页时不值得扫全书；3 页以上才顺带查重复扫描。
+            "duplicates": self.duplicates() if len(page_list) >= 3 else [],
         }
 
     # -- P5 逐页批处理 ------------------------------------------------------
@@ -797,7 +998,9 @@ class Run:
             h = float(line.get("h") or 0.0)
             w = float(line.get("w") or 0.0)
             x = float(line.get("x") or 0.0)
-            top = y < 0.13
+            # JSTOR/扫描件的天头常压在 13%–14%，0.13 会把整本书的页眉页脚
+            # 全漏掉；0.16 仍在正文首行（约 17%）之上。
+            top = y < 0.16
             bottom = (y + h) > 0.85
             m_orig = re.search(r"(?i)\bOriginal\s+p\.?\s*(\d{1,4})\b", text)
             if m_orig:
@@ -808,10 +1011,11 @@ class Run:
                 continue
             zone = "top" if top else "bottom"
             m = PAGE_NUM_RE.fullmatch(text)
-            if m and w < 0.25:
-                n = int(m.group(1))
+            digits = m.group(1) if m else folio_digits(text)
+            if digits and w < 0.25:
+                n = int(digits)
                 if 1 <= n <= 9999:
-                    out.append((n, zone, 1.0, x))
+                    out.append((n, zone, 1.0 if m else 0.85, x))
                 continue
             # 页眉/页脚夹页码："2  Name" / "Introduction  3"
             m2 = re.match(r"^(\d{1,4})\s+[A-ZÀ-Þ]", text) or \
@@ -834,25 +1038,29 @@ class Run:
         """
         prior = plan.get("prior")
         cands: Dict[int, List[Tuple[int, str, float, float]]] = {}
-        dets: List[Tuple[int, int, float]] = []
+        dets: List[Tuple[int, int, float, float]] = []
         for rec in recs:
             page = int(rec["page"])
             items = self._folio_candidates(rec)
             cands[page] = items
-            for n, _zone, conf, _x in items:
-                dets.append((page, n, conf))
+            for n, _zone, conf, x in items:
+                dets.append((page, n, conf, x))
 
         segments: List[Dict[str, Any]] = []
-        remaining = {page for page, _n, _c in dets}
+        remaining = {page for page, _n, _c, _x in dets}
         while remaining:
             best: Optional[Tuple[int, int, float, set]] = None
             for step in (1, 2):
                 buckets: Dict[int, float] = {}
                 members: Dict[int, set] = {}
-                for page, n, conf in dets:
+                for page, n, conf, x in dets:
                     if page not in remaining:
                         continue
-                    b = int(n - step * page)
+                    # 跨页扫描：候选页号可能是右页（奇数），先折成左页号再
+                    # 拟合，否则左右页会各成一条截距差 1 的直线，贪心先碰到
+                    # 哪条就按哪条走，同书内的 page_offset 会左右横跳。
+                    n_left = n - 1 if (step == 2 and float(x) >= 0.5) else n
+                    b = int(n_left - step * page)
                     buckets[b] = buckets.get(b, 0.0) + conf
                     members.setdefault(b, set()).add(page)
                 for b, weight in buckets.items():
@@ -910,6 +1118,7 @@ class Run:
                 continue
             clipped.append(seg)
         merged = clipped
+        merged = _drop_order_conflicts(merged)
         # 相邻且首尾相接的分段如果「续得上」，并成一段（缺口 ≤ 2 面）
         if not merged and prior is not None:
             merged = [{
@@ -940,18 +1149,63 @@ class Run:
                 rec["_step"] = None
                 continue
             value = seg["step"] * page + seg["intercept"]
+            rec["_book_value"] = value
             rec["book_page"] = value if value >= 1 else None
             rec["_step"] = int(seg["step"])
             near = any(
-                abs(n - (seg["step"] * page + seg["intercept"])) <= 1
-                for n, _z, _c, _x in cands.get(page) or []
+                abs((n - 1 if (seg["step"] == 2 and float(x) >= 0.5) else n)
+                    - value) <= 1
+                for n, _z, _c, x in cands.get(page) or []
             )
             rec["page_source"] = "folio" if near else "model"
+            # 第一页没有印刷页码时，不要用拟合直线把它反推成 p.N：扫描件
+            # 的 pdf1 往往是封面/期刊外壳，不是书页。第一页有页码候选则照常。
+            if (
+                page == 1
+                and int(seg["step"]) == 1
+                and int(seg.get("support") or 0) > 0
+                and not cands.get(1)
+                and value >= 1
+            ):
+                rec["book_page"] = None
+                rec["page_source"] = "unknown"
 
-        # 兜底：同一分段内书页必须严格递增
+        # 重复扫描：同一对书页被扫了两次（如 p53/p54 都是 pp.98/99）。两页
+        # 映射到同一组书页且正文几乎相同，保留先出现的一页、丢掉后一页，
+        # 否则页标重复、引用会指到两份同样的内容。必须在递增兜底之前做，
+        # 否则重复页会被改写成 prev+1，反而变成相邻的假页。
+        deduped: List[Dict[str, Any]] = []
+        duplicate_pages: List[Dict[str, Any]] = []
+        prev_rec: Optional[Dict[str, Any]] = None
+        for rec in sorted(recs, key=lambda r: int(r["page"])):
+            if (
+                rec.get("_step") == 2
+                and prev_rec is not None
+                and prev_rec.get("_step") == 2
+                and rec.get("_book_value") == prev_rec.get("_book_value")
+                and _same_scan_text(prev_rec, rec)
+            ):
+                rec["duplicate_of"] = int(prev_rec["page"])
+                duplicate_pages.append({
+                    "pdf": int(rec["page"]),
+                    "of": int(prev_rec["page"]),
+                    "book_left": int(rec["_book_value"]),
+                    "book_right": int(rec["_book_value"]) + 1,
+                })
+                continue
+            deduped.append(rec)
+            prev_rec = rec
+        recs = deduped
+
+        # 兜底：同一分段内书页必须严格递增（跨页页号成对，下一轮再处理，
+        # 不能被 +1 改写成奇数左页）
         prev: Optional[int] = None
         for rec in sorted(recs, key=lambda r: int(r["page"])):
             bp = rec.get("book_page")
+            if rec.get("_step") == 2:
+                if bp is not None:
+                    prev = bp
+                continue
             if prev is not None and (bp is None or bp <= prev):
                 bp = prev + 1
                 rec["book_page"] = bp
@@ -959,30 +1213,27 @@ class Run:
             if bp is not None:
                 prev = bp
 
-        # 跨页扫描（step=2）：一个 PDF 页含原书左右两面。OCR 只会在页脚找到
-        # 其中一面，另一面没有独立记录。这里按候选页号的横坐标判断检测到的是
-        # 左页还是右页，并把两面都挂到同一个 PDF 页上；正文仍按整页渲染，
-        # 但 book_to_pdf 至少能覆盖两个书页号，引用不会掉到「无此页」。
+        # 跨页扫描（step=2）：拟合值已经是左页号（上面的候选已按横坐标
+        # 折成左页），一个 PDF 页挂左右两面；正文仍按整页渲染，但
+        # book_to_pdf 能覆盖两个书页号，引用不会掉到「无此页」。
+        # 值 0 表示左页是空白/未编号、书的第一面在右半（p.1），此时不能
+        # 把左页推成 1、右页推成 2，只能挂右页 p.1。
         for rec in recs:
-            if rec.get("_step") != 2 or not rec.get("book_page"):
-                rec.pop("_step", None)
+            if rec.get("_step") != 2:
                 continue
-            page = int(rec["page"])
-            value = int(rec["book_page"])
-            side = "left"
-            for n, _zone, _conf, x in cands.get(page) or []:
-                if int(n) == value:
-                    side = "right" if float(x) >= 0.5 else "left"
-                    break
-            left = value - 1 if side == "right" else value
-            if left < 1:
-                left, right = value, value + 1
-            else:
-                right = left + 1
-            rec["book_page"] = left
-            rec["page_left"] = left
-            rec["page_right"] = right
-            rec["page_source_right"] = "spread-right"
+            value = int(rec.pop("_book_value", rec.get("book_page") or 0))
+            if value >= 1:
+                rec["book_page"] = value
+                rec["page_left"] = value
+                rec["page_right"] = value + 1
+                rec["page_source_right"] = "spread-right"
+            elif value == 0:
+                rec["book_page"] = None
+                rec["page_left"] = None
+                rec["page_left_absent"] = True
+                rec["page_right"] = 1
+                rec["page_source"] = "model"
+                rec["page_source_right"] = "spread-right"
             rec.pop("_step", None)
 
         segs = [[int(seg["first"]), int(seg["last"]), int(seg["intercept"])] for seg in merged]
@@ -1001,9 +1252,11 @@ class Run:
             "segs": segs,
             "jumps": jumps,
             "detections": len(dets),
-            "detected_pages": len({page for page, _n, _c in dets}),
+            "detected_pages": len({page for page, _n, _c, _x in dets}),
             "prior": prior,
         }
+        if duplicate_pages:
+            meta["duplicates"] = duplicate_pages
         return recs, meta
 
     # -- P4 版面 + P5 组稿 --------------------------------------------------
@@ -1018,6 +1271,11 @@ class Run:
                 y = float(line.get("y") or 0.0)
                 h = float(line.get("h") or 0.0)
                 if (y < 0.15 or y + h > 0.85) and h < 0.030:
+                    # 题注不是页眉页脚：「Figure 59」归一后全是 figure #，
+                    # 会把全书的谱例题注一起误删（谱例索引因此全空）。
+                    if CAPTION_RE.match(engines.norm_text(
+                            line.get("text") or "")):
+                        continue
                     key = re.sub(r"\d+", "#", engines.norm_text(line.get("text") or "").lower()).strip()
                     if len(key) > 3 and key not in seen:
                         seen.add(key)
@@ -1028,25 +1286,34 @@ class Run:
     def _is_pagenum(line: Dict[str, Any]) -> bool:
         text = engines.norm_text(line.get("text") or "")
         m = PAGE_NUM_RE.fullmatch(text)
-        if not m:
-            return False
         w = float(line.get("w") or 0.0)
         y = float(line.get("y") or 0.0)
         h = float(line.get("h") or 0.0)
-        return w < 0.25 and (y < 0.13 or y + h > 0.85)
+        if not m and not folio_digits(text):
+            return False
+        return w < 0.25 and (y < 0.16 or y + h > 0.85)
 
     @staticmethod
-    def _is_header_embedded(line: Dict[str, Any]) -> bool:
+    def _is_header_embedded(line: Dict[str, Any],
+                            folios: Iterable[int] = ()) -> bool:
         text = engines.norm_text(line.get("text") or "")
         if not text or len(text) > 90:
             return False
         y = float(line.get("y") or 0.0)
         h = float(line.get("h") or 0.0)
         w = float(line.get("w") or 0.0)
-        if not (y < 0.13 or y + h > 0.85) or w > 0.7:
+        if not (y < 0.16 or y + h > 0.85) or w > 0.7:
             return False
-        return bool(re.match(r"^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ .,'’\-]{2,}\s+\d{1,3}$", text)
-                    or re.match(r"^\d{1,3}\s+[A-ZÀ-Þ][A-Za-zÀ-ÿ .,'’\-]{2,}$", text))
+        matched = bool(
+            re.match(r"^[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ .,'’\-]{2,}\s+\d{1,3}$", text)
+            or re.match(r"^\d{1,3}\s+[A-ZÀ-Þ][A-Za-zÀ-ÿ .,'’\-]{2,}$", text))
+        if not matched:
+            return False
+        # 光看形状不够：「ONE-PART ACCOMPANIMENT FOR THE LEFT HAND 1」是
+        # 小节标题，不是「书名 页码」。只有行里的数字就是本页页码时才当页眉，
+        # 否则一律保留（标题被静默吃掉比留一行页眉贵得多）。
+        nums = {int(n) for n in re.findall(r"\d{1,3}", text)}
+        return bool(nums & {int(f) for f in folios})
 
     @staticmethod
     def _caption_match(text: str):
@@ -1120,7 +1387,8 @@ class Run:
         else:
             lines.sort(key=lambda l: (round(float(l.get("y") or 0), 4),
                                       round(float(l.get("x") or 0), 4)))
-        med_h = statistics.median([float(l.get("h") or 0.02) for l in lines]) or 0.02
+        folios = [int(rec[k]) for k in ("book_page", "page_left", "page_right")
+                  if isinstance(rec.get(k), int)]
         kept: List[Dict[str, Any]] = []
         for line in lines:
             text = engines.norm_text(line.get("text") or "")
@@ -1128,21 +1396,45 @@ class Run:
                 continue
             line["text"] = text
             key = re.sub(r"\d+", "#", text.lower()).strip()
-            if key in hfkeys:
+            ly = float(line.get("y") or 0.0)
+            lh = float(line.get("h") or 0.0)
+            # 页眉页脚只在页首/页尾那一带成立：同一句话出现在版心中间
+            # 是正文（或被误收进 hfkeys 的题注），不能跟着删。
+            if key in hfkeys and (ly < 0.15 or ly + lh > 0.85):
                 continue
             if self._is_pagenum(line):
                 continue
-            if self._is_header_embedded(line):
+            if self._is_header_embedded(line, folios):
                 continue
             kept.append(line)
         if not kept:
             return []
-        med_h = statistics.median([float(l.get("h") or 0.02) for l in kept]) or med_h
+
+        # 字号/行高统计要按栏（按页）分别算：一页两面的扫描里，左右两面
+        # 的成图比例、清晰度不同，行高的绝对分布能差一倍（实测左页中位
+        # 0.030、右页 0.019）。全页混算会把左页正常正文行判成标题。
+        cols = (0, 1) if spread else (0,)
+        col_med: Dict[int, float] = {}
+        col_measure: Dict[int, float] = {}
+        col_len: Dict[int, float] = {}
+        for col in cols:
+            cs = [l for l in kept if int(l.get("col") or 0) == col]
+            if not cs:
+                continue
+            col_med[col] = (statistics.median(
+                [float(l.get("h") or 0.02) for l in cs]) or 0.02)
+            widths = sorted(float(l.get("w") or 0.0) for l in cs)
+            col_measure[col] = widths[int(round(0.9 * (len(widths) - 1)))] or 0.0
+            col_len[col] = statistics.median(
+                [len(l.get("text") or "") for l in cs]) or 0.0
+        med_h = statistics.median([float(l.get("h") or 0.02) for l in kept]) or 0.02
 
         consumed = set()
         items: List[Dict[str, Any]] = []
         body: List[Dict[str, Any]] = []
         for idx, line in enumerate(kept):
+            if idx in consumed:
+                continue
             text = line["text"]
             y = float(line.get("y") or 0.0)
             h = float(line.get("h") or 0.0)
@@ -1168,6 +1460,15 @@ class Run:
                         nxt = kept[j]
                         if j in consumed:
                             continue
+                        # 只有「短行」才可能是题注的标题：整行正文若被当
+                        # 标题吃掉，等于凭空删掉一句正文（宁可不取标题）。
+                        nxt_text = nxt["text"]
+                        short = (len(nxt_text) <= 40
+                                 or float(nxt.get("w") or 0.0)
+                                 <= 0.35 * (col_measure.get(
+                                     int(nxt.get("col") or 0)) or 1.0))
+                        if not short or self._caption_match(nxt_text):
+                            continue
                         if abs(float(nxt.get("y") or 0) - y) < 0.06:
                             title = nxt["text"]
                             consumed.add(j)
@@ -1183,12 +1484,22 @@ class Run:
                 })
                 consumed.add(idx)
                 continue
-            # 标题：字号明显大、短、无句末标点
+            # 标题：比本栏正文明显大、明显短、无句末标点
+            col = int(line.get("col") or 0)
+            cur_med = col_med.get(col) or med_h
+            measure = col_measure.get(col) or 0.0
+            cur_len = col_len.get(col) or 0.0
             size = float(line.get("size") or h)
             word_count = len(re.findall(r"[A-Za-zÀ-ÿ0-9]+", text)) or len(text)
             first = text[:1]
             looks_heading = (
-                size > 1.25 * med_h
+                size > 1.15 * cur_med
+                # 标题不会像正文那样折行：要么行宽明显短于版心，要么字数
+                # 明显少于本栏正文行。整行正文的框高噪声可达中位的 1.5 倍
+                # （实测），只看字号会把成段正文行切成标题。
+                and ((not measure
+                      or float(line.get("w") or 0.0) <= 0.75 * measure)
+                     or (cur_len and len(text) <= 0.62 * cur_len))
                 and len(text) < 90
                 and word_count <= 12
                 and not TERMINAL_PUNCT_RE.search(text)
@@ -1310,7 +1621,8 @@ class Run:
         paragraphs = headings = footnotes = 0
         for rec in recs:
             items = self._page_items(rec, hfkeys, footnote_counter,
-                                     spread=bool(rec.get("page_right")))
+                                     spread=bool(rec.get("page_right")
+                                                 or plan.get("spread")))
             for it in items:
                 if it["kind"] == "anchor":
                     col = int(it.get("col") or 0)
@@ -1377,13 +1689,30 @@ class Run:
             if rec.get("page_right"):
                 markers[1] = PAGE_MARKER_FORMAT.format(bp=rec["page_right"])
             items = pg["items"]
+            left_absent = bool(rec.get("page_left_absent"))
             if not items:
-                out.append(marker_left)
-                out.append("")
+                if left_absent:
+                    if rec.get("page_right"):
+                        out.append(markers[1])
+                        out.append("")
+                else:
+                    out.append(marker_left)
+                    out.append("")
+                    if rec.get("page_right"):
+                        out.append(markers[1])
+                        out.append("")
                 continue
             emitted = set()
+            # 跨页页标必须与 page_map 一一对应：左页即使没有正文（空白页/
+            # 整页图）也要先落一个页标；右页同样在末尾补齐。
+            if rec.get("page_right") and not left_absent:
+                out.append(marker_left)
+                out.append("")
+                emitted.add(0)
             for it in items:
                 col = int(it.get("col") or 0)
+                if left_absent:
+                    col = 1
                 if col not in markers:
                     col = 0
                 if col not in emitted:
@@ -1411,6 +1740,9 @@ class Run:
             if not emitted:
                 out.append(marker_left)
                 out.append("")
+            elif rec.get("page_right") and 1 not in emitted:
+                out.append(markers[1])
+                out.append("")
 
         out.append("## 附录：谱例页码索引")
         out.append("")
@@ -1429,8 +1761,10 @@ class Run:
         md = re.sub(r"\n{4,}", "\n\n\n", md)
         stats = {
             "pages": len(recs),
-            "known_pages": sum(1 for r in recs if r.get("book_page")),
-            "unknown_pages": sum(1 for r in recs if not r.get("book_page")),
+            "known_pages": sum(1 for r in recs
+                               if r.get("book_page") or r.get("page_right")),
+            "unknown_pages": sum(1 for r in recs
+                                 if not (r.get("book_page") or r.get("page_right"))),
             "chars": sum(len(r.get("text") or "") for r in recs),
             "paragraphs": paragraphs,
             "headings": headings,
@@ -1483,19 +1817,24 @@ class Run:
         recs.sort(key=lambda r: int(r["page"]))
         recs, meta = self._build_page_map(recs, p)
         md, anchors, stats = self._render_markdown(p, recs, meta)
+        # OCR/PDF 文本层里偶发 NUL；read 工具会把它当二进制拒掉，先清掉。
+        md = md.replace("\x00", "")
         md_path = os.path.join(self.run_dir, "book.md")
         atomic_write_text(md_path, md)
 
         page_map = []
         for rec in recs:
-            page_map.append({
-                "pdf_page": int(rec["page"]),
-                "book_page": rec.get("book_page"),
-                "source": rec.get("page_source") or "unknown",
-                "chars": int(rec.get("chars") or 0),
-                "engine": rec.get("engine"),
-                "missing": bool(rec.get("missing")),
-            })
+            # 左页空白/未编号时 main 行没有书页号，只保留下面的右页行，
+            # 否则 QA 会把这一行当成一个「未知页」多算一次。
+            if not rec.get("page_left_absent"):
+                page_map.append({
+                    "pdf_page": int(rec["page"]),
+                    "book_page": rec.get("book_page"),
+                    "source": rec.get("page_source") or "unknown",
+                    "chars": int(rec.get("chars") or 0),
+                    "engine": rec.get("engine"),
+                    "missing": bool(rec.get("missing")),
+                })
             # 跨页扫描：同一个 PDF 页再挂一条右页映射。正文仍只有一份，
             # chars 记 0 避免把同一页字符数重复计入统计。
             if rec.get("page_right") and rec.get("page_source_right"):

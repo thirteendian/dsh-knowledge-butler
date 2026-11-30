@@ -157,6 +157,75 @@ def extract_pdf(data):
     return "\n\n".join(parts) + "\n", total, True
 
 
+def pdf_layer_scan(source, limit=60):
+    """判断这份 PDF 是不是「整页扫描图 + 叠上去的 OCR 文本层」。
+
+    JSTOR 之类的扫描本会把每一页做成一张整页位图，再把当年那次 OCR 的结果
+    作为不可见文字压在上面。这类文本层能抽出几万字，却不等于正文可信：
+    词序错乱、重复字、断词都很常见（见 Serebrennikov 那本的 p.2）。
+    所以「抽得出文本」和「文本可不可信」要分开判：这里只回答结构问题——
+    这 PDF 的正文是排版出来的真文本，还是扫描页的 OCR 叠层。
+    """
+    try:
+        import fitz
+    except ImportError:
+        return {"scan": False, "checked": 0, "pages": 0, "reason": "no-pymupdf"}
+    opened_by_path = isinstance(source, str)
+    try:
+        document = (
+            fitz.open(source) if opened_by_path
+            else fitz.open(stream=source, filetype="pdf")
+        )
+    except Exception:  # noqa: BLE001
+        return {"scan": False, "checked": 0, "pages": 0, "reason": "unreadable"}
+    try:
+        total = document.page_count
+        checked = max(0, min(total, int(limit or 0)))
+        image_pages = 0
+        text_pages = 0
+        for index in range(checked):
+            try:
+                page = document.load_page(index)
+            except Exception:  # noqa: BLE001
+                continue
+            area = abs(float(page.rect.width) * float(page.rect.height)) or 1.0
+            covered = 0.0
+            try:
+                for image in page.get_images(full=True):
+                    for rect in page.get_image_rects(image[0]):
+                        covered = max(
+                            covered,
+                            abs(float(rect.width) * float(rect.height)) / area,
+                        )
+            except Exception:  # noqa: BLE001
+                covered = 0.0
+            if covered > 0.5:
+                image_pages += 1
+            try:
+                if (page.get_text("text") or "").strip():
+                    text_pages += 1
+            except Exception:  # noqa: BLE001
+                pass
+    finally:
+        try:
+            document.close()
+        except Exception:  # noqa: BLE001
+            pass
+    if not checked:
+        return {"scan": False, "checked": 0, "pages": total}
+    image_ratio = image_pages / checked
+    # 过半页面是整页图、且这些页里也有文本 → 扫描件 + OCR 叠层。
+    scan = image_ratio >= 0.5 and text_pages >= max(1, checked // 2)
+    return {
+        "scan": bool(scan),
+        "pages": total,
+        "checked": checked,
+        "image_pages": image_pages,
+        "text_pages": text_pages,
+        "image_ratio": round(image_ratio, 3),
+    }
+
+
 def _source_slug(collection, stem, ext):
     base = util.slugify(stem, fallback="source", max_len=64)
 
@@ -372,6 +441,7 @@ def ingest_upload(collection, filename, data, handle=None, provider=None):
     util.ensure_dir(collection.sources_dir, 0o700)
     util.ensure_dir(collection.extracted_dir, 0o700)
     pdf_info = None
+    layer_info = None  # 只有 PDF 才做文本层结构判定
     if fmt == "pdf":
         # PDF 原件进 originals/（sources/ 只放 md）：面板要靠它按页出图、
         # 阅读器要按 HTTP Range 流式读整本，两条路都复用它。
@@ -382,6 +452,10 @@ def ingest_upload(collection, filename, data, handle=None, provider=None):
         original_rel = kept["rel_path"]
         original_path = util.safe_join(collection.path, original_rel)
         pdf_info = kept.get("pdf") or {}
+        # 原件位置必须写进 meta.pdf 本身：doc.rel_path 之后会被 OCR / 重新抽取改写成
+        # extracted/*.md，只靠 doc.rel_path 兜底的话，那之后这份书就"没有 PDF"了
+        # （阅读器跳页失效，删资料时原件也不会跟着进回收站）。
+        pdf_info["rel_path"] = original_rel
     else:
         original_rel = "sources/%s%s" % (slug, ext)
         original_path = util.safe_join(collection.path, original_rel)
@@ -392,6 +466,9 @@ def ingest_upload(collection, filename, data, handle=None, provider=None):
     if fmt == "pdf":
         progress.update(progress=2, total=4, message="抽取 PDF 文本")
         text, page_count, has_text = extract_pdf(data)
+        # 「抽得出文本」不等于「文本可信」：扫描件自带的是当年那次 OCR 的叠层，
+        # 记下结构判定，列表和检索提示才知道该不该催用户重 OCR。
+        layer_info = pdf_layer_scan(data) if has_text else None
         if has_text:
             extracted_rel = "extracted/%s.md" % slug
             extracted_path = util.safe_join(collection.path, extracted_rel)
@@ -417,6 +494,8 @@ def ingest_upload(collection, filename, data, handle=None, provider=None):
             page_count = int(pdf_info["pages"])
     if extracted_rel:
         meta["extracted"] = extracted_rel
+    if layer_info:
+        meta["text_layer"] = layer_info
     if fmt == "pdf" and not text:
         _insert_doc_row(
             collection,
@@ -708,13 +787,35 @@ def index_catalogue(collection, provider=None):
     return {"doc_id": doc_id, "slug": CATALOGUE_SLUG, "chunks": len(parsed["chunks"])}
 
 
-def reindex_collection(collection, provider=None, handle=None, include_notes=True):
-    """重建整个 collection 的索引（不移动/不复制原件）。"""
+def reindex_collection(
+    collection, provider=None, handle=None, include_notes=True, doc_keys=None
+):
+    """重建 collection 的索引（不移动/不复制原件）。
+
+    doc_keys 给定时只重建列出的资料（doc_id 或 slug）；用于修补个别书的
+    页标/切块，避免整库重扫。未给定时保持原来的整库行为。
+    """
     progress = _Progress(handle)
     docs = collection.db.list_docs()
+    if doc_keys:
+        wanted = {str(key).strip() for key in doc_keys if str(key).strip()}
+        docs = [
+            doc
+            for doc in docs
+            if doc.get("doc_id") in wanted or doc.get("slug") in wanted
+        ]
+        if not docs:
+            raise bad_request("没有匹配的资料", {"docs": sorted(wanted)})
     total = len(docs)
     # 进度按「块」算：先拿旧块数当分母（切块是确定性的，新块数几乎一样）。
     before_counts = collection.db.chunk_counts()
+    if doc_keys:
+        selected = {doc.get("doc_id") for doc in docs}
+        before_counts = {
+            doc_id: count
+            for doc_id, count in before_counts.items()
+            if doc_id in selected
+        }
     total_chunks = sum(before_counts.values())
     chunk_progress = _ChunkProgress(handle, total_chunks, "重建索引")
     if total_chunks > 0:

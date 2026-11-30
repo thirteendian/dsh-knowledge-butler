@@ -80,7 +80,7 @@ Host 写接口还会返回几个自己造的 code（不属于 daemon 契约）�
 
 | 方法 | 路径 | 入参 | 返回 `data` |
 |---|---|---|---|
-| GET | `/health` | — | `{version, pid, uptime_s, runtime_dir, default_store, has_key, daemon_state: "ready"\|"degraded", degraded: [], stores: [{store_id,name,path,exists,is_default}]}` |
+| GET | `/health` | — | `{version, pid, uptime_s, runtime_dir, default_store, has_key, daemon_state: "ready"\|"degraded", degraded: [], stores: [{store_id,name,path,exists,is_default,collections_count,collections: [{collection_id,id,name,description}]}]}`。`collections` 是 host 侧「全部资料库」范围解析 collection id 的依据，缺失时默认范围会退化成空集合 |
 | GET | `/stores` | — | `{stores: [{store_id,name,path,exists,is_default,collections_count,last_opened}]}` |
 | POST | `/stores/inspect` | `{path}` | `{path, exists, valid, writable, store_id?, name?, format_version?, collections?: [{id,name,description}]}`（不注册） |
 | POST | `/stores/create` | `{path?, name?, collections?: [name]}` | `{store_id, name, path, collections: [{id,name,description}]}` |
@@ -88,7 +88,7 @@ Host 写接口还会返回几个自己造的 code（不属于 daemon 契约）�
 | POST | `/stores/relocate` | `{store_id, path}`（`store` 也可传名字或 id） | `{store_id, name, path, moved}`。`path` 不存在 → 直接把整个仓库目录搬过去（`moved:true`，可跨磁盘）；`path` 已存在且是同一个 store → 只更新登记表（`moved:false`）；目标是别的仓库或非空非仓库目录 → `invalid_store`，不覆盖数据；与当前位置相同 → `bad_request`；挪进自己里面 → `path_escape` |
 | DELETE | `/stores/{id}` | — | `{store_id}` 仅取消注册，**不删文件** |
 | POST | `/admin/reload` | `{}` | `{default_store, stores}` |
-| POST | `/admin/reindex` | `{store?, collection?, mode?}` | `{job_id, mode}` |
+| POST | `/admin/reindex` | `{store?, collection?, mode?, docs?}` | `{job_id, mode}` |
 | POST | `/shutdown` | `{}` | `{stopping: true}` |
 
 `POST /admin/reindex` 的 `mode`：
@@ -97,6 +97,9 @@ Host 写接口还会返回几个自己造的 code（不属于 daemon 契约）�
 - `vectors` —— 只给「有 chunk 但没有向量」的文档补算，不重新切块、不重读 PDF，快一个数量级。典型场景是先用关键词模式建的库，之后才配了密钥。无密钥时不是错误：job 正常完成，`result.collections[i].skipped == "no_embedding"`。
 
 两种模式都返回 `{job_id, mode}`，进度用 `GET /jobs/{id}` 轮询；未知 `mode` → 400 `bad_request`。
+
+`docs`（可选）是资料 `doc_id` 或 `slug` 的数组，只能配合 `mode=full` 和单个 collection 使用；给定时只重建列出的资料，
+用于修补个别书的页标/切块，不必整库重扫。未知资料 → 404 `not_found`。
 
 进度单位是**块（chunk）**，不是文件数：`progress / total` 是「已算完的块 / 总块数」，`message` 形如
 `重建 C011（3 / 41 篇）· 4787 / 19146 块`。向量按批（16 块）落库，所以进程中途被杀时已完成的批次保留，
@@ -136,12 +139,14 @@ Host 写接口还会返回几个自己造的 code（不属于 daemon 契约）�
 
 | 方法 | 路径 | 入参 | 返回 |
 |---|---|---|---|
-| GET | `/collections/{id}/docs` | `?store=` | `{docs: [{doc_id,kind,slug,title,format,chars,pages,status,line_id,updated_at,duplicate_of?}], total}` |
+| GET | `/collections/{id}/docs` | `?store=` | `{docs: [{doc_id,kind,slug,title,format,chars,pages,status,line_id,updated_at,duplicate_of?,text_source,scan_pdf,ocr?,quality?,anchors,chunks,vectors,vector_status,needs_vectors}], total, embedding:{model,dim,has_key}, vectors:{missing_docs,missing_chunks,mismatch_docs,needs_backfill,needs_rebuild}}`。`status` 只说明这一行能不能用；**正文来源**看 `text_source`：`file`（md/txt）、`text_layer`（排版出来的真文本层，不需要 OCR）、`scan_ocr`（**整页扫描图 + PDF 自带的那次 OCR 叠层**：抽得出字但词序/断字不可靠，页面标「待核 OCR」建议重做）、`ocr`（本站识别产物，`ocr:{passed,score,reviewed}`）、`none`（没有可用正文，等 OCR）；`scan_pdf=true` 是 `scan_ocr` 的结构依据（多数页是整页图且带文本，判定缓存在 `meta.text_layer`，老库首次列表时补算并写回）。**向量覆盖**看 `chunks`/`vectors`/`vector_status`：`ok` / `partial`（算了一部分）/ `empty`（一块都没算）/ `no_chunks`（还没切块，例如待 OCR）/ `model_mismatch`、`dim_mismatch`（旧模型算的，要整库重建）；`needs_vectors=true` 表示缺向量、可以补算。**文本质量**看 `quality`（只有 OCR 过的书才有，否则 `null`）：`{score(0..1 质检通过项占比), passed, reviewed, pages, checks, checks_ok, citation_rate(引用解析率 %), refs, resolved, anchors, summary}`；`citation_rate` 来自 QA 的 `reference_resolution` 项（正文编号引用能对上锚点的比例，低于 95% 说明按页引用不可靠）；`anchors` 是行级锚点总数（`meta.anchors` 的长度，任何资料都有）。没有质检记录的资料页面显示「未质检」，勾选后走批量 OCR 才能拿到这些数字 |
 | GET | `/docs/{doc_id}` | `?store=&collection=&page=&pages=` | 不带 `page`：`{doc_id,slug,title,format,chars,pages,status,body,truncated}`（md 原文，≤12000 字符）。带 `page`：按 `〔p.N〕` 切出连续 `pages`（1..20）页，返回 `{...,page,span,page_available,body,truncated:false}`；页不存在时 `body:""`、`error:"page_not_found"`、`available_pages:[..]`（最多 50 个） |
 | POST | `/collections/{id}/upload` | 原始字节；头 `x-kb-filename: <name>`、`?store=` | `{job_id, doc_id, slug, status}` |
-| DELETE | `/docs/{doc_id}` | `?store=&collection=` | 移到 `.kb-butler/trash/`，`{doc_id, trashed: true}` |
+| DELETE | `/docs/{doc_id}` | `?store=&collection=&rebuild_catalogue=1\|0` | **永久删除**，`{doc_id, deleted:true, files:[{role,path}], shared_files:[{role,path,reason:"shared"}], ocr_runs:[目录名], catalogue}`。`files` 含 `rel_path`（`sources/` / `originals/`）、`meta.extracted`、`meta.pdf.rel_path` 三处引用，直接 unlink，不进回收站；被别的资料共用的原件不删（`attach-pdf(copy=true)` 按 sha256 复用）；`<col>/.kb-butler/ocr/runs/<doc_id>-*` 整个目录一起删；`rebuild_catalogue=1` 时顺手重建 catalogue（`00_INDEX.md`/`sources.json`/`anchors.jsonl`/`page_map.csv`）并重建总索引。DB 行级联删除 chunk/vec/note，搜索立刻不再命中 |
 
 上传支持 `.md .markdown .txt .pdf`；≤200MB。文件名去扩展名后作为 `slug`，冲突加 `-2`。
+
+PDF 上传时按「抽不抽得出文本」判决：抽得出就写 `extracted/<slug>.md` 并继续切块建索引（`status=done`）；完全抽不出文本才落 `status=needs_ocr`（`text_source=none`），响应里同时带 `status:"needs_ocr"`，上传卡片据此提示「需要 OCR」而不是「已完成」。**抽得出字 ≠ 正文可信**：扫描本（JSTOR 等）每页是整页位图，叠上去的是当年那次 OCR 的文本层，词序错乱/重复字很常见。上传时用 `pdf_layer_scan()` 做结构判定（过半页面是整页图且带文本 → `scan`），记进 `meta.text_layer`，列表给 `text_source=scan_ocr` + `scan_pdf=true`；这类书要 QC 就勾选后批量 OCR 重做（有文本层的 PDF 也能进批次），产出自己的 `meta.ocr` 与 `quality`。切块与算 embedding 是两步：`status=done` 但 `vector_status=empty/partial` 的资料列表里标「需补算」，面板「资料」屏顶部给「补算向量」按钮（等价于 `POST /admin/reindex {mode:"vectors", store, collection}`）。
 
 面板的「资料」屏只用 `/collections/{id}/docs` 做文件管理，读原文一律带 `page=`，不整篇拉取。
 
@@ -153,6 +158,12 @@ Host 写接口还会返回几个自己造的 code（不属于 daemon 契约）�
 |---|---|---|---|
 | GET | `/session/{sessionId}/state` | `?store=&collection=` | 见下 |
 | GET | `/session/{sessionId}/message/{messageId}` | — | `{role:"assistant", at, text}`；取不到 → 404 `not_found` |
+| GET | `/session/{sessionId}/message/{messageId}/summary` | — | `{title, body, type, tags, citations, at, session_id, message_id}`；取不到 → 404 `not_found` |
+| GET / POST | `/session/{sessionId}/scope` | POST `{mode:"all"\|"one", store?, collection?, collection_name?}` | `{session_id, scope}`；`mode:"one"` 缺 `collection` → 400 `bad_request` |
+| GET | `/session/{sessionId}/jumps` | `?turn=N` | `{session_id, turn, enabled, total, jumps:[…]}`；`turn` 省略时取当前轮 |
+| POST | `/session/{sessionId}/jumps/scan` | `{turn, force?}` | 同 `GET /jumps`；`turn` 省略时取当前轮，`force:true` 跳过一次 `answer_sig` 缓存 |
+| GET / POST | `/session/{sessionId}/jumps/settings` | POST `{enabled:boolean}` | `{session_id, enabled, total}` |
+| GET | `/session/{sessionId}/search` | `?q=&k=8&store=&collection=&target=sources` | `{query, results:[…], degraded:[]}`（内联搜索，只搜资料） |
 
 `state` 结构（Host 侧 10s 缓存；daemon 不可用也返回 200，把 `daemon.state` 置为 `"down"`、`store=null`、`collections=[]`）：
 
@@ -166,16 +177,66 @@ Host 写接口还会返回几个自己造的 code（不属于 daemon 契约）�
   "line": {"line_id": "line_partimento", "title": "Partimento 基础",
            "mastered": 6, "open": 3, "next": "…"},
   "notes": {"total": 44, "recent": [{"note_id": "note_…", "title": "…", "updated_at": "ISO"}]},
+  "scope": {"mode": "one", "store": "st_…", "collection": "baroque",
+            "collection_name": "baroque", "updated_at": "ISO"},
   "activity": {"searches": 3, "cites": 2, "turn": 7},
+  "jumps": {"enabled": true, "total": 4},
   "daemon": {"state": "ready", "degraded": []}
 }
 ```
+
+**会话级资料库范围（`scope`）**：对话页状态条里的「全部资料库 / 某一个库」下拉写在这里，
+存在 `~/.dsh/knowledge-butler/session-scope.json`（按会话，最多 200 条，按 `updated_at` 淘汰；
+删文件即恢复默认「全部」）。
+
+- `mode:"all"`：`kb_search` 不传 `collection` 时默认**跨库合并**，命中里标出 `〔库名〕`；
+  提示段里写「本会话资料库范围：全部资料库」。
+- `mode:"one"`：该库是硬范围——模型传进来的 `collection` 被忽略，`kb_get` / `kb_jump`
+  只在这个库里按 slug 找，输出前置「（本会话限定资料库：X）」；提示段里写「只有「X」」。
+- `GET /state` 不带 `?collection=` 时，选中的库用于 `selected` 标记与 `line`/`notes` 的聚合；
+  `collections` 仍返回全部（下拉里要能切走）。
+
+`summary` 是「存笔记」按钮的草稿来源：把一条回答整理成 `**结论** / **要点** / **引用**` 三段
+（`src/host/summary.js`，纯规则、不调模型），而不是把整段回答原样塞进笔记。
 
 `activity` 是本会话本轮的工具调用计数（`kb_search` 记 searches、引用数记 cites，换轮归零），
 用来决定 turn 尾要不要提示「值得留成笔记吗」——纯规则判断，不额外调模型。
 
 `message` 的正文由 Host 按 `messageId` 取：先问会话服务，取不到再扫
 `~/.dsh/sessions/**/session.v4.jsonl.zstd`（多帧 zstd）；最坏情况约 0.3s，命中后缓存。
+
+### 3.3.2 对话内 PDF 跳转（按轮维护）
+
+对话页的「PDF 跳转」和轮末行把 **该轮最后一条 assistant 消息**与 **该轮生成过程中
+`kb_jump` 且显式带 `recommend: true` 的调用**合并成按轮列表：工具页是模型在生成时
+明确标记「要让用户回看」的页，正文里明确让用户回看的页作为补充；`kb_get` 只是研究性
+阅读、未带 `recommend` 的 `kb_jump` 只是背景核对，都不进列表；`kb_search` 的检索命中页
+本身**不落盘、不展示**。数据存在
+`~/.dsh/knowledge-butler/session-jumps.json`（按会话，最多 200 条，按 `updated_at` 淘汰；
+删文件即恢复默认开启、无历史），结构：
+
+```json
+{"version":1,"sessions":{"<sid>":{"enabled":true,"updated":"ISO","turns":{
+  "3":{"jumps":[{"doc_id":"d_…","slug":"baragwanath_solfeggio_2020",
+                "title":"The Solfeggio Tradition…","collection":"baroque",
+                "book_page":124,"pdf_page":145,"anchor":"Ex. 6.30",
+                "quote":"跳到：**PDF p.145** … 到达后应看到 Ex. 6.30","confidence":"high","at":"ISO"}],
+       "answer_sig":"sha1…","scanned_at":"ISO"}}}}
+```
+
+- 来源：工具页只收 `kb_jump` 且 `recommend: true` 的 `slug` + `page`/`pdf_page`
+  （同一轮按文档+页去重）；`kb_get` 与未带 `recommend` 的 `kb_jump` 不收。
+  回答正文补充；正文句子须带推荐语气（`跳到/跳转/翻到/回看/查看/对照/参见/见/打开/定位`），
+  且不含假设/诊断语气（`若/如果/判定/错误/不要/反例`）；页号先按 `book p.N` 解释，
+  `pdf_page_to_book` 反查一致才收；`unknown` 映射不猜。
+- 校验：`GET /docs/{doc_id}/pdfinfo?page=N`（书页）或 `?pdf_page=N`（PDF 页）必须给出对应页；
+  拿不到对应关系就丢弃这一条，不落盘。
+- 上限：每轮最多 8 条，全对话最多 100 条；同一轮按 `doc_id + book_page` 去重；
+  同一页在不同轮出现各计一条（轮末行按轮展示）。
+- 扫描：`answer_sig`（该轮最后一条 assistant 的 sha1）不变则复用缓存；客户端在轮结束
+  （`conversation.chat.turnTail` 的 `seq` 变化）后调用一次 `scan`，服务端按 `(sid,turn)`
+  做 in-flight 合并。开关关闭时 `enabled:false`、`total:0`，`GET /jumps` 不再返回条目，
+  `scan` 直接返回 0 条且不写文件。
 
 ### 3.4 笔记
 
@@ -216,9 +277,14 @@ agent 侧 `kb_note_create` 也可以传 `dedupe_key`。键只存在 note 表的�
   "elapsed_ms": 42,
   "results":[{"kind":"source|note","doc_id":"...","slug":"C011","title":"...",
               "page":49,"heading":null,"score":0.83,
+              "pdf_page":67,"anchor":"Ex. 12.3",
               "snippet":"...","citation":"[[C011#p49]]","truncated":false}]
 }}
 ```
+`pdf_page` / `anchor` 是 daemon 对 PDF 资料补的：前者由 `book_to_pdf` / `page_offset` 换算
+（`unknown` 映射为 `null`，不猜），后者取同书同页的谱例/小节标签；笔记命中不带这两个字段。
+`anchor` 解析失败只影响该字段，不影响检索本身。
+
 无命中 → `no_match` 错误码（HTTP 200 但 `results: []` 且 `degraded` 含 `no_match`）。**禁止编造**。
 
 ### 3.7 任务 / provider
@@ -271,8 +337,38 @@ Host 代理透传 `Range`/`If-Range` 与 `Accept-Ranges`/`Content-Range`/`Conten
 | 方法 | 路径 | 入参 | 返回 |
 |---|---|---|---|
 | GET | `/storage` | `?store=` | `{originals,sources,notes,progress,catalogue,index,ocr,trash,total}`（字节） |
-| POST | `/storage/prune` | `{store?, keep_ocr?: bool, dry_run?: bool, max_bytes?: int}` | `{freed_bytes, removed:[相对 store 的路径字符串], dry_run}`（字段真源是 `server/kb/quota.py:prune`）。`keep_ocr=true` 只清 trash；`max_bytes` 给了就删到 `total<=max_bytes` 为止。顺序是 `trash` 超 14 天 → OCR 页图 → OCR `pages/*.json.gz`。**绝不删** `originals/`、`sources/`、`notes/`、`index.sqlite`。实现细节：没有可清理项时提前返回 `{freed_bytes:0, removed:[]}`，此时没有 `dry_run` 字段，客户端按可选处理 |
-| DELETE | `/collections/{id}` | `?store=` | `{collection_id, trashed_to, remaining}`；整个库目录移入 `.kb-butler/trash/`，同时摘掉 `collection.json` 里的登记。最后一个库不许删（400 `bad_request`） |
+| POST | `/storage/prune` | `{store?, keep_ocr?: bool, dry_run?: bool, max_bytes?: int, empty_trash?: bool}` | `{freed_bytes, removed:[相对 store 的路径字符串], dry_run}`（字段真源是 `server/kb/quota.py:prune`）。`keep_ocr=true` 只清 trash；`max_bytes` 给了就删到 `total<=max_bytes` 为止；`empty_trash=true` 当场清空旧版本遗留的 `.kb-butler/trash/`（不等 14 天 TTL，里层的 `originals/`、`index.sqlite` 也一起清）。自 P24 起删除资料/资料库都是就地永久删除，不再产生回收站条目，这一类只为清理旧数据保留。顺序是 `trash` 超 14 天 → OCR 页图 → OCR `pages/*.json.gz`。**绝不删** `originals/`、`sources/`、`notes/`、`index.sqlite`。实现细节：没有可清理项时提前返回 `{freed_bytes:0, removed:[]}`，此时没有 `dry_run` 字段，客户端按可选处理 |
+| DELETE | `/collections/{id}` | `?store=` | `{collection_id, removed, remaining}`；整个库目录（含 `originals/`、笔记、`index.sqlite`）`shutil.rmtree` 永久删除，同时摘掉 `collection.json` 里的登记。没有回收站；最后一个库不许删（400 `bad_request`） |
+
+### 3.11 OCR 两阶段批次
+
+批次是 OCR 的任务真源，落在 `<runtime>/ocr/batches/<batch_id>/batch.json`。状态机：`stage1`（等阶段 1 会话调规则）→ `running`（逐本跑 OCR）→ `stage2`（等阶段 2 会话复核归档）→ `done`；门禁不过/全失败 → `needs_human`；用户取消 → `cancelled`；daemon 重启时未完成的 → `interrupted`。一本书的状态：`pending | running | ocr_done | failed | archived | parked`。
+
+| 方法 | 路径 | 入参 | 返回 |
+|---|---|---|---|
+| GET | `/ocr/batches` | `?active=1` / `?all=1` | `{batches:[{id,state,created_at,updated_at,stage1_session_id,stage2_session_id,count,counts,pending_count,progress,finished,current_book,books:[…],gate,error}]}`；`active=1` 只返回未完成批次；`all=1`（别名 `include_all=1`）返回全部，供「待处理」页显示已 `done` 但仍有 parked/pending 书的批次。列表里的 `progress`（0..100，按页数加权，失败的书也算跑到 100，别让进度条卡住）、`finished`（已跑完本数）、`current_book:{doc_id,slug,title,status,progress,page,total}`（正在跑的那本，用于「p.78/164」）是给前端进度条算的聚合，`books` 里的逐本细节仍以 `GET /ocr/batches/{id}` 为准 |
+| POST | `/ocr/batches` | `{doc_ids:[...], store?, collection?, force?}` | 新建批次（最多 50 本），状态 `stage1`，同时把 `server/ocr/*.py` 与 `tests/ocr_core.py` 快照到 `<batch>/snapshot/` |
+| GET | `/ocr/batches/{id}` | — | 单个批次详情 |
+| POST | `/ocr/batches/{id}/stage1/done` | `{test_timeout_s?}` | 阶段 1 验收门：git 白名单（只许 `server/ocr/` 与 `tests/ocr_core.py`；`.gitignore`/`README.md`/`BUILDLOG.md`/`docs/` 的维护性改动忽略）→ `compileall` → `tests/ocr_core.py`；通过则 `running` 并开始逐本 OCR，不通过写 `gate`、转 `needs_human`、返回 409 `conflict` |
+| POST | `/ocr/batches/{id}/sessions` | `{stage1_session_id?, stage2_session_id?}` | 会话回写 |
+| POST | `/ocr/batches/{id}/cancel` | — | 置取消标并 SIGTERM 当前 worker |
+| POST | `/ocr/batches/{id}/retry` | `{doc_ids?}` | 把 failed/pending/running/interrupted 的书重置为 pending 并重跑 |
+| POST | `/ocr/batches/{id}/restore-src` | — | 用快照还原阶段 1 改过的允许文件，状态回 `stage1` |
+| POST | `/ocr/batches/{id}/stage2/reopen` | — | 已 `done` 的批次把 parked 书改回 `ocr_done`，状态回 `stage2`；同时清 `stage2_session_id`、`error` 与每本的 `verify`/`release`，让插件新建阶段 2 会话（不会再被旧 session id 卡住） |
+| GET | `/ocr/batches/{id}/books/{doc}/review` | `?offset=0&limit=60000` | `{md,md_path,md_chars,offset,limit,next_offset,truncated,page_map,qa,verify,anchors,frontmatter,fixes,fixes_missed}`；读当前 `book.md`（reassemble 后的版本），长书用 offset 续读 |
+| GET | `/ocr/batches/{id}/books/{doc}/sample` | `?pages=1,2` | 阶段 1 抽页：每页 `{page,engine,chars,confidence,text,image}`，并返回 `duplicates:[{a,b,distance,ink_a,ink_b}]`（aHash 整页重复对）；`text_layer` 没图时按 `page_map` 用 PyMuPDF 渲染到 `<run_dir>/images/` |
+| GET | `/ocr/batches/{id}/books/{doc}/pages/{n}` | — | 单页，`n` 是**书页码**；返回 `{page,book_page,pdf_page,book_page_mapped,image,text,chars,confidence,engine}` |
+| GET | `/ocr/batches/{id}/books/{doc}/pages/pdf/{n}` | — | 单页，`n` 是 **PDF 页码**；按 `page_map` 找书页并返回同样的字段 |
+| POST | `/ocr/batches/{id}/books/{doc}/fix` | `{fixes:[{page,find,replace}\|{page,text}]}` | 追加修补，标记 `fixes_pending`；校验 page 存在、find 在本页唯一且不含页标、text 不含页标/不超长；不合法整批 400，不入库 |
+| POST | `/ocr/batches/{id}/books/{doc}/reassemble` | — | 按 `〔p.N〕` 分页应用修补到 `book.md`（原稿留 `book.raw.md`），再跑 QA |
+| GET | `/ocr/batches/{id}/books/{doc}/verify` | — | 归档前自检，返回 `{ok,md_sha256,fixes_count,fixes_missed,fixes_pending,expected_pages,markers,missing_pages,extra_pages,duplicate_markers,duplicate_pages,nul,qa_passed,qa_score,findings,blocking,waivable,duplicates:{pairs,confirmed,suspected,resolved}}`；`findings[]` 每项 `{id,kind,title,message,blocking,waivable,detail,reason}`，是实现「待处理 / 逐条放行」的稳定契约；先写进 `batch.json` 的 `book.verify` |
+| POST | `/ocr/batches/{id}/books/{doc}/release` | `{reason, waived:[finding_id], by?, override?, acknowledge?}` | 人工豁免单（`reason` 必填、留痕）：`waived` 必须覆盖当前 `verify` 的全部 blocking finding；软项可直接放行，结构硬项（缺页/页标数/NUL/确认重复/missed fix）必须同时传 `override:true` 与确认语 `acknowledge`。未覆盖时 409 `release_incomplete` 且不落单；硬项未 override 409 `release_not_waivable`；缺确认语 400 `release_ack_required`。放行单绑定 `md_sha256/fixes_count/verify_checked_at`，后续 `fix/reassemble/retry` 会清掉它；带硬项 override 的归档写 `meta.ocr.quality=incomplete`。放行不会自动归档 |
+| POST | `/ocr/batches/{id}/books/{doc}/archive` | `{}` | 有待应用修补先 reassemble；`fixes_missed` 非空 → 409；无 release 且 `verify.ok=false` → 409 `release_required`；release 与当前 md/fix 不符 → 409 `release_stale`/`release_incomplete`；通过则走 `apply_ocr_output(..., reviewed=True, quality=...)` 写回 `extracted/<slug>.md` 并重建索引；带结构硬项 override 的书写 `quality=incomplete`。`force` 只在批次创建时 `force=true` 才允许，阶段 2 不能自行强制 |
+| POST | `/ocr/batches/{id}/books/{doc}/park` | `{reason?}` | 标 `parked`，等人工；其余书继续 |
+
+自带文本层/自带 OCR 的 PDF：`profile.classify` 抽样 6 页，文本层足够干净时 `kind=text_layer`、`engine=text_layer`，直接 `get_text` 取字，不渲染、不跑 OCR；若个别页空白、是扫描插页或文本层与页面几何不匹配，会**逐页回退**到 `vision`/`tesseract`（`ocr_engine`），并在记录里标 `source=text_layer|ocr` 与 `text_layer_rejected=short|layout`。`kb_ocr_sample`/`kb_ocr_page` 都返回 `source`，阶段 1/2 可据此区分“文本层问题”和“OCR 识别问题”。`engine=mixed` 则从第一页起就走逐页判断。
+
+OCR 一律由 `server/ocr/worker.py` 子进程执行（`prepare/sample/batch/assemble/qa/run`，stdout JSONL 进度，退出码 0/2/3/4/130），因此阶段 1 改过的 `server/ocr/*.py` 不需要重载 daemon，也不会污染常驻进程。
 
 ## 4. 前端 → Host 路径对照
 
@@ -281,11 +377,14 @@ Client 只调 `/api/knowledge-butler/` + 上述路径（不加别的前缀）。
 Host 额外提供几个只在 Host 侧完成的端点：
 - `GET  /api/knowledge-butler/health` — 代理 daemon；daemon 不可用时返回 `{ok:true,data:{daemon_state:"down", ...}}` 而不是 5xx，让 UI 能显示"启动中"。
 - `POST /api/knowledge-butler/admin/key` — host 用 `ctx.credentials.resolve()` 重读 key，再带头发给 daemon；不接收 body，不回显 key。
+  daemon 只在内存里存密钥，进程一换就没了；所以 Host 每次 `/ping`（以及健康早退分支）都会先探一次 `/health`，
+  发现 `has_key:false` 就自动重推一次（`healKey`，单飞、失败不报错、用户没配 key 时推空会被跳过），
+  免得插件重载/崩溃重启之后界面误报「没有可用的 API Key」把补算按钮拦住。
 - `GET|POST|DELETE /api/knowledge-butler/credential` — 读/写/删 `SILICONFLOW_API_KEY`。GET 只回 `{configured, masked}`（掩码形如 `sk-••••t7aw`），永不回明文。写走 `ctx.credentials.set`，随后 `POST /admin/key` 推给 daemon。
 - `POST /api/knowledge-butler/pick-dir` `{prompt?}` → `{path}` — 调系统目录选择框（macOS 用 `osascript` 的 `choose folder`）。面板拿不到网页文件选择框的绝对路径，所以新建/加入/重新定位仓库都由 Host 代选。用户取消 → `409 cancelled`；系统不支持 → `501 picker_unavailable`（前端改为手输路径）。
-- `GET  /api/knowledge-butler/ping` — `{plugin, runtime_dir, python, python_error, mcp, daemon:{port,pid,version,started_at,ours}|null, alive}`。`python_error` 是 Host 找不到可用 Python 3.10+ 时的原因（`null` = 正常）。`mcp` 是**配置就绪**信息，不是实时连接状态：`{configured, ready, script, python, venv, venv_exists, error, transport:"stdio", tools:[15 个工具名]}`；`ready` 只表示脚本、Python 与 `server/.venv` 都在位，面板据此显示设置页的 MCP 工具源状态。只允许 GET（其它方法 405）。
-- `GET|POST /api/knowledge-butler/settings` — agent 集成 / 对话页开关，落在 `<runtime>/settings.json`（0600），共 **7 个布尔键**（真源 `src/host/settings.js` 的 `DEFAULTS`）：`{agentTools, agentPrompt, agentAutoAttach, noteSuggest, dockBar, saveAction, turnSuggest}`。
-  - GET 只回这 7 个键（旧文件少键/脏数据按默认值投影）；
+- `GET  /api/knowledge-butler/ping` — `{plugin, runtime_dir, python, python_error, mcp, daemon:{port,pid,version,started_at,ours}|null, alive}`。`python_error` 是 Host 找不到可用 Python 3.10+ 时的原因（`null` = 正常）。`mcp` 是**配置就绪**信息，不是实时连接状态：`{configured, ready, script, python, venv, venv_exists, error, transport:"stdio", tools:[27 个工具名]}`；`ready` 只表示脚本、Python 与 `server/.venv` 都在位，面板据此显示设置页的 MCP 工具源状态。只允许 GET（其它方法 405）。
+- `GET|POST /api/knowledge-butler/settings` — agent 集成 / 对话页开关，落在 `<runtime>/settings.json`（0600），共 **16 个键**（7 布尔 + OCR 9）（真源 `src/host/settings.js` 的 `DEFAULTS`）：`{agentTools, agentPrompt, agentAutoAttach, noteSuggest, dockBar, saveAction, turnSuggest, ocrAgent, ocrPreset, ocrStage2Preset, ocrAutoOpen, ocrAllowCodeEdit, ocrTeam, ocrTestTimeoutS, ocrStage1TimeoutS, ocrStage2TimeoutS}`。
+  - GET 回这 16 个键（旧文件少键/脏数据按默认值投影；非布尔键也走白名单/枚举/范围校验）；
   - POST 只接受这 7 个布尔键：**未知键 → 400 `bad_request`（不是静默忽略）**，空 body → 400，非布尔值 → 400；
   - 这是**全局**开关：关掉 `agentTools` 后所有会话都不再注册 `kb_*` 工具，关掉 `agentPrompt` 则不再往系统提示里插知识库段落；`dockBar`/`saveAction`/`turnSuggest` 分别对应对话页三个面。
 
@@ -317,6 +416,18 @@ export const inject = ['webServer', 'credentials', 'tools', 'systemPrompt'];
 | `kb_session_log` | `POST /collections/{id}/notes`（type=session，line 必填） |
 | `kb_progress_update` | `PATCH /lines/{id}` |
 | `kb_line_create` | `POST /collections/{id}/lines` |
+| `kb_ocr_batch_info` | `GET /ocr/batches/{id}`（另可 `?active=1` 列活跃批次） |
+| `kb_ocr_sample` | `GET /ocr/batches/{id}/books/{doc}/sample?pages=` |
+| `kb_ocr_stage1_done` | `POST /ocr/batches/{id}/stage1/done` |
+| `kb_ocr_review` | `GET /ocr/batches/{id}/books/{doc}/review?offset=&limit=` |
+| `kb_ocr_page` | `GET .../pages/{n}`（`page`=书页）或 `GET .../pages/pdf/{n}`（`pdf_page`=PDF 页） |
+| `kb_ocr_fix` | `POST /ocr/batches/{id}/books/{doc}/fix` |
+| `kb_ocr_reassemble` | `POST /ocr/batches/{id}/books/{doc}/reassemble` |
+| `kb_ocr_verify` | `GET /ocr/batches/{id}/books/{doc}/verify` |
+| `kb_ocr_archive` | `POST /ocr/batches/{id}/books/{doc}/archive` |
+| `kb_ocr_park` | `POST /ocr/batches/{id}/books/{doc}/park` |
+| `kb_ocr_release` | `POST /ocr/batches/{id}/books/{doc}/release` |
+| `kb_ocr_reopen` | `POST /ocr/batches/{id}/stage2/reopen` |
 
 补充端点（MCP 需要）：`GET /chunks/{chunk_id}?store=&collection=`、`POST /collections/{id}/lines {store?, title, goal?, collection?, status?}`。
 

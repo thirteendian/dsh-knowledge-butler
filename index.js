@@ -24,6 +24,11 @@ import { readFile, readdir, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createSettings, DEFAULTS, SETTING_KEYS } from './src/host/settings.js';
 import { installAgentLayer } from './src/host/agent.js';
+import { installOcrWorker } from './src/host/ocr-worker.js';
+import { createScope } from './src/host/scope.js';
+import { summarizeMessage } from './src/host/summary.js';
+import { createJumps, extractMentions, resolveMentions, answerSignature, reverseBookPage } from './src/host/jumps.js';
+import { searchScoped } from './src/host/retrieval.js';
 
 export const name = 'knowledge-butler';
 // credentials 必须声明进 inject：Cordis 的服务代理在未声明时访问会直接抛
@@ -113,7 +118,11 @@ try {
 export function apply(ctx) {
   const log = makeLogger(ctx);
   const settings = createSettings(RUNTIME_DIR, log);
-  const service = createService({ ctx, log, settings });
+  // 会话级「只查哪个资料库」的选择：宿主侧状态，跟着会话进程走。
+  const scope = createScope(RUNTIME_DIR, log);
+  // 会话级「这一轮提到哪些可跳转页」：只存确认后的结果，不存候选。
+  const jumps = createJumps(RUNTIME_DIR, log);
+  const service = createService({ ctx, log, settings, scope, jumps });
 
   // 所有会占资源的注册都包进 ctx.effect()：插件被禁用/热更新时 Cordis 才会调用
   // 我们返回的清理函数。把清理函数直接 return 给 apply() 在本版本不会被采用，
@@ -132,6 +141,7 @@ export function apply(ctx) {
         ctx,
         settings,
         log,
+        scope,
         callDaemon: (method, sub, body) => service.callDaemon(method, sub, body)
       });
       service.setAgentActivity(layer.activity);
@@ -141,6 +151,20 @@ export function apply(ctx) {
       };
     } catch (err) {
       log('agent-layer-failed', { message: String(err && err.message ? err.message : err) });
+    }
+
+    // OCR 两阶段：发现需要判断的批次，自动开 harness 会话（阶段 1 / 阶段 2）。
+    let offOcr = null;
+    try {
+      const worker = installOcrWorker({
+        ctx,
+        settings,
+        log,
+        callDaemon: (method, sub, body) => service.callDaemon(method, sub, body)
+      });
+      offOcr = () => worker.dispose();
+    } catch (err) {
+      log('ocr-worker-failed', { message: String(err && err.message ? err.message : err) });
     }
 
     // 每 10 秒确认一次 daemon 还在；掉线就悄悄拉回来（静默，不打扰用户）。
@@ -166,6 +190,11 @@ export function apply(ctx) {
       } catch {
         /* 工具已被别处释放 */
       }
+      try {
+        if (typeof offOcr === 'function') offOcr();
+      } catch {
+        /* OCR 会话层已被别处释放 */
+      }
       service.dispose();
     };
   }, 'knowledge-butler: web routes + daemon supervision');
@@ -175,11 +204,12 @@ export function apply(ctx) {
 // 主体
 // ---------------------------------------------------------------------------
 
-function createService({ ctx, log, settings }) {
+function createService({ ctx, log, settings, scope, jumps }) {
   /** agent 层每次 install 的活动实例；卸载时清空，不跨实例泄漏。 */
   let agentActivity = null;
   let child = null; // 我们自己拉起来的 daemon
   let starting = null; // 单飞：并发的 ensureDaemon 共用一次启动
+  let keyHealing = null; // 单飞：并发的补推密钥共用一次
   let disposed = false;
   const keyCache = { value: null, at: 0, known: false };
 
@@ -253,7 +283,14 @@ function createService({ ctx, log, settings }) {
   // ---- 启动 ----
   async function ensureDaemon({ silent } = {}) {
     if (disposed) throw new Error('插件已卸载');
-    if (await healthy()) return true;
+    if (await healthy()) {
+      // daemon 活着，但要确认它还捏着密钥：daemon 只在内存里存 key，
+      // 进程被重启（插件重载、崩溃恢复）后 has_key 会变回 false，
+      // 而 ensureDaemon 的早退分支原本不会再推一次 —— 用户看到的就是
+      // 「明明配了密钥，补算向量却提示需要先配置」。
+      await healKey().catch(() => false);
+      return true;
+    }
     if (starting) return starting;
     starting = (async () => {
       const existing = await readRuntime();
@@ -471,6 +508,39 @@ function createService({ ctx, log, settings }) {
     }
   }
 
+  /**
+   * daemon 掉了密钥就补推一次。
+   *
+   * `/admin/key` 只改 daemon 的内存，进程重启后就没了；而 daemon 重启的路径
+   * 有两类：宿主自己 spawn 的（spawn 后会推一次），和「健康检查发现掉线、
+   * 由别的路径拉起」的。后者会让 daemon 一直处于 degraded/no-embedding 状态，
+   * 面板上「补算向量」按钮因此被判成「缺密钥」而禁用。
+   * 这里在每次确认健康时顺手核对 has_key，缺了就补推。
+   */
+  async function healKey() {
+    if (keyHealing) return keyHealing;
+    keyHealing = (async () => {
+      const rt = await readRuntime();
+      if (!rt) return false;
+      let body = null;
+      try {
+        body = await healthBody(rt);
+      } catch {
+        return false;
+      }
+      // has_key 只有明确为 false 才处理：读不到健康、或本来就有，都不动。
+      if (!body || body.has_key !== false) return false;
+      const key = await resolveKey({ force: true }).catch(() => null);
+      if (!key) return false; // 用户真没配密钥：别推空 key 把 daemon 弄脏
+      const push = await pushKeyToDaemon().catch(() => ({ pushed: false }));
+      log('key-healed', { pushed: !!push.pushed });
+      return !!push.pushed;
+    })().finally(() => {
+      keyHealing = null;
+    });
+    return keyHealing;
+  }
+
   // ---- HTTP 转发 ----
   async function rawRequest(rt, { method, path: p, headers, body, timeoutMs = 120_000 }) {
     return new Promise((resolve, reject) => {
@@ -655,6 +725,35 @@ function createService({ ctx, log, settings }) {
     return stored;
   }
 
+  /** 读本会话的资料库范围；scope 实例缺失（测试/旧装配）时按「全部」处理。 */
+  function scopeOf(sessionId) {
+    try {
+      const value = scope && typeof scope.read === 'function' ? scope.read(sessionId) : null;
+      if (value && typeof value === 'object' && value.mode === 'one' && value.collection) {
+        return {
+          mode: 'one',
+          store: value.store || null,
+          collection: value.collection,
+          collection_name: value.collection_name || value.collection
+        };
+      }
+    } catch (err) {
+      log('scope-read-failed', { message: String(err && err.message ? err.message : err) });
+    }
+    return { mode: 'all', store: null, collection: null, collection_name: null };
+  }
+
+  /** 状态条上的跳转摘要：存储坏了也只回灰态，不影响整块 state。 */
+  function stateJumps(sessionId) {
+    try {
+      if (!jumps || typeof jumps.settings !== 'function') return { enabled: true, total: 0 };
+      return { enabled: jumps.settings(sessionId).enabled, total: jumps.total(sessionId) };
+    } catch (err) {
+      log('session-jumps-failed', { message: String(err && err.message ? err.message : err) });
+      return { enabled: true, total: 0 };
+    }
+  }
+
   /** daemon 未就绪时的灰态：字段齐全、集合为空，客户端照着画就行。 */
   function emptyState(sessionId) {
     return {
@@ -663,7 +762,9 @@ function createService({ ctx, log, settings }) {
       collections: [],
       line: null,
       notes: { total: 0, recent: [] },
+      scope: scopeOf(sessionId),
       activity: sessionActivity(sessionId),
+      jumps: stateJumps(sessionId),
       daemon: { state: 'down', degraded: [] }
     };
   }
@@ -752,11 +853,15 @@ function createService({ ctx, log, settings }) {
   async function sessionState(sessionId, params) {
     const health = await daemonHealth();
     if (!health) return emptyState(sessionId);
-    const key = `${params.store || ''}\u0000${params.collection || ''}`;
+    const bound = scopeOf(sessionId);
+    // 会话选了「只有 X」时，状态条的 line/notes 也必须是 X 的：不加这层，
+    // 客户端拿到的还是第一个库的数据，下拉显示 X、下面数字却是别的库。
+    const wantedCollection = String(params.collection || '').trim() || (bound.mode === 'one' ? bound.collection : '');
+    const key = `${params.store || ''}\u0000${wantedCollection}`;
     const hit = stateCache.get(key);
     let aggregate = hit && Date.now() - hit.at < STATE_CACHE_MS ? hit.value : null;
     if (!aggregate) {
-      aggregate = await collectState(health, params);
+      aggregate = await collectState(health, { ...params, collection: wantedCollection });
       stateCache.set(key, { at: Date.now(), value: aggregate });
       if (stateCache.size > 64) stateCache.delete(stateCache.keys().next().value);
     }
@@ -766,7 +871,9 @@ function createService({ ctx, log, settings }) {
       collections: aggregate.collections,
       line: aggregate.line,
       notes: aggregate.notes,
+      scope: bound,
       activity: sessionActivity(sessionId),
+      jumps: stateJumps(sessionId),
       daemon: {
         state: typeof health.daemon_state === 'string' ? health.daemon_state : 'ready',
         degraded: Array.isArray(health.degraded) ? health.degraded : []
@@ -815,6 +922,302 @@ function createService({ ctx, log, settings }) {
     if (!query || typeof query.readSession !== 'function') return null;
     const snapshot = await query.readSession(sessionId);
     return assistantMessageIn(snapshot && snapshot.events, messageId);
+  }
+
+  // ---- PDF 跳转：取正文 → 识别 → 校准 → 写盘 ----
+
+  const inflightScans = new Map();
+  const docsCache = new Map();
+  const pdfCache = new Map();
+  const DOCS_CACHE_MS = 30_000;
+  const PDF_INFO_CACHE_MS = 60_000;
+
+  /**
+   * 取某一轮的 assistant 正文与该轮工具调用里出现过的 slug。
+   * 三条路依次试：活会话内存 → sessionQuery → 会话日志；谁先给出正文用谁。
+   */
+  async function turnEvents(sessionId, turn) {
+    const wanted = Number(turn);
+    const sources = [];
+    const live = hostService('sessions');
+    if (live && typeof live.get === 'function') {
+      const session = live.get(sessionId);
+      if (session && typeof session.ownEvents === 'function') {
+        try {
+          sources.push(session.ownEvents());
+        } catch {
+          /* 拿不到就换下一条路 */
+        }
+      }
+    }
+    const query = hostService('sessionQuery');
+    if (query && typeof query.readSession === 'function') {
+      try {
+        const snapshot = await query.readSession(sessionId);
+        sources.push(snapshot && snapshot.events);
+      } catch (err) {
+        log('session-turn-query-failed', { sessionId, message: String(err && err.message ? err.message : err) });
+      }
+    }
+    try {
+      sources.push(await readSessionLogEvents(sessionId));
+    } catch (err) {
+      log('session-turn-log-failed', { sessionId, message: String(err && err.message ? err.message : err) });
+    }
+
+    for (const events of sources) {
+      if (!Array.isArray(events) || !events.length) continue;
+      const messages = events.filter(
+        (event) => event && event.type === 'assistant/message' && Number(event.data && event.data.turn) === wanted
+      );
+      if (!messages.length) continue;
+      let answer = '';
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        const body = assistantTextOf(messages[i].data && messages[i].data.message);
+        if (body) {
+          answer = body;
+          break;
+        }
+      }
+      if (!answer) continue;
+
+      const toolSlugs = [];
+      const toolPages = [];
+      const pageKeys = new Set();
+      for (const event of events) {
+        if (!event || event.type !== 'tool/call') continue;
+        if (Number(event.data && event.data.turn) !== wanted) continue;
+        let raw = '';
+        try {
+          raw = JSON.stringify(event.data);
+        } catch {
+          continue;
+        }
+        for (const match of raw.matchAll(/"slug"\s*:\s*"([^"]+)"/g)) {
+          const slug = match[1];
+          if (slug && !toolSlugs.includes(slug)) toolSlugs.push(slug);
+        }
+        // 只有 kb_jump 且显式 recommend:true 的页才进列表：
+        // kb_jump 是「让用户回看这一页」的信号，kb_get 是研究性阅读，
+        // 读完发现无关的页不应被带进列表。
+        const name = String((event.data && event.data.name) || '');
+        if (!/(?:^|__)kb_jump$/.test(name)) continue;
+        let args = event.data && event.data.arguments;
+        if (typeof args === 'string') {
+          try {
+            args = JSON.parse(args);
+          } catch {
+            args = null;
+          }
+        }
+        if (!args || typeof args !== 'object') continue;
+        if (args.recommend !== true) continue;
+        const slug = typeof args.slug === 'string' ? args.slug : '';
+        if (!slug) continue;
+        const book = Number(args.page);
+        const pdfPage = Number(args.pdf_page);
+        const addPage = (value, key) => {
+          if (!Number.isInteger(value) || value <= 0) return;
+          const dedupe = `${slug}|${key}:${value}`;
+          if (pageKeys.has(dedupe)) return;
+          pageKeys.add(dedupe);
+          toolPages.push({ slug, tool: name, [key]: value });
+        };
+        addPage(book, 'book_page');
+        addPage(pdfPage, 'pdf_page');
+      }
+      return { answer, toolSlugs, toolPages };
+    }
+    return { answer: '', toolSlugs: [] };
+  }
+
+  /** 只要正文：scan 之外的调用方用。 */
+  async function turnAnswer(sessionId, turn) {
+    return (await turnEvents(sessionId, turn)).answer;
+  }
+
+  /** 每 (store, collection) 缓存 30s 的 slug → 文档索引。 */
+  async function documentIndex(health) {
+    const map = new Map();
+    const stores = Array.isArray(health && health.stores) ? health.stores : [];
+    for (const store of stores) {
+      const storeId = String((store && (store.store_id || store.id)) || '');
+      if (!storeId) continue;
+      const collections = Array.isArray(store.collections) ? store.collections : [];
+      for (const collection of collections) {
+        const collectionId = String((collection && (collection.collection_id || collection.id || collection.name)) || '');
+        if (!collectionId) continue;
+        const key = `${storeId}\u0000${collectionId}`;
+        const hit = docsCache.get(key);
+        let docs;
+        if (hit && Date.now() - hit.at < DOCS_CACHE_MS) {
+          docs = hit.docs;
+        } else {
+          const payload = await daemonRead(
+            `/collections/${encodeURIComponent(collectionId)}/docs?store=${encodeURIComponent(storeId)}`
+          );
+          docs = payload && Array.isArray(payload.docs) ? payload.docs : [];
+          docsCache.set(key, { at: Date.now(), docs });
+          if (docsCache.size > 128) docsCache.delete(docsCache.keys().next().value);
+        }
+        for (const doc of docs) {
+          const slug = String((doc && doc.slug) || '').trim();
+          const docId = String((doc && doc.doc_id) || '').trim();
+          if (!slug || !docId || map.has(slug)) continue;
+          map.set(slug, {
+            doc_id: docId,
+            slug,
+            title: doc.title || slug,
+            collection: (collection && collection.name) || collectionId,
+            collection_id: collectionId,
+            store: storeId
+          });
+        }
+      }
+    }
+    return map;
+  }
+
+  /** 拼 pdfinfo 地址：store/collection 让 daemon 在重名 doc_id 里也能定位。 */
+  function pdfInfoPath(doc, extra) {
+    const params = new URLSearchParams();
+    if (doc.store) params.set('store', doc.store);
+    if (doc.collection_id) params.set('collection', doc.collection_id);
+    if (extra) {
+      for (const [key, value] of Object.entries(extra)) params.set(key, String(value));
+    }
+    const query = params.toString();
+    return `/docs/${encodeURIComponent(doc.doc_id)}/pdfinfo${query ? `?${query}` : ''}`;
+  }
+
+  /**
+   * 注入给 resolveMentions 的 pdfinfo：
+   *   page=书页  → daemon 返回 PDF 映射；
+   *   pdfPage=PDF 页 → 宿主反推书页，再用 page=书页 复核一次。
+   */
+  function makePdfInfo(docsBySlug) {
+    return async function pdfInfo(slug, options = {}) {
+      const doc = docsBySlug.get(slug);
+      if (!doc) return null;
+      const page = positivePage(options.page);
+      const pdfPage = positivePage(options.pdfPage);
+      const key = `${doc.doc_id}|${page || ''}|${pdfPage || ''}`;
+      const hit = pdfCache.get(key);
+      if (hit && Date.now() - hit.at < PDF_INFO_CACHE_MS) return hit.value;
+
+      const base = await daemonRead(pdfInfoPath(doc));
+      if (!base) return null;
+
+      let value;
+      if (page) {
+        const info = await daemonRead(pdfInfoPath(doc, { page }));
+        value = {
+          ...base,
+          ...(info || {}),
+          book_page: page,
+          pdf_page: positivePage(info && info.pdf_page)
+        };
+        if (!info) return value;
+      } else if (pdfPage) {
+        const book = reverseBookPage(base, pdfPage);
+        if (book) {
+          const info = await daemonRead(pdfInfoPath(doc, { page: book }));
+          if (info && positivePage(info.pdf_page) === pdfPage) {
+            value = { ...base, ...info, book_page: book, pdf_page: pdfPage };
+          } else {
+            value = { ...base, book_page: null, pdf_page: pdfPage };
+          }
+        } else {
+          value = { ...base, book_page: null, pdf_page: pdfPage };
+        }
+      } else {
+        value = base;
+      }
+
+      pdfCache.set(key, { at: Date.now(), value });
+      if (pdfCache.size > 128) pdfCache.delete(pdfCache.keys().next().value);
+      return value;
+    };
+  }
+
+  /** 扫一轮：关闭/无正文/未变/daemon 掉线都返回 200 的空结果。 */
+  async function scanTurn(sessionId, turn, force) {
+    const key = `${sessionId}|${turn}`;
+    const running = inflightScans.get(key);
+    if (running) return running;
+
+    const task = (async () => {
+      const entry = jumps.read(sessionId);
+      if (!entry.enabled) {
+        return { turn, enabled: false, jumps: [], skipped: [{ reason: 'disabled' }], scanned_at: null, cached: false, written: false };
+      }
+      const found = await turnEvents(sessionId, turn);
+      if (!found.answer) {
+        return { turn, enabled: true, jumps: [], skipped: [{ reason: 'no-answer' }], scanned_at: null, cached: false, written: false };
+      }
+      const answerSig = answerSignature(found.answer);
+      const previous = entry.turns[String(turn)];
+      if (!force && previous && previous.answer_sig === answerSig) {
+        return {
+          turn,
+          enabled: true,
+          jumps: previous.jumps,
+          skipped: [],
+          scanned_at: previous.scanned_at,
+          cached: true,
+          written: false
+        };
+      }
+      const mentions = extractMentions(found.answer);
+      for (const item of found.toolPages || []) {
+        const where = item.book_page ? ` 书 p.${item.book_page}` : ` PDF p.${item.pdf_page}`;
+        mentions.push({
+          slug: item.slug,
+          book_page: item.book_page,
+          pdf_page: item.pdf_page,
+          quote: `工具核对：${item.tool} ${item.slug}${where}`,
+          recommended: true,
+          source: 'tool'
+        });
+      }
+      if (!mentions.some((mention) => mention.recommended !== false)) {
+        return { turn, enabled: true, jumps: [], skipped: [], scanned_at: null, cached: false, written: false };
+      }
+      const health = await daemonHealth();
+      if (!health) {
+        return { turn, enabled: true, jumps: [], skipped: [{ reason: 'daemon-down' }], scanned_at: null, cached: false, written: false };
+      }
+      const docsBySlug = await documentIndex(health);
+      const resolved = await resolveMentions(mentions, {
+        docsBySlug,
+        toolSlugs: found.toolSlugs,
+        pdfInfo: makePdfInfo(docsBySlug)
+      });
+      const scannedAt = Date.now();
+      let written = false;
+      if (resolved.jumps.length) {
+        jumps.write(sessionId, {
+          ...entry,
+          turns: {
+            ...entry.turns,
+            [turn]: { jumps: resolved.jumps, answer_sig: answerSig, scanned_at: scannedAt }
+          }
+        });
+        written = true;
+      }
+      return {
+        turn,
+        enabled: true,
+        jumps: resolved.jumps,
+        skipped: resolved.skipped,
+        scanned_at: scannedAt,
+        cached: false,
+        written
+      };
+    })().finally(() => inflightScans.delete(key));
+
+    inflightScans.set(key, task);
+    return task;
   }
 
   // ---- 路由 ----
@@ -968,6 +1371,216 @@ function createService({ ctx, log, settings }) {
         return sendJson(res, 200, { ok: true, data });
       }
 
+      // ---- 会话级资料库范围：GET 读、POST 改 ----
+      // 状态条上的「知识库」下拉就是打这条：选「全部资料库」发 { mode:'all' }，
+      // 选某一个库发 { mode:'one', store, collection, collection_name }。
+      const scopeRoute = /^\/session\/([^/]+)\/scope\/?$/.exec(sub);
+      if (scopeRoute) {
+        const sessionId = safeSessionSegment(scopeRoute[1]);
+        if (!sessionId) return sendJson(res, 400, fail('bad_request', 'session id 不合法'));
+        if (req.method === 'GET' || req.method === 'HEAD') {
+          return sendJson(res, 200, { ok: true, data: { session_id: sessionId, scope: scopeOf(sessionId) } });
+        }
+        if (req.method !== 'POST') {
+          res.setHeader('allow', 'GET, POST');
+          return sendJson(res, 405, fail('method', '仅支持 GET / POST'));
+        }
+        if (!scope || typeof scope.write !== 'function') {
+          return sendJson(res, 503, fail('unavailable', '资料库范围存储不可用'));
+        }
+        let body;
+        try {
+          body = parseJson(await readBody(req));
+        } catch {
+          return sendJson(res, 400, fail('bad_request', '请求体不是合法 JSON'));
+        }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) {
+          return sendJson(res, 400, fail('bad_request', '请求体必须是 JSON 对象'));
+        }
+        if (body.mode !== 'all' && body.mode !== 'one') {
+          return sendJson(res, 400, fail('bad_request', 'mode 只能是 all 或 one'));
+        }
+        try {
+          const written = scope.write(sessionId, {
+            mode: body.mode === 'one' ? 'one' : 'all',
+            store: typeof body.store === 'string' ? body.store : '',
+            collection: typeof body.collection === 'string' ? body.collection : '',
+            collection_name: typeof body.collection_name === 'string' ? body.collection_name : ''
+          });
+          // 换了库，之前那份聚合里的 line/notes 就不对了：整份缓存清掉最省事。
+          stateCache.clear();
+          return sendJson(res, 200, { ok: true, data: { session_id: sessionId, scope: written } });
+        } catch (err) {
+          return sendJson(res, 400, fail('bad_request', String(err && err.message ? err.message : err)));
+        }
+      }
+
+      // ---- PDF 跳转：读取 / 扫描 / 开关 ----
+      // 存储不依赖 daemon：daemon 掉线时 scan 只回 daemon-down，GET 仍能看历史。
+      const jumpsScanRoute = /^\/session\/([^/]+)\/jumps\/scan\/?$/.exec(sub);
+      if (jumpsScanRoute) {
+        if (req.method !== 'POST') {
+          res.setHeader('allow', 'POST');
+          return sendJson(res, 405, fail('method', '只允许 POST'));
+        }
+        const sessionId = safeSessionSegment(jumpsScanRoute[1]);
+        if (!sessionId) return sendJson(res, 400, fail('bad_request', 'session id 不合法'));
+        if (!jumps || typeof jumps.read !== 'function') {
+          return sendJson(res, 503, fail('unavailable', '跳转存储不可用'));
+        }
+        let body;
+        try {
+          body = parseJson(await readBody(req));
+        } catch {
+          return sendJson(res, 400, fail('bad_request', '请求体不是合法 JSON'));
+        }
+        if (!body || typeof body !== 'object' || Array.isArray(body)) {
+          return sendJson(res, 400, fail('bad_request', '请求体必须是 JSON 对象'));
+        }
+        const turn = positivePage(body.turn);
+        if (!turn) return sendJson(res, 400, fail('bad_request', 'turn 必须是正整数'));
+        const result = await scanTurn(sessionId, turn, body.force === true);
+        if (result.written) stateCache.clear();
+        const { written, ...data } = result;
+        return sendJson(res, 200, { ok: true, data });
+      }
+
+      const jumpsSettingsRoute = /^\/session\/([^/]+)\/jumps\/settings\/?$/.exec(sub);
+      if (jumpsSettingsRoute) {
+        const sessionId = safeSessionSegment(jumpsSettingsRoute[1]);
+        if (!sessionId) return sendJson(res, 400, fail('bad_request', 'session id 不合法'));
+        if (!jumps || typeof jumps.settings !== 'function') {
+          return sendJson(res, 503, fail('unavailable', '跳转存储不可用'));
+        }
+        if (req.method === 'GET' || req.method === 'HEAD') {
+          return sendJson(res, 200, { ok: true, data: jumps.settings(sessionId) });
+        }
+        if (req.method !== 'POST') {
+          res.setHeader('allow', 'GET, POST');
+          return sendJson(res, 405, fail('method', '仅支持 GET / POST'));
+        }
+        let body;
+        try {
+          body = parseJson(await readBody(req));
+        } catch {
+          return sendJson(res, 400, fail('bad_request', '请求体不是合法 JSON'));
+        }
+        if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.enabled !== 'boolean') {
+          return sendJson(res, 400, fail('bad_request', 'enabled 必须是布尔值'));
+        }
+        const data = jumps.setEnabled(sessionId, body.enabled);
+        stateCache.clear();
+        return sendJson(res, 200, { ok: true, data });
+      }
+
+      const jumpsRoute = /^\/session\/([^/]+)\/jumps\/?$/.exec(sub);
+      if (jumpsRoute) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.setHeader('allow', 'GET');
+          return sendJson(res, 405, fail('method', '只允许 GET'));
+        }
+        const sessionId = safeSessionSegment(jumpsRoute[1]);
+        if (!sessionId) return sendJson(res, 400, fail('bad_request', 'session id 不合法'));
+        if (!jumps || typeof jumps.read !== 'function') {
+          return sendJson(res, 503, fail('unavailable', '跳转存储不可用'));
+        }
+        let entry;
+        try {
+          entry = jumps.read(sessionId);
+        } catch (err) {
+          log('session-jumps-read-failed', { message: String(err && err.message ? err.message : err) });
+          entry = { enabled: true, updated: 0, turns: {} };
+        }
+        const rawTurn = url.searchParams.get('turn');
+        const wantedTurn = rawTurn == null || rawTurn === '' ? null : positivePage(rawTurn);
+        if (rawTurn != null && rawTurn !== '' && !wantedTurn) {
+          return sendJson(res, 400, fail('bad_request', 'turn 必须是正整数'));
+        }
+        let remaining = 100;
+        let total = 0;
+        const turns = [];
+        for (const row of jumps.list(sessionId)) {
+          if (wantedTurn && row.turn !== wantedTurn) continue;
+          if (!remaining) break;
+          const visible = row.jumps.slice(0, remaining);
+          remaining -= visible.length;
+          total += visible.length;
+          turns.push({ turn: row.turn, jumps: visible, scanned_at: row.scanned_at });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          data: { enabled: entry.enabled, total, updated: entry.updated, turns }
+        });
+      }
+
+      // ---- 会话内搜索：按 scope 单库或跨库 ----
+      const sessionSearchRoute = /^\/session\/([^/]+)\/search\/?$/.exec(sub);
+      if (sessionSearchRoute) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.setHeader('allow', 'GET');
+          return sendJson(res, 405, fail('method', '只允许 GET'));
+        }
+        const sessionId = safeSessionSegment(sessionSearchRoute[1]);
+        if (!sessionId) return sendJson(res, 400, fail('bad_request', 'session id 不合法'));
+        const q = String(url.searchParams.get('q') || '').trim();
+        const rawK = url.searchParams.get('k');
+        const numK = rawK == null || rawK === '' ? NaN : Number(rawK);
+        const k = Math.min(12, Math.max(1, Number.isFinite(numK) ? Math.floor(numK) : 8));
+        const bound = scopeOf(sessionId);
+        if (!q) return sendJson(res, 200, { ok: true, data: { results: [], degraded: [], scope: bound } });
+        const health = await daemonHealth();
+        if (!health) {
+          return sendJson(res, 200, { ok: true, data: { results: [], degraded: ['daemon-down'], scope: bound } });
+        }
+        let data;
+        try {
+          const found = await searchScoped({
+            health,
+            store: bound.mode === 'one' ? bound.store : '',
+            collection: bound.mode === 'one' ? bound.collection : '',
+            crossAll: bound.mode !== 'one',
+            q,
+            k,
+            target: url.searchParams.get('target') || '',
+            mode: url.searchParams.get('mode') || '',
+            line: url.searchParams.get('line') || '',
+            debug: url.searchParams.get('debug') === '1',
+            daemonRead
+          });
+          data = { results: found.results, degraded: found.degraded, scope: bound };
+        } catch (err) {
+          log('session-search-failed', { message: String(err && err.message ? err.message : err) });
+          data = { results: [], degraded: ['search-failed'], scope: bound };
+        }
+        return sendJson(res, 200, { ok: true, data });
+      }
+
+      // 笔记草稿：把一条回答整理成「结论 + 要点 + 引用」，不再是原样搬运。
+      const summaryRoute = /^\/session\/([^/]+)\/message\/([^/]+)\/summary\/?$/.exec(sub);
+      if (summaryRoute) {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.setHeader('allow', 'GET');
+          return sendJson(res, 405, fail('method', '只允许 GET'));
+        }
+        const sessionId = safeSessionSegment(summaryRoute[1]);
+        const messageId = safeSessionSegment(summaryRoute[2]);
+        if (!sessionId || !messageId) {
+          return sendJson(res, 400, fail('bad_request', 'session id 或 message id 不合法'));
+        }
+        let message = null;
+        try {
+          message = await findMessage(sessionId, messageId);
+        } catch (err) {
+          log('session-message-failed', { message: String(err && err.message ? err.message : err) });
+        }
+        if (!message) return sendJson(res, 404, fail('not_found', '找不到这条消息'));
+        const summary = summarizeMessage(message.text, { at: message.at });
+        return sendJson(res, 200, {
+          ok: true,
+          data: { ...summary, session_id: sessionId, message_id: messageId, at: message.at || null }
+        });
+      }
+
       // 消息正文：给「存为笔记」预填。找不到就是 404 not_found，不能把 turn 打挂。
       const messageRoute = /^\/session\/([^/]+)\/message\/([^/]+)\/?$/.exec(sub);
       if (messageRoute) {
@@ -988,6 +1601,28 @@ function createService({ ctx, log, settings }) {
         }
         if (!found) return sendJson(res, 404, fail('not_found', '找不到这条消息'));
         return sendJson(res, 200, { ok: true, data: found });
+      }
+
+      // 取消批次时连阶段会话一起停：daemon 只停 worker 子进程，阶段 1 的
+      // agent 还在改代码；不 cancel 会话等于留了个后台编辑者。
+      const ocrCancel = /^\/ocr\/batches\/([^/]+)\/cancel\/?$/.exec(sub);
+      if (ocrCancel && req.method === 'POST') {
+        try {
+          const batch = await callDaemon('GET', `/ocr/batches/${encodeURIComponent(ocrCancel[1])}`);
+          const controller = hostService('sessionController');
+          const ids = [batch && batch.stage1_session_id, batch && batch.stage2_session_id];
+          for (const sessionId of ids) {
+            if (sessionId && controller && typeof controller.cancel === 'function') {
+              try {
+                await controller.cancel({ sessionId });
+              } catch (err) {
+                log('ocr-cancel-session-failed', { sessionId, message: String(err && err.message ? err.message : err) });
+              }
+            }
+          }
+        } catch (err) {
+          log('ocr-cancel-lookup-failed', { batchId: ocrCancel[1], message: String(err && err.message ? err.message : err) });
+        }
       }
 
       return await proxy(req, res, { sub, search });
@@ -1052,6 +1687,7 @@ function createService({ ctx, log, settings }) {
   return {
     handle,
     ensureDaemon,
+    healKey,
     dispose,
     callDaemon,
     setAgentActivity: (next) => {
@@ -1240,6 +1876,12 @@ function countOf(value) {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** 正整数页号/轮次，非法返回 null。 */
+function positivePage(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
 /** line.next_actions 里第一条动作的文字（契约里 next 是单值）。 */
 function firstActionText(actions) {
   const list = Array.isArray(actions) ? actions : [];
@@ -1393,6 +2035,62 @@ async function readLoggedMessage(sessionId, messageId) {
     }
   }
   return null;
+}
+
+/**
+ * 与 messageInLog 同样的多帧切法，但把每一帧都解开：扫描一轮需要该轮所有事件
+ * （assistant 正文 + tool/call 的 slug），不能只读到命中的那一条就停。
+ */
+function eventsInLog(buffer) {
+  if (!Buffer.isBuffer(buffer) || !buffer.length) return [];
+  if (typeof zlib.zstdDecompressSync !== 'function') {
+    return parseLogLines(buffer.toString('utf8'));
+  }
+  const offsets = [];
+  let at = buffer.indexOf(ZSTD_MAGIC, 0);
+  while (at >= 0) {
+    offsets.push(at);
+    at = buffer.indexOf(ZSTD_MAGIC, at + 4);
+  }
+  if (!offsets.length) return parseLogLines(buffer.toString('utf8')); // 未压缩的 jsonl
+  const events = [];
+  for (let i = 0; i < offsets.length; i += 1) {
+    const frame = buffer.subarray(offsets[i], i + 1 < offsets.length ? offsets[i + 1] : buffer.length);
+    let chunk;
+    try {
+      chunk = zlib.zstdDecompressSync(frame);
+    } catch {
+      continue; // 坏帧（多半是正在写的那一帧）跳过
+    }
+    events.push(...parseLogLines(chunk.toString('utf8')));
+  }
+  return events;
+}
+
+/** 扫 SESSIONS_DIR 找这个会话的日志，把所有事件读出来（不按 messageId 过滤）。 */
+async function readSessionLogEvents(sessionId) {
+  if (!isSafePathSegment(sessionId)) return [];
+  let workspaces;
+  try {
+    workspaces = await readdir(SESSIONS_DIR);
+  } catch {
+    return [];
+  }
+  for (const workspace of workspaces) {
+    if (!isSafePathSegment(workspace)) continue;
+    const dir = path.join(SESSIONS_DIR, workspace, sessionId);
+    for (const name of ['session.v4.jsonl.zstd', 'session.v4.jsonl']) {
+      let buffer;
+      try {
+        buffer = await readFile(path.join(dir, name));
+      } catch {
+        continue;
+      }
+      const events = eventsInLog(buffer);
+      if (events.length) return events;
+    }
+  }
+  return [];
 }
 
 function sleep(ms) {

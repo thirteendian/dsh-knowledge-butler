@@ -113,17 +113,26 @@ function parseCsv(text) {
 }
 
 function loadPageMap() {
-  const csvPath = path.join(KB_ROOT, 'kb/index/page_map.csv');
-  if (!fs.existsSync(csvPath)) {
-    console.error(`找不到 page_map.csv：${csvPath}`);
+  // 兼容两种仓库布局：旧版 partimento_kb/kb/index/，以及当前 store 的
+  // <collection>/catalogue/。传 --kb-root 指到 collection 目录也可以。
+  const candidates = [
+    path.join(KB_ROOT, 'kb/index/page_map.csv'),
+    path.join(KB_ROOT, 'catalogue/page_map.csv'),
+    path.join(KB_ROOT, COLLECTION, 'catalogue/page_map.csv'),
+  ];
+  const csvPath = candidates.find((p) => fs.existsSync(p));
+  if (!csvPath) {
+    console.error(`找不到 page_map.csv，试过：\n  ${candidates.join('\n  ')}`);
     process.exit(2);
   }
   const map = new Map();
   for (const row of parseCsv(fs.readFileSync(csvPath, 'utf8'))) {
-    const slug = row.book;
+    // 旧布局列名是 book，新 store 的 catalogue 列名是 slug。
+    const slug = row.book || row.slug;
     const bookPage = Number(row.book_page);
     const pdfPage = Number(row.pdf_page);
     if (!slug || !bookPage || !pdfPage) continue;
+    if (bookPage < 1 || pdfPage < 1) continue;
     if (!map.has(slug)) map.set(slug, new Map());
     map.get(slug).set(bookPage, pdfPage);
   }
@@ -178,6 +187,8 @@ async function main() {
 
     // 1) pdfinfo 换算
     let infoError = null;
+    let reverseProbed = false;
+    let reverseError = null;
     for (const bookPage of pages) {
       const expected = map.get(bookPage);
       const res = await get(`${BASE}/docs/${id}/pdfinfo?page=${bookPage}&${q}`, auth);
@@ -194,9 +205,31 @@ async function main() {
         infoError = 'PDF 仍是仓库外引用（external=true），没有搬进 originals/';
         break;
       }
+      // 反查：PDF 页 → 书页（P0 新增）。旧版 daemon 没有这个字段就跳过。
+      const back = await get(`${BASE}/docs/${id}/pdfinfo?pdf_page=${expected}&${q}`, auth);
+      if (back.status === 200) {
+        const backData = JSON.parse(back.body.toString('utf8')).data;
+        if (Object.prototype.hasOwnProperty.call(backData, 'book_page')) {
+          reverseProbed = true;
+          if (Number(backData.book_page) !== bookPage) {
+            reverseError = `PDF ${expected} 应反查为书 p.${bookPage}，实际 ${backData.book_page}`;
+            break;
+          }
+          const anchorLabels = (backData.anchors || [])
+            .filter((a) => Number(a.book_page) === bookPage || Number(a.pdf_page) === expected)
+            .map((a) => a.label)
+            .filter(Boolean);
+          if (anchorLabels.length && !anchorLabels.some((label) => /^Ex\./.test(label))) {
+            reverseError = `PDF ${expected} 的锚点里没有 Ex. 标签：${anchorLabels.join(', ')}`;
+            break;
+          }
+        }
+      }
     }
     if (infoError) bad(`${doc.slug} pdfinfo 换算`, infoError);
     else ok(`${doc.slug} pdfinfo 换算`, `${pages.map((p) => `p.${p}→PDF ${map.get(p)}`).join('，')}`);
+    if (reverseError) bad(`${doc.slug} pdfinfo 反查`, reverseError);
+    else if (reverseProbed) ok(`${doc.slug} pdfinfo 反查`, 'PDF 页 → 书页一致');
 
     // 2) Range 取字节（阅读器靠它随机跳页）
     const pdfRes = await get(`${BASE}/docs/${id}/pdf?${q}`, { ...auth, range: 'bytes=0-1023' });

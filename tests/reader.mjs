@@ -549,6 +549,50 @@ async function caseInvalidateRefresh() {
   assert(String(rt.iframe().props.src).includes('#page=22'), '刷新后的映射应该立刻生效');
 }
 
+/** 调用方直接给 PDF 页（跳转记录里有 pdf_page）：优先用显式值，不等映射、也不被映射覆盖。 */
+async function caseExplicitPdfPage() {
+  const rt = createRuntime();
+  rt.KBReader.open({ docId: 'd_explicit', page: 124, pdfPage: 145, pages: 385, title: 'Explicit' });
+  rt.flush();
+
+  const first = rt.iframe();
+  assert(first, '打开后应该渲染 iframe');
+  assert(
+    String(first.props.src).includes('#page=145'),
+    `显式 pdfPage 应该直接用 145，实际 ${first.props.src}`
+  );
+
+  // 映射还没到（甚至服务端给 null）都不影响显式页。
+  rt.lastPdfinfo().resolve({ pages: 200, spread: true, book_pages: [1, 385], book_to_pdf: null });
+  await settle();
+  rt.flush();
+  assert(
+    String(rt.iframe().props.src).includes('#page=145'),
+    `book_to_pdf=null 时不该改写显式 PDF 页，实际 ${rt.iframe().props.src}`
+  );
+
+  // 已打开的标签再次 open 且带新的 pdfPage：更新并重渲染。
+  rt.KBReader.open({ docId: 'd_explicit', page: 126, pdfPage: 147, title: 'Explicit' });
+  rt.flush();
+  assert(
+    String(rt.iframe().props.src).includes('#page=147'),
+    `再次 open 的 pdfPage 没生效，实际 ${rt.iframe().props.src}`
+  );
+
+  // 不传 pdfPage 的旧调用完全不变：仍然走 book_to_pdf 映射。
+  const plain = createRuntime();
+  plain.KBReader.open({ docId: 'd_plain', page: 49, pages: 200, title: 'Plain' });
+  plain.flush();
+  plain.lastPdfinfo().resolve({ pages: 200, book_to_pdf: { 49: 32 } });
+  await settle();
+  plain.flush();
+  assert(
+    String(plain.iframe().props.src).includes('#page=32'),
+    `不传 pdfPage 时应继续走映射，实际 ${plain.iframe().props.src}`
+  );
+  return '显式 145（映射为 null 也保持）→ 重开 147；不传时仍映射到 32';
+}
+
 const CASES = [
   ['跨页/偏移书：引用 p.49 先落到书页号，映射到手后自动改到 PDF 32 并重建 iframe', caseOffsetBook],
   ['同一资料第二次跳页不再请求 pdfinfo，且书页=PDF 页', caseSecondJump],
@@ -562,7 +606,8 @@ const CASES = [
   ['Esc：Modal 打开时先让 Modal 处理，只剩阅读器时才关书壳', caseEscWithModal],
   ['P2-02：page_offset 回退（pdf = book - delta），映射不出的页不硬塞 #page=', casePageOffset],
   ['P2-02：page_offset=unknown 时不猜页码', caseUnknownOffset],
-  ['P2-02：invalidate() 后重新请求 pdfinfo 并用新映射', caseInvalidateRefresh]
+  ['P2-02：invalidate() 后重新请求 pdfinfo 并用新映射', caseInvalidateRefresh],
+  ['显式 pdfPage 优先于 book_to_pdf（未到 / null 都不覆盖），重开可更新', caseExplicitPdfPage]
 ];
 
 console.log('→ 阅读器跳页测试（沙箱内渲染 client/src/45-reader.js）');

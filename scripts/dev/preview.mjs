@@ -22,6 +22,8 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+// 预览台直接用真实摘要器：改完 src/host/summary.js 就能在这里看草稿长什么样。
+import { summarizeMessage } from '../../src/host/summary.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PORT = Number(process.argv[2] || process.env.KB_PREVIEW_PORT || 7788);
@@ -59,6 +61,74 @@ let lastReindexTarget = null;
 let mockJob = null;
 // OCR 任务：同样轮询 8 次，结束后把目标 doc 从 needs_ocr 改成 done。
 let mockOcrJob = null;
+// 批量 OCR 的假批次：每次 list 轮询推进一格，用来预览「后台进度条」。
+let mockBatch = null;
+function batchSnapshot() {
+  if (!mockBatch) return null;
+  const books = mockBatch.books;
+  const totalPages = books.reduce((n, b) => n + (b.pages || 1), 0);
+  let weighted = 0;
+  let finished = 0;
+  for (const b of books) {
+    const pct = b.status === 'archived' || b.status === 'ocr_done' ? 100 : b.progress || 0;
+    weighted += (b.pages || 1) * pct;
+    if (pct >= 100) finished += 1;
+  }
+  const progress = totalPages ? Math.round(weighted / totalPages) : 0;
+  const current = books.find((b) => b.status === 'running') || null;
+  return {
+    id: mockBatch.id,
+    state: mockBatch.state,
+    created_at: mockBatch.created_at,
+    updated_at: new Date().toISOString(),
+    store: mockBatch.store,
+    collection: mockBatch.collection,
+    count: books.length,
+    counts: books.reduce((acc, b) => {
+      acc[b.status] = (acc[b.status] || 0) + 1;
+      return acc;
+    }, {}),
+    progress,
+    finished,
+    current_book: current
+      ? {
+          doc_id: current.doc_id,
+          slug: current.slug,
+          title: current.title,
+          status: current.status,
+          progress: current.progress,
+          page: current.page,
+          total: current.pages
+        }
+      : null,
+    stage1_session_id: 'sess_demo',
+    stage2_session_id: null,
+    gate_ok: false,
+    current: current ? current.doc_id : null,
+    error: null
+  };
+}
+function advanceBatch() {
+  if (!mockBatch || mockBatch.state === 'cancelled') return;
+  const book = mockBatch.books.find((b) => b.status === 'running');
+  if (!book) {
+    const next = mockBatch.books.find((b) => b.status === 'pending');
+    if (next) {
+      next.status = 'running';
+      next.page = 1;
+      next.progress = 0;
+    }
+    return;
+  }
+  // 每次轮询推进 1/8 本，够看清进度条一格一格在走
+  book.page = Math.min(book.pages, (book.page || 0) + Math.max(1, Math.round(book.pages / 8)));
+  book.progress = Math.min(100, Math.round((book.page / book.pages) * 100));
+  if (book.page >= book.pages) {
+    book.status = 'ocr_done';
+    book.progress = 100;
+    if (!mockBatch.books.some((b) => b.status === 'pending')) mockBatch.state = 'stage2';
+  }
+}
 
 // 把内部状态翻译成 daemon 的 job 形状。
 function jobPayload(job) {
@@ -125,10 +195,17 @@ const SAMPLE_PDF_PAGES = (function () {
   }
 })();
 
+// 每份资料都带上正文来源与向量覆盖（daemon list_docs 的新字段），
+// 这样预览台能直接看到「需 OCR / 需补算 / PDF 文本层」三种标签。
 const DOCS = [
-  { doc_id: 'doc_bach', kind: 'source', slug: 'C011', title: 'Bach: Precepts and Principles (1994)', format: 'md', chars: 184320, pages: 132, status: 'indexed', line_id: 'line_partimento', updated_at: iso(30) },
-  { doc_id: 'doc_fenaroli', kind: 'source', slug: 'C004', title: 'Fenaroli · Partimenti ossia Basso numerato', format: 'md', chars: 96400, pages: 88, status: 'indexed', line_id: null, updated_at: iso(120) },
-  { doc_id: 'doc_gjerdingen', kind: 'source', slug: 'C019', title: 'Gjerdingen · Music in the Galant Style', format: 'pdf', chars: 0, pages: 514, status: 'needs_ocr', line_id: null, updated_at: iso(240) }
+  { doc_id: 'doc_bach', kind: 'source', slug: 'C011', title: 'Bach: Precepts and Principles (1994)', format: 'md', chars: 184320, pages: 132, status: 'indexed', line_id: 'line_partimento', updated_at: iso(30), text_source: 'file', ocr: null, chunks: 1200, vectors: 1200, vector_status: 'ok', needs_vectors: false },
+  { doc_id: 'doc_fenaroli', kind: 'source', slug: 'C004', title: 'Fenaroli · Partimenti ossia Basso numerato', format: 'md', chars: 96400, pages: 88, status: 'indexed', line_id: null, updated_at: iso(120), text_source: 'file', ocr: null, chunks: 640, vectors: 600, vector_status: 'partial', needs_vectors: true },
+  { doc_id: 'doc_gjerdingen', kind: 'source', slug: 'C019', title: 'Gjerdingen · Music in the Galant Style', format: 'pdf', chars: 0, pages: 514, status: 'needs_ocr', line_id: null, updated_at: iso(240), text_source: 'none', ocr: null, chunks: 0, vectors: 0, vector_status: 'no_chunks', needs_vectors: false },
+  { doc_id: 'doc_essay', kind: 'source', slug: 'C057', title: 'C. P. E. Bach · Essay on the True Art of Playing Keyboard Instruments', format: 'pdf', chars: 36964, pages: 24, status: 'done', line_id: null, updated_at: iso(15), text_source: 'text_layer', ocr: null, quality: null, anchors: 0, chunks: 35, vectors: 35, vector_status: 'ok', needs_vectors: false },
+  // 扫描件 + 别人那次 OCR 的叠层：抽得出字，但正文不可信（状态要显示「待核 OCR」）。
+  { doc_id: 'doc_jstor', kind: 'source', slug: 'C090', title: 'Serebrennikov · Partimento Fugue (JSTOR 扫描)', format: 'pdf', chars: 37076, pages: 24, status: 'done', line_id: null, updated_at: iso(30), text_source: 'scan_ocr', scan_pdf: true, ocr: null, quality: null, anchors: 0, chunks: 35, vectors: 35, vector_status: 'ok', needs_vectors: false },
+  // OCR 过的书：带质检报告（5/6 项通过 + 引用解析 41/42），用来预览「文本脏的程度」怎么显示。
+  { doc_id: 'doc_praetorius', kind: 'source', slug: 'C088', title: 'Praetorius · Syntagma Musicum III', format: 'pdf', chars: 128400, pages: 164, status: 'done', line_id: null, updated_at: iso(400), text_source: 'ocr', ocr: { passed: false, score: 0.833, reviewed: true }, quality: { score: 0.833, passed: false, reviewed: true, pages: 164, checks: 6, checks_ok: 5, citation_rate: 97.62, refs: 42, resolved: 41, anchors: 40, summary: '5/6 项通过' }, anchors: 40, chunks: 900, vectors: 900, vector_status: 'ok', needs_vectors: false }
 ];
 
 const NOTE_BODY = `# 七音与转位：一条可复用的判断路径
@@ -259,6 +336,10 @@ function parse(buf) {
 // 预览台的插件设置（真实实现存在 <runtime>/settings.json，由 host 读写）
 // 预览台的笔记幂等键表（真实实现在 daemon 的 note.dedupe_key 唯一索引）
 const NOTE_DEDUPE = {};
+// 预览台的会话级资料库范围（真实实现在 <runtime>/session-scope.json）
+let SCOPE = { mode: 'all', store: null, collection: null, collection_name: null, updated_at: null };
+const DEMO_MESSAGE_TEXT =
+  '巴洛克的七音必须先预备再下行解决：低音上出现七音时，先在同声部把它「准备」好（前一小节作为和弦音出现），再让它下行二度落到目标音。参 C011 p.49 与 [[C004#p12]]。\n\n判断顺序：先看低音承担的是哪一音，再看它上面叠了什么，最后看解决方向。';
 
 const SETTINGS = {
   agentTools: true,
@@ -289,19 +370,44 @@ const API = {
         notes: c.notes,
         index_status: c.index_status,
         vectors: c.vectors,
-        selected: c.collection_id === COLLECTIONS[0].collection_id,
+        selected:
+          SCOPE.mode === 'one'
+            ? c.collection_id === SCOPE.collection
+            : c.collection_id === COLLECTIONS[0].collection_id,
       })),
       line: { line_id: 'line_partimento', title: 'Partimento 基础', mastered: 6, open: 3, next: '把 Rule 7 的 4/2 决议练熟' },
       notes: { total: 44, recent: [{ note_id: 'note_1', title: '七音与转位：一条可复用的判断路径', updated_at: iso(2) }, { note_id: 'note_2', title: '2026-11-26 · C011 p.49–56', updated_at: iso(3) }] },
       activity: { searches: 3, cites: 2, turn: 7 },
+      scope: SCOPE,
       daemon: { state: 'ready', degraded: [] },
+    }),
+  'POST /session/sess_demo/scope': (_q, res, req) => {
+    const body = req.body || {};
+    SCOPE =
+      body.mode === 'one'
+        ? {
+            mode: 'one',
+            store: body.store || SCOPE.store,
+            collection: body.collection || '',
+            collection_name: body.collection_name || body.collection || '',
+            updated_at: new Date().toISOString(),
+          }
+        : { mode: 'all', store: null, collection: null, collection_name: null, updated_at: new Date().toISOString() };
+    return ok(res, { session_id: 'sess_demo', scope: SCOPE });
+  },
+  'GET /session/sess_demo/scope': (_q, res) => ok(res, { session_id: 'sess_demo', scope: SCOPE }),
+  'GET /session/sess_demo/message/msg_demo/summary': (_q, res) =>
+    ok(res, {
+      ...summarizeMessage(DEMO_MESSAGE_TEXT, { at: new Date().toISOString() }),
+      session_id: 'sess_demo',
+      message_id: 'msg_demo',
+      at: new Date().toISOString(),
     }),
   'GET /session/sess_demo/message/msg_demo': (_q, res) =>
     ok(res, {
       role: 'assistant',
       at: iso(0),
-      text:
-        '巴洛克的七音必须先预备再下行解决：低音上出现七音时，先在同声部把它「准备」好（前一小节作为和弦音出现），再让它下行二度落到目标音。参 C011 p.49 与 [[C004#p12]]。\n\n判断顺序：先看低音承担的是哪一音，再看它上面叠了什么，最后看解决方向。',
+      text: DEMO_MESSAGE_TEXT,
     }),
   'GET /credential': (_q, res) => ok(res, { ref: 'SILICONFLOW_API_KEY', configured: true, source: 'file', writable: true, masked: 'sk-••••wixw' }),
   'POST /credential': (_q, res) => ok(res, { ref: 'SILICONFLOW_API_KEY', configured: true, source: 'file', writable: true, masked: 'sk-••••wixw' }),
@@ -394,12 +500,60 @@ function route(method, pathname, query, req, res) {
     COLLECTIONS = COLLECTIONS.filter((c) => c.collection_id !== m[1]);
     return ok(res, { collection_id: m[1], trashed_to: '.kb-butler/trash/preview', remaining: COLLECTIONS.map((c) => c.collection_id) });
   }
+  // 批量 OCR：POST 建批次，GET ?active=1 每次轮询推进一格（预览进度条用）。
+  if (method === 'POST' && pathname === '/ocr/batches') {
+    // 请求体在进 route() 之前就读好了：req.body / req.rawBody。
+    const body = req.body || {};
+    const ids = Array.isArray(body.doc_ids) ? body.doc_ids : [];
+    const books = ids
+      .map((docId) => DOCS.find((d) => d.doc_id === docId) || null)
+      .filter(Boolean)
+      .map((d) => ({
+        doc_id: d.doc_id,
+        slug: d.slug,
+        title: d.title,
+        pages: d.pages || 100,
+        status: 'pending',
+        progress: 0,
+        page: 0
+      }));
+    if (!books.length) return err(res, 400, 'bad_request', '没有有效的 doc_id');
+    mockBatch = {
+      id: 'b-preview-0001',
+      state: 'stage1',
+      created_at: new Date().toISOString(),
+      store: 'st_preview001',
+      collection: COLLECTIONS[0].collection_id,
+      books
+    };
+    return ok(res, batchSnapshot());
+  }
+  if (method === 'GET' && pathname === '/ocr/batches') {
+    const wantActive = String(query.get('active') || '') === '1';
+    advanceBatch();
+    const rows = mockBatch ? [batchSnapshot()] : [];
+    return ok(res, { batches: wantActive ? rows.filter((r) => r.state !== 'done' && r.state !== 'cancelled') : rows });
+  }
+  if (method === 'POST' && (m = pathname.match(/^\/ocr\/batches\/([^/]+)\/cancel$/))) {
+    if (mockBatch && mockBatch.id === m[1]) mockBatch.state = 'cancelled';
+    return ok(res, batchSnapshot() || { id: m[1], state: 'cancelled' });
+  }
+
   if (method === 'GET' && (m = pathname.match(/^\/collections\/([^/]+)\/docs$/))) {
-    return ok(res, { docs: DOCS, total: DOCS.length });
+    return ok(res, {
+      docs: DOCS,
+      total: DOCS.length,
+      // KB_PREVIEW_NO_KEY=1 用来复现「daemon 重启后内存里没密钥」，验证补算按钮会先自愈再补算。
+      embedding: { model: 'BAAI/bge-m3', dim: 1024, has_key: !process.env.KB_PREVIEW_NO_KEY },
+      vectors: { missing_docs: 1, missing_chunks: 40, mismatch_docs: 0, needs_backfill: true, needs_rebuild: false }
+    });
   }
   if (method === 'POST' && (m = pathname.match(/^\/docs\/([^/]+)\/ocr$/))) {
     // 面板「OCR」按钮：起一个任务，8 次轮询后完成
-    const doc = DOCS.find((d) => d.doc_id === m[1]);
+    // 刚上传的扫描件不在 DOCS 里（它还没刷新进列表），也给它起一个任务，
+    // 免得预览时点卡片上的「OCR」得到一个「资料不存在」。
+    const scanned = m[1] === 'doc_scan' ? { doc_id: 'doc_scan', title: 'scan-probe.pdf', pages: 12, status: 'needs_ocr' } : null;
+    const doc = DOCS.find((d) => d.doc_id === m[1]) || scanned;
     if (!doc) return err(res, 404, 'not_found', '资料不存在');
     if (doc.status !== 'needs_ocr') return ok(res, { job_id: null, skipped: 'already_indexed', doc_id: doc.doc_id });
     mockOcrJob = {
@@ -481,6 +635,12 @@ function route(method, pathname, query, req, res) {
     return ok(res, { doc_id: 'doc_bach', slug: 'C011', title: 'Bach: Precepts', pages: 132, nodes: [{ level: 1, title: 'Chapter 4', char_start: 0, page: 45 }, { level: 2, title: 'On the seventh', char_start: 1200, page: 49 }] });
   }
   if (method === 'POST' && (m = pathname.match(/^\/collections\/([^/]+)\/upload$/))) {
+    // 名字里带 scan 的当成扫描件：daemon 抽不出文本时会直接回 needs_ocr，
+    // 上传卡片要据此说「需要 OCR」而不是「已完成」。
+    const name = String(req.headers['x-kb-filename'] || '');
+    if (/scan/i.test(name)) {
+      return ok(res, { job_id: null, doc_id: 'doc_scan', slug: 'scan-probe', status: 'needs_ocr' });
+    }
     return ok(res, { job_id: 'job_1', doc_id: 'doc_new', slug: 'newdoc', status: 'queued' });
   }
   if (method === 'POST' && pathname === '/collections') {
@@ -689,8 +849,12 @@ function pageHtml() {
   try {
     if (!window.__KB_MOD) throw new Error('client/index.js 没有调用 __ModuleLoader__.load');
     var registered = [];
+    var panelCalls = [];
     var fakeCtx = {
       effect: function (fn) { try { var off = fn(); return typeof off === 'function' ? off : function () {}; } catch (e) { console.error(e); return function () {}; } },
+      // 与 Cordis 的 ctx.inject(deps, cb) 同形：cb 拿到的是「带这些依赖的 ctx」。
+      // 没有它，46-agent.js 拿不到 layout，面板/搜索按钮就只能走「没打开」的兜底。
+      inject: function (deps, fn) { try { fn(fakeCtx); } catch (e) { console.error('ctx.inject', e); } },
       locale: {
         register: function () {},
         bind: function () { return function (key) { return key; }; }
@@ -699,7 +863,13 @@ function pageHtml() {
         inject: function (name, fn) { try { fn(); } catch (e) { console.error('inject ' + name, e); } },
         register: function (desc, comp) { registered.push({ desc: desc, comp: comp }); return function () {}; }
       },
-      layout: { selectPanel: function () {}, toggleSidebar: function () {} },
+      layout: {
+        selectPanel: function (id) {
+          panelCalls.push(id === undefined ? null : id);
+          window.__KB_PANEL_CALLS = panelCalls;
+        },
+        toggleSidebar: function () {}
+      },
       theme: { mode: 'dark' },
       logger: function () { return { debug: function () {} }; }
     };
@@ -735,10 +905,18 @@ function pageHtml() {
       window.__KB_OVERLAY_ROOT = oroot;
     }
     // 对话页三个面（P16-UI）：预览台伪造一个会话页把它们挂上，便于逐个验收。
-    var dockSlots = registered.filter(function (r) { return r.desc.name === 'conversation.input.dock'; });
-    var actionSlots = registered.filter(function (r) { return r.desc.name === 'conversation.chat.assistant-actions'; });
-    var turnSlots = registered.filter(function (r) { return r.desc.name === 'conversation.chat.turnTail'; });
-    if (dockSlots.length || actionSlots.length || turnSlots.length) {
+    // 对话页三个面是异步挂的：install() 先取一次 /settings，再按开关注册槽位，
+    // 所以这里要轮询等它们出现（最多 4s），而不是只查一次就放弃。
+    function mountConv(attempt) {
+      var dockSlots = registered.filter(function (r) { return r.desc.name === 'conversation.input.dock'; });
+      var actionSlots = registered.filter(function (r) { return r.desc.name === 'conversation.chat.assistant-actions'; });
+      var turnSlots = registered.filter(function (r) { return r.desc.name === 'conversation.chat.turnTail'; });
+      if (!dockSlots.length && !actionSlots.length && !turnSlots.length) {
+        if ((attempt || 0) < 40) {
+          setTimeout(function () { mountConv((attempt || 0) + 1); }, 100);
+        }
+        return;
+      }
       var conv = document.getElementById('conv-root');
       window.__KB_CONV_SLOTS = { dock: dockSlots.length, actions: actionSlots.length, turn: turnSlots.length };
       var convRoot = ReactDOM.createRoot(conv);
@@ -787,6 +965,7 @@ function pageHtml() {
       );
       window.__KB_CONV_ROOT = convRoot;
     }
+    mountConv(0);
   } catch (e) {
     boot.className = 'error';
     boot.textContent = '预览失败：' + (e && e.stack ? e.stack : e);

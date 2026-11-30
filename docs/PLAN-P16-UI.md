@@ -21,30 +21,36 @@
 ## 1. 三个 UI 面（都在对话页内，不改 app root）
 
 ### 面 A：composer 下方的「知识管家状态条」
-槽位 `conversation.composer.dock`（list，session 作用域，standardProps 含 `sessionId`、`useConversation`、`useChat`、`useSession`、`useProjection`）。
+槽位 `conversation.input.dock`（list，session 作用域，standardProps 含 `sessionId`、`useConversation`、`useChat`、`useSession`、`useProjection`）。
 
 折叠态（默认，一行 36px）：
 ```
-📖 知识管家 · 巴洛克对位 ▸ 线：Partimento 基础 · 掌握 6 · 待解 3 · 笔记 44 · ● 索引正常   [搜索] [存笔记] [面板]
+📖 知识管家 ● [全部资料库 ▾] · 笔记 44 · 本轮查了 3 次   [搜索] [PDF 跳转 4] [存笔记]
 ```
-- 左起：库名 + collection 名（可用 `document.currentScript` 无关，从 `/session/{sid}/state` 拿）
+- 左起：**资料库下拉**（`全部资料库` + 每个 collection），选择写进 `/session/{sid}/scope`；
+  选「全部」时对话里的 `kb_*` 可跨库检索，选某一个库时它就是会话的硬范围（见 `docs/API.md` §3.3.1）。
+  原来这里显示「掌握 N · 待解 N」——两个数字没人用，已按用户要求删掉（数据仍在面板的「学习线」页）。
 - 索引点：● 正常 / ● 关键词模式（无向量）/ ● 索引过期（黄色）/ ● 服务未就绪（灰）
-- 当轮检索计数：本轮调用 `kb_*` 次数 > 0 时追加「本轮查了 N 条」
-- 右侧三个按钮：**搜索**（打开面板 search 视图）、**存笔记**（同面 C 的弹窗，正文留空手写）、**面板**（展开侧栏面板并聚焦）
+- 当轮检索计数：本轮调用 `kb_*` 次数 > 0 时追加「本轮查了 N 次」
+- 右侧按钮（P17 起）：**搜索**（在状态条上方展开对话内联搜索，不跳面板、不改路由）、
+  **PDF 跳转 N**（0 时灰态；点击在本对话内展开按轮分组的弹层，不跳面板）、
+  **存笔记**（弹窗，正文留空手写）。展开侧栏面板改为点左侧整块 **lead**（📖 知识管家），
+  不再单独放「面板」按钮；这三项与「PDF 跳转」维护开关都在设置 → Agent 集成里可关。
 - 展开态：点击状态条本身 → 展开为 3 行小卡（仓库/资料库、当前学习线 3 个数字、最近 3 条笔记标题 → 点击打开面板对应笔记），再点收起。展开态高度 ≤ 168px，不遮挡输入框。
 
-约束：`position: fixed` 必须 portal 到 `document.body`，且外层套 `.kb-root`（否则拿不到 `--kb-*` 变量与 `.kb-md` 排版）。
+约束：`position: fixed` 必须 portal 到 `document.body`；portal 出去的节点要自己带变量——
+`.kb-modal-mask` / `.kb-toast-host` 现在是 `.kb-portal`（与 `.kb-root` 共用 `--kb-*` 定义），
+否则 primary 按钮只有白字、看起来像「只有一个取消键」。
 
 ### 面 B：每条 assistant 消息的「存为笔记」
 槽位 `conversation.chat.assistant-actions`（ownerProps `{messageId}`），order 85（在 mnemon-save 90 之前）。
 - 图标按钮「存笔记」，hover tooltip「把这条回答存进知识管家」。
 - 点击 → portal 弹窗（复用 `KBUI.Modal`）：
-  - 标题：自动取消息首行（≤60 字），可改
-  - 类型：concept / answer（默认 answer；若消息里有 `slug p.N` 引用则默认 concept）
+  - 标题 / 类型 / 标签：取自 `GET /session/{sid}/message/{mid}/summary`（有引用时 concept，否则 answer）
   - 资料库：默认当前 collection，可切
-  - 标签：从消息里抽 `[[slug#pN]]`、代码块语言、标题关键词（最多 4 个），可删可加
-  - 正文：消息纯文本预填，可编辑；顶部一行提示「引用会写成 `slug p.49`，点开可跳到原文」
-  - 底部：取消 / 保存（保存后按钮变「已存入 ✓」，再点打开这条笔记）
+  - 正文：**摘要**预填（`**结论** / **要点** / **引用**` 三段，规则生成、不调模型），可编辑；
+    顶部一行提示「已按结论+要点+引用整理（N 处引用）」
+  - 底部：`改用原文全文`（ghost，按需拉整段回答，替换掉摘要）/ 取消 / **保存笔记**
 - 去重：提交带 `dedupe_key = sha1(sessionId + messageId + collection)`，daemon 侧唯一索引，重复返回 `duplicate_of` → 按钮直接显示「已存过」。
 
 ### 面 C：turn 尾的「要不要存成笔记」建议条
@@ -62,6 +68,11 @@
 - 「存成笔记」→ 同一个弹窗（预填同上，正文取本轮最后一条 assistant 消息）
 - 「不用了」→ 本次会话内同一 turn 不再提示（记住 turnId）
 - 全部受设置项 `noteSuggest` 控制
+
+同一槽位还注册一行 **PDF 跳转**（id `knowledge-butler-jumps`，order 90，在 mnemon 的
+turn 工具条 100 之前）：本轮回答推荐回看的页面按「书 p.X → PDF Y · Ex. N」列出，
+最多 2 条 + 「还有 N 页」；点击直接用 `KBReader.open({docId, page, pdfPage})` 打开 PDF。
+关闭该会话的维护开关后这一行消失，且不再扫描。
 
 ---
 
@@ -139,7 +150,7 @@ P16U 完成后再进 **P18**：① `RERANK_TOPN=8` 截断 ② numpy 批量点积
 | 风险 | 影响 | 降级 |
 |---|---|---|
 | 客户端拿不到消息正文 | 面 B 预填为空 | 只预填标题/引用/标签，正文手写；或存「引用卡」（正文 = 引用列表） |
-| `composer.dock` 高度挤压输入区 | 体验差 | 折叠态固定 36px，展开态推入而非浮层；窄屏（<640px）只显示 📖 图标 + 索引点 |
+| `input.dock` 高度挤压输入区 | 体验差 | 折叠态固定 36px，展开态推入而非浮层；窄屏（<640px）只显示 📖 图标 + 索引点 |
 | 槽位随会话切换重建导致状态丢失 | 闪烁 | UI 状态全放模块级（照 KBJobs/KBReader 的做法），组件只订阅 |
 | DSH 版本无某个槽位 | 该面静默缺失 | 注册全部包 `ctx.slots.inject` + try/catch，缺槽只少一个面，不影响另两个 |
 | 每个对话页都轮询 `/session/state` | 请求偏多 | 只在「面 A 已注册且页面可见」时轮询，间隔 30s；切到别的会话立即停 |
@@ -175,7 +186,15 @@ GET /session/{sessionId}/state?store=<id|name>&collection=<id|name>
     line:{line_id,title,mastered,open,next}|null,
     notes:{total,recent:[{note_id,title,updated_at}]},
     activity:{searches,cites,turn},
+    jumps:{enabled,total},
     daemon:{state,degraded} }
+
+GET  /session/{sessionId}/jumps?turn=N
+POST /session/{sessionId}/jumps/scan        {turn?, force?}
+GET  /session/{sessionId}/jumps/settings    → {session_id,enabled,total}
+POST /session/{sessionId}/jumps/settings    {enabled}
+GET  /session/{sessionId}/search?q=&k=8&target=sources
+→ {query, results:[{doc_id,slug,title,book_page,pdf_page,anchor,snippet,…}], degraded:[]}
 
 GET /session/{sessionId}/message/{messageId}
 → {text, role:"assistant", at:"ISO"} | 404 {error:{code:"not_found"}}
@@ -197,7 +216,8 @@ GET /session/{sessionId}/message/{messageId}
 
 - 文件：`client/src/46-agent.js`（`var KBAgentUI = (function(){…})()`，暴露 `install(ctx)` / `refresh()`）、`client/src/46-agent.css`。
 - `install(ctx)`：读一次 `GET /settings`，按 `dockBar/saveAction/turnSuggest` 注册三个槽；订阅 settings 变更（`ctx.locale`/自轮询 30s）动态增删。
-  - `conversation.composer.dock`：`{name:'conversation.composer.dock', id:'knowledge-butler-dock', order:60}`
+  - `conversation.input.dock`：`{name:'conversation.input.dock', id:'knowledge-butler-dock', order:60}`
   - `conversation.chat.assistant-actions`：`{name:'conversation.chat.assistant-actions', id:'knowledge-butler-save', order:85}`
-  - `conversation.chat.turnTail`：`{name:'conversation.chat.turnTail', id:'knowledge-butler-turn', order:95}`
+  - `conversation.chat.turnTail`：`{name:'conversation.chat.turnTail', id:'knowledge-butler-jumps', order:90}`（PDF 跳转行）
+  - `conversation.chat.turnTail`：`{name:'conversation.chat.turnTail', id:'knowledge-butler-turn', order:95}`（存笔记建议）
 - 所有浮层 portal 到 `document.body` 且外层加 `.kb-root`。

@@ -198,7 +198,8 @@ var KBUI = (function () {
     if (typeof document === 'undefined') return null;
     if (!toastHost) {
       toastHost = document.createElement('div');
-      toastHost.className = 'kb-toast-host';
+      // 和弹窗一样挂在 body 上，必须带 kb-portal 才能拿到 --kb-* 变量。
+      toastHost.className = 'kb-toast-host kb-portal';
       document.body.appendChild(toastHost);
     }
     return toastHost;
@@ -521,6 +522,11 @@ var KBUI = (function () {
     var titleId = (titleIdRef && titleIdRef.current) || 'kb-modal-title';
     var dialogRef = React.useRef(null);
     var downOnMaskRef = React.useRef(false);
+    // 弹窗挂在 document.body 上，而调用方一般传内联箭头函数：若直接写进 effect 依赖，
+    // 父组件每敲一个字都会重跑 effect → 焦点被抢回第一个可聚焦元素（输入框根本没法用）。
+    // 这里只保存最新的 onClose，effect 本身只跑一次。
+    var onCloseRef = React.useRef(p.onClose);
+    onCloseRef.current = p.onClose;
 
     React.useEffect(function () {
       openModals += 1;
@@ -542,9 +548,9 @@ var KBUI = (function () {
       function onKey(ev) {
         if (!ev) return;
         if (ev.key === 'Escape') {
-          if (p.onClose) {
+          if (onCloseRef.current) {
             ev.preventDefault();
-            p.onClose();
+            onCloseRef.current();
           }
           return;
         }
@@ -576,7 +582,7 @@ var KBUI = (function () {
           /* 原焦点节点已不存在 */
         }
       };
-    }, [p.onClose]);
+    }, []);
 
     var dialog = h(
       'div',
@@ -598,7 +604,9 @@ var KBUI = (function () {
           {
             type: 'button',
             className: 'kb-icon-btn',
-            onClick: p.onClose,
+            onClick: function () {
+              if (onCloseRef.current) onCloseRef.current();
+            },
             'aria-label': t('action.close', '关闭')
           },
           h(Icon, { name: 'close', size: 14 })
@@ -612,7 +620,9 @@ var KBUI = (function () {
       h(
         'div',
         {
-          className: 'kb-modal-mask',
+          // kb-portal：把 --kb-* 变量一起带出 .kb-root（见 20-common.css）。
+          // 少了它，弹窗里的 primary 按钮背景是 undefined、白字等于隐形。
+          className: 'kb-modal-mask kb-portal',
           onMouseDown: function (ev) {
             downOnMaskRef.current = ev.target === ev.currentTarget;
           },
@@ -620,7 +630,7 @@ var KBUI = (function () {
             // P2-07：不在 mousedown 里直接关，必须按下与松开都落在遮罩上。
             var bothOnMask = downOnMaskRef.current && ev.target === ev.currentTarget;
             downOnMaskRef.current = false;
-            if (bothOnMask && p.onClose) p.onClose();
+            if (bothOnMask && onCloseRef.current) onCloseRef.current();
           }
         },
         dialog

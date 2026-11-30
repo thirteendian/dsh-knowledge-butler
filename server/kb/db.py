@@ -5,6 +5,7 @@ vec / embed_cache / note / meta，配 INSERT/DELETE/UPDATE 三对触发器。
 WAL、busy_timeout=5000、foreign_keys=ON。
 """
 
+import json
 import os
 import sqlite3
 import sys
@@ -370,6 +371,25 @@ class CollectionDB:
         ).fetchone()
         return dict(row) if row is not None else None
 
+    def set_doc_meta(self, doc_id, meta, status=None):
+        """整块替换某条 doc 的 meta_json（可选顺手改 status）。
+
+        只用于「补记判定」这类幂等的小改动：调用方自己负责把 meta 写全。
+        """
+        payload = json.dumps(meta, ensure_ascii=False)
+        now = util.now_iso()
+        with self.tx() as conn:
+            if status is None:
+                conn.execute(
+                    "UPDATE doc SET meta_json=?, updated_at=? WHERE doc_id=?",
+                    (payload, now, doc_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE doc SET meta_json=?, status=?, updated_at=? WHERE doc_id=?",
+                    (payload, status, now, doc_id),
+                )
+
     def doc_by_rel_path(self, rel_path, conn=None):
         if conn is None:
             with self.connection() as c:
@@ -519,6 +539,72 @@ class CollectionDB:
             "models": models,
             "status": status,
         }
+
+    def doc_vector_stats(self, current_model=None, expected_dim=None):
+        """按 doc 分组的向量指纹：{doc_id: {chunks, vectors, dims, models, status}}。
+
+        状态口径与 ``vector_stats()`` 完全一致（empty > model_mismatch >
+        partial > dim_mismatch > ok），只是粒度到每份资料：资料页每一行都要能
+        自己说清楚「这本书算过向量没有」，不能只拿库级总数糊过去。
+        ``chunks == 0``（比如没有文本层的 PDF）不参与判断，给 ``no_chunks``。
+        """
+        sql_chunks = "SELECT doc_id, COUNT(*) AS n FROM chunk GROUP BY doc_id"
+        sql_vecs = (
+            "SELECT c.doc_id AS doc_id, v.dim AS dim,"
+            " COALESCE(NULLIF(v.model, ''), 'unknown') AS model, COUNT(*) AS n"
+            " FROM chunk c JOIN vec v ON v.chunk_id = c.id"
+            " GROUP BY c.doc_id, v.dim, model"
+        )
+        try:
+            with self.connection() as conn:
+                chunk_rows = conn.execute(sql_chunks).fetchall()
+                vec_rows = conn.execute(sql_vecs).fetchall()
+        except sqlite3.Error:
+            return {}
+        stats = {}
+        for row in chunk_rows:
+            stats[str(row["doc_id"])] = {
+                "chunks": int(row["n"] or 0),
+                "vectors": 0,
+                "dims": set(),
+                "models": {},
+            }
+        for row in vec_rows:
+            doc_id = str(row["doc_id"])
+            entry = stats.setdefault(
+                doc_id, {"chunks": 0, "vectors": 0, "dims": set(), "models": {}}
+            )
+            n = int(row["n"] or 0)
+            entry["vectors"] += n
+            if row["dim"] is not None:
+                entry["dims"].add(int(row["dim"]))
+            model = str(row["model"] or "unknown")
+            entry["models"][model] = entry["models"].get(model, 0) + n
+        out = {}
+        for doc_id, entry in stats.items():
+            chunks = int(entry["chunks"])
+            vectors = int(entry["vectors"])
+            known = {name for name in entry["models"] if name != "unknown"}
+            if chunks <= 0:
+                status = "no_chunks"
+            elif vectors == 0:
+                status = "empty"
+            elif current_model and any(name != current_model for name in known):
+                status = "model_mismatch"
+            elif vectors < chunks:
+                status = "partial"
+            elif expected_dim is not None and entry["dims"] and int(expected_dim) not in entry["dims"]:
+                status = "dim_mismatch"
+            else:
+                status = "ok"
+            out[doc_id] = {
+                "chunks": chunks,
+                "vectors": vectors,
+                "dims": sorted(entry["dims"]),
+                "models": dict(sorted(entry["models"].items())),
+                "status": status,
+            }
+        return out
 
     def chunk_counts(self):
         """每个 doc 有几块（用于把重建进度按块显示，而不是按文件）。"""

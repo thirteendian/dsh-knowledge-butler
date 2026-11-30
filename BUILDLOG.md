@@ -484,7 +484,7 @@ text: typeof section.text === "function" ? section.text(context) : section.text
 |---|---|
 | `server/.venv/bin/python tests/e2e.py` | **80/80** |
 | `node tests/host.mjs` | **35/35** |
-| `node tests/client.mjs` | **14/14** |
+| `node tests/client.mjs` | **16 通过 / 0 失败** |
 | `node tests/reader.mjs` | **13/13** |
 | `server/.venv/bin/python tests/pdf_catalogue.py` | **164/164** |
 | `server/.venv/bin/python tests/jobs_quota.py` | **104/104** |
@@ -504,3 +504,496 @@ text: typeof section.text === "function" ? section.text(context) : section.text
 - `RERANK_POOL=24` 的上限：`k>24` 时仍只回 24 条（会标 `rerank_truncated`）；要更多得先考虑 rerank 成本。
 - 2 字中文词仍走 LIKE（如「七音」57ms），库继续变大时是线性成本，后续可上 trigram/自定义词典。
 - 笔记建议目前是规则触发（本轮检索/引用次数），没有「让 agent 判断该不该存」的模型回路；`propose_action` 需要注册同名 skill 才能用，属扩展项。
+
+## 2026-11-28 · P22 OCR 两阶段会话工作台
+
+按用户 m00443 / m00555 的决策实现：批次是任务真源；阶段 1（调 OCR 规则）与阶段 2（复核归档）各按**批次**开一个真正的 harness 会话，默认 `standard` preset，`ocr` preset 可选；不生成新 PDF（归档 = `extracted/<slug>.md` + 原始 PDF + 页映射）；失败书单独 `parked`，其余继续；不回溯历史。
+
+新增/改动：
+
+- `server/ocr/worker.py`：子进程 CLI（`prepare/sample/batch/assemble/qa/run/status`），stdout JSONL 进度，退出码 0/2/3/4/130；解决 daemon `_load_ocr_module()` 缓存导致阶段 1 改代码不生效的问题。
+- `server/kb/batches.py`：`BatchManager`（`stage1 → running → stage2 → done`，另有 `needs_human/cancelled/interrupted`；`server/ocr/*.py` 与 `tests/ocr_core.py` 快照 + git 白名单 + `compileall` + `tests/ocr_core.py` 验收门；逐本顺序跑 worker；review/sample/page/fix/reassemble/archive/park/retry/cancel/restore-src/reopen-stage2/set-sessions）。
+- `server/kb/service.py`：抽出 `apply_ocr_output(..., reviewed=False)`，`start_ocr` 与阶段 2 归档共用同一条写回路径。
+- `server/kb/httpd.py`：`/ocr/batches` 路由族（15 组子路由）。
+- `server/mcp_server.py`：新增 `kb_ocr_batch_info/sample/stage1_done/review/page/fix/reassemble/archive/park`，工具与 handler 各 24 项。
+- Host：`src/host/ocr-worker.js`（发现 stage1/stage2 批次 → `sessionController.create` → `rename` → 回写 session id → `prompt`；approval 直接 append `approval/policy='never'`；看门狗超时 `cancel`；`dispose` 停轮询）、`src/host/settings.js` 类型化（布尔/字符串/整数 + 枚举 + 范围）、`index.js` 接线。
+- Client：`OcrBatches` 4s 轮询 `/ocr/batches?active=1`；资料表多选 + 「批量 OCR（N）」+ 批次条；阶段会话建好按 `ocrAutoOpen` 调 `uiWorkspace.openSession` 自动切换；设置页加 `ocrAgent` / `ocrAutoOpen` / `ocrAllowCodeEdit`。
+- 修：`POST /session/{id}/scope` 之前把任意非 `one` 当 `all`，现在未知 `mode` 返回 400（`tests/host.mjs` 的未知 mode 用例因此转绿）。
+
+回归（当前工作区实测）：
+
+| 命令 | 结果 |
+|---|---|
+| `node scripts/run-e2e.mjs` | **84/84** |
+| `node tests/host.mjs` | **40/40** |
+| `node tests/client.mjs` | **16 通过 / 0 失败** |
+| `node tests/reader.mjs` | **13/13** |
+| `server/.venv/bin/python tests/ocr_core.py` | **179/179** |
+| `server/.venv/bin/python tests/ocr_worker.py` | **38/38** |
+| `server/.venv/bin/python tests/ocr_batches.py` | **23/23** |
+| `server/.venv/bin/python tests/mcp_selftest.py` | **18 tests OK**（断言改为 24 工具） |
+| `server/.venv/bin/python server/mcp_server.py --selftest` | **8/8 PASS** |
+| `node scripts/build-client.mjs --check` | ✓ **477.5 KB**（sha256 以本机 `--check` 输出为准） |
+| `node scripts/check-pack.mjs` | ✓ **约 773 KB / 107 个文件** |
+| `node scripts/check-paths.mjs` | ✓ 4 处 |
+
+**尚未实测**：真实 DSH 里重载插件后，`sessionController.create` 是否建出 `standard` 会话、客户端 `uiWorkspace.openSession` 是否切过去、页图绝对路径能否被 `read` 工具读入。原因：插件是 link 安装，改 `index.js` 需重载插件/重启 DSH；本轮不主动重启用户进程。`ocr` preset 未写入 `cordis.patch.yml`（`ocrPreset` 选 `ocr` 而缺失时会回退 `standard`）。
+
+### 补丁 · 真实 DSH 首跑失败：会话无归属 + prompt 缺 signal
+
+用户在真实 DSH 里点批量 OCR 后复现：会话确实被自动创建，但界面先要求手动选工作目录；选完目录后提示词没有出现，仍需手动开始。排查结论是两个独立契约错误：
+
+1. **会话没挂进 workspace。** `dsh-api-session-controller/src/commands.ts` 的 `create` 只在请求带 `workspaceId` 时执行 `workspace.attachSession(sessionId)`；只传 `cwd` 时会话 `cwd` 正确，但 `~/.dsh/storages/workspace.json` 里没有任何 workspace 拥有它。UI 只能把它当无归属会话，先要求选目录；选目录会走 `openWorkspace`，在目标 workspace 新建/复用另一个空白会话，而不是插件原会话。
+2. **`prompt` 少了 AbortSignal。** `dsh-api-session-controller/src/index.ts` 的 `@Remote('prompt') async prompt(request, signal)` 第一行就是 `signal.throwIfAborted()`。`src/host/ocr-worker.js` 只传了一个 request，`undefined.throwIfAborted()` 立即抛错，被 catch 成 `ocr-session-failed`，所以会话日志里只有 seed、没有 `user/message`。
+3. **审批策略没写成 `never`。** `resolveAgent` 返回 `{ agent } | { error }`，插件把返回值当 Agent 用，`agent.session` 为 undefined；fallback 也失败，`approval/policy` 仍是 `ask`。
+
+修复：
+
+- `src/host/ocr-worker.js`：新增 `ensureWorkspace(registry, cwd, title)`，先 `workspaceRegistry.create(realpath(cwd), title)` 再 `sessionController.create({ workspaceId })`；没有 registry 时才退回 `{ cwd }` 并记 `ocr-workspace-unresolved`。`setApprovalNever` 解包 `{ agent }`，再 `agent.session.append('approval/policy', { policy: 'never' })`。`prompt` 改为传 `new AbortController().signal`。
+- `client/src/30-data.js`：`openSession` 先检查 `workspaces` 快照的 `items[].sessionIds`（退化检查 `sessions.byId`），未就绪每 250ms 重试、最多 5 秒，避免切到还没入 workspace 的会话。
+- `tests/ocr_host.mjs`：mock 改成真实契约（`resolveAgent` 返回 `{ agent }`、`prompt(req, signal)` 断言 signal 可用），两个阶段各一个批次，断言 create 只带 `workspaceId/agentPreset`、两个 cwd 都注册成 workspace、审批两次 `never`、prompt 两条。
+- 修 `BatchManager.cancel` 只发信号、不落状态的问题：取消后永远停在 `stage1`/`running`，`active=1` 每次都把它带回来，刷新/重启都去不掉。现在取消会写 `state=cancelled`、`error=用户取消` 并落盘；runner 收尾仍尊重取消事件。`tests/ocr_batches.py` 增加「取消后不在 active 列表」断言（25 checks）。
+- 两个阶段的会话 cwd 都改为插件安装目录下固定的 `.kb-butler/ocr-workspace`（已 gitignore），整批共用一个 workspace，删了下次 `mkdirSync` 重建。阶段 1 不再把 cwd 设到仓库根：创建会话后对这个 Session 调 `sandboxPolicy.registerWritableRoot(session, <repo>)`，只授权它写仓库；提示词改用绝对路径读写 `server/ocr/**` 与 `tests/ocr_core.py`。`tests/ocr_host.mjs` 断言两个阶段共用 `ws-1`、只注册一个 workspace、阶段 1 恰好一次仓库授权。
+- 批次条新增「取消批次」按钮（`client/src/30-data.js` + `30-data.css`；`OcrBatches.cancel` 调 `POST /ocr/batches/{id}/cancel`）。Host 在该路由上先 `controller.cancel({sessionId})` 停掉阶段会话，再代理 daemon 停 worker——daemon 原本只停子进程，不停 agent。
+
+### 补丁 · 阶段 1 交还被 500 挡住（gate 自己抛异常）
+
+用户第二条批次 `b-20261129172412-76fdc1` 的阶段 1 会话已跑完（改了 `server/ocr/engines.py` / `run.py` / `tests/ocr_core.py`，契约测试 198 项通过），但两次调 `kb_ocr_stage1_done` 都只拿到：
+
+```
+{"error":{"code":"internal","message":"服务器内部错误：'KBError' object has no attribute 'as_dict'","detail":{}}}
+```
+
+原因有两层：
+
+1. `server/kb/batches.py` 的 `stage1_done` 在 gate 失败时走 `except KBError`，却调用了不存在的 `exc.as_dict()`；`KBError` 只有 `to_payload()`。异常处理器自己炸成 internal，`batch["gate"]` 没落盘，批次永远停在 `stage1`。
+2. gate 为什么会失败：批次创建后 `.gitignore` 被插件维护改动，不在 `baseline_paths` 里，于是被 allowlist 判成「改了允许范围之外的文件」。这是维护动作误伤，不是阶段 1 agent 改的。
+
+修复：
+
+- `gate["error"] = exc.to_payload()["error"]`，gate 失败现在返回结构化 409，批次转 `needs_human` 并带 `gate.steps`。
+- `_allowed()` 忽略插件维护性漂移：`.gitignore`、`BUILDLOG.md`、`README.md`、`docs/`；`server/ocr/**` 与 `tests/ocr_core.py` 之外的代码仍然会被拦。
+- `src/host/ocr-worker.js`：阶段 1 与阶段 2 同用 `OCR_WORKSPACE`；新增 `grantRepoWrite()`，用 `ctx.get('sandboxPolicy').registerWritableRoot(agent.session, repo)` 给阶段 1 会话加仓库写权限，dispose 时撤销。`stage1Prompt()` 增加 repo/cwd 参数，测试命令改成绝对路径。
+- `client/src/05-locale.js`：`ocr.codeEdit.hint` 说明「固定 OCR 工作区 + 只对这个会话额外授权仓库写」。
+
+### 补丁 · 阶段 2 同页多条 fix 把页标复制一遍
+
+阶段 2 会话在 `b-20261129175551-dc2e7d` 上报：一本 24 页的书 `book.md` 出现 45 个 `〔p.N〕`，`qa.page_conservation` 判 45/24 失败；同一页只有第一条 fix 生效（`applied 21 / missed 17`）。它没有 `server/kb/` 写权限（阶段 2 本来就不授权仓库），所以只报告、不改代码。
+
+根因在 `server/kb/batches.py` 的 `_page_body()`：它返回的 `start = match.end()` 是页标**之后**的位置，而 `_apply_fixes()` 的 `new_segment` 已经包含页标；`md[:start] + new_segment` 于是每应用一条 fix 就多一个页标。第二个页标紧挨着第一个，下一轮 `_page_body` 切出的第 N 页变成空段，同页后续 fix 全部 miss。
+
+修复：
+
+- `_page_body()` 改为返回 `start = match.start()`（页标本身的位置），正文仍从 `match.end()` 取，`segment` 仍是「页标 + 正文」。
+- `tests/ocr_batches.py` 的阶段 2 用例改成同页两条 fix，断言 `applied == 2`、两条都写进 md、`〔p.1〕` 只出现一次；**26 checks, 0 failed**。
+- 注意 `reassemble()` 每次都从 `book.raw.md`（首次 reassemble 前的原始组稿）重建，再应用整份 `fixes` 列表；所以已经写坏 `book.md` 的书不需要手动修，调一次 `kb_ocr_reassemble` 就会从 24 个页标重新开始。实测该批次：raw 24 个页标 + 38 条 fix → `applied 38 / missed 0`，结果仍是 24 个页标。
+
+回归（本次实测）：
+
+| 命令 | 结果 |
+|---|---|
+| `node tests/ocr_host.mjs` | **9 项通过** |
+| `node tests/host.mjs` | **40/40** |
+| `node tests/client.mjs` | **16 通过 / 0 失败** |
+| `node scripts/run-e2e.mjs` | **84/84** |
+| `node scripts/build-client.mjs --check` | ✓ **477.7 KB**，sha256 `5568537481ca…` |
+| `tests/ocr_core.py` / `tests/ocr_worker.py` / `tests/ocr_batches.py` | 214/214、38/38、26/26 |
+| `tests/mcp_selftest.py` / `mcp_server.py --selftest` | 18 tests OK、8/8 |
+
+仍需真实 DSH 重载插件后确认：会话出现在仓库/批次 workspace 下、提示词自动入队并开始、客户端自动切到该会话。
+
+---
+
+## P23 · 删除资料时的级联（用户第九轮：删一本书会不会把 PDF / catalogue / 向量一起删）
+
+**做**
+
+- 先按现状审了一遍：DB 侧本来就是干净的（`db.py` 每条连接 `PRAGMA foreign_keys=ON`，`DELETE FROM doc` 级联清 `chunk`、`vec`、`note`，FTS/trigram 由触发器维护）；不干净的是**磁盘**——`delete_doc` 只搬 `doc.rel_path` 与 `meta.extracted`，语料书的正文是 `sources/*.md`、原件只在 `meta.pdf.rel_path`（`originals/*.pdf`）里，于是 PDF 变孤儿；catalogue 只失效 `anchors.jsonl`，`00_INDEX.md`/`sources.json`/`page_map.csv` 仍是旧内容；`<col>/.kb-butler/ocr/runs/<doc_id>-*` 永远不清；回收站只有 14 天 TTL 且没有入口，实际永不清理。
+- `server/kb/service.py`：重写 `delete_doc(doc_id, store, collection, rebuild_catalogue=False)`——按 `_doc_file_refs()`（`rel_path` / `meta.extracted` / `meta.pdf.rel_path`，只收 `_DOC_OWNED_DIRS = sources|extracted|originals|notes` 下的相对路径）逐份搬进回收站，`_referenced_rel_paths()` 先算出被同库其它资料引用的集合，命中的只解引用不搬（`attach_pdf(copy=True)` 按 sha256 复用原件，删一本不能连累另一本）；`_trash_ocr_runs()` 整目录搬 OCR 工作目录；`rebuild_catalogue=True` 时 `_rebuild_catalogue_after_delete()` 重建 catalogue 并重建总索引（异常只记不回滚删除）。返回 `{files, shared_files, ocr_runs, catalogue}`。
+- **顺带修一个真 bug**：`ingest.ingest_upload` 上传 PDF 时 `meta.pdf` 只记页数不记 `rel_path`，OCR 把正文改成 `extracted/*.md` 之后 `doc_pdf_info` 既拿不到 `meta.pdf.rel_path`、`doc.rel_path` 也已不是 `.pdf` → `GET /docs/{id}/pdfinfo` 404「该资料没有关联 PDF」（阅读器跳页失效、删资料也找不到原件）。现在上传即写 `meta.pdf.rel_path`，`apply_ocr_output` 再给老资料补一次兜底。
+- `server/kb/httpd.py`：`DELETE /docs/{id}?rebuild_catalogue=1`；`POST /storage/prune` 接 `empty_trash`。
+- `server/kb/quota.py`：`prune(..., empty_trash=False)`——为真时无视 14 天 TTL 清空回收站；`_delete_file(..., allow_protected=)` 只对 trash 放开 `originals/sources/index.sqlite` 保护（被删资料库整个目录进了回收站，不放开就一个字节都清不掉，只进不出）。
+- Client：删除确认框加「顺带重建总索引」开关（`30-data.js` + `30-data.css`）；设置页新增「存储与回收站」区块（`40-shell.js`：分类用量 KV + 清理 / 清空回收站 / 刷新，两个 `UI.Confirm`）；`05-locale.js` 中英各 21 + 4 个键。
+- `docs/API.md` 同步两个端点的新参数与返回字段。
+
+**验证**
+
+| 命令 | 结果 |
+|---|---|
+| `server/.venv/bin/python tests/e2e.py` | **84/84**（新增：删 PDF 资料连带 `originals/` 原件与 OCR 目录并重建 catalogue；两本共用原件删一本只解引用；`empty_trash` 当场清空；OCR 写回后仍保留 PDF 关联） |
+| `server/.venv/bin/python tests/jobs_quota.py` | **108/108**（新增 empty_trash 四条） |
+| `node tests/client.mjs` | **14/14**（zh/en 141 键对齐） |
+| `node scripts/build-client.mjs --check` | ✓ **474.3 KB**，sha256 `a5fc319e1a10…` |
+| `server/.venv/bin/python -m compileall -q server/kb` | ✓ |
+
+## 2026-11-29 · P22 补丁：自带文本层 / 自带 OCR 的快路径
+
+**问题**：`kind=text_layer` 的书原来整本直接 `get_text`，单页空白、扫描插页或文本层版面溢出时不会回退，留下空页；阶段 1 也容易为“统一流程”去调 OCR 参数。
+
+**改动**：
+
+- `server/ocr/run.py`：`_make_default_plan` / `_ensure_plan_engines` 对 `text_layer` 也保留 `ocr_engine`（vision/tesseract，若可用）；`_extract_page` 对 `text_layer` 与 `mixed` 一样逐页判断，空白/版面溢出才回退 OCR，记录 `source=text_layer|ocr` 与 `text_layer_rejected=short|layout`。
+- `sample` 返回每页 `source` 与 `metrics.fallback_pages`，`needs_ocr` 把 fallback 页计入；`BatchManager.sample/page` 透传 `source`。
+- `src/host/ocr-worker.js`：阶段 1 增加“文本层干净就直接交回”的快路径；自带 OCR 只修坏页，不整本重跑。阶段 2 用 `source` 区分文本层问题与识别问题。
+- `server/ocr/profile.py` 的 notes、`docs/API.md`、`docs/ARCHITECTURE.md` 同步。
+
+**实测**：`B04_gregorian_melodic_function.pdf`（363 页，`kind=text_layer`）`prepare` 0.08s，`sample` 1–3 页 1.52s；p1/p2 走 `text_layer`，p3 回退 `vision/ocr`，`fallback_pages=[3]`、`needs_ocr=True`。`tests/ocr_core.py` **243/0**。
+
+**偏离 / 未做**
+
+- 真实仓库里此前 OCR 过、`meta.pdf` 缺 `rel_path` 的书没有做迁移脚本：它们的 PDF 关联要等下一次 OCR 写回才补上；在那之前删这些书，`originals/` 里的原件仍会留下（届时 `POST /storage/prune` 也清不掉——它按目录扫，不按引用扫）。
+- `prune` 仍然没有定时任务，只有界面入口 + 手动调用。
+
+---
+
+## P24 · 去掉回收站，删除即永久删除（用户第十轮：为什么不用主机回收站 / 为什么自建还要定时清）
+
+**为什么原来是自建 trash（回答用户的两问）**
+
+- 主机回收站不可移植：daemon 是后台进程，macOS `~/.Trash`、Linux `.local/share/Trash`、Windows `SHFileOperation` 三套 API 互不相通，还有「无桌面会话的 daemon 能不能用」的问题；而且仓库可能在别的卷/NAS 上（每卷各自的 `.Trashes`、网络盘根本没有），跨卷 move 会退化成整本 PDF 拷贝，遇到大文件就是卡住。
+- 自建的 trash 能保住「恢复」所需要的那点元数据：文件改名成 `<时间戳>-<collection>-<文件名>`，目录名带 `collection_id`，加上审计日志里的 `docs.delete` 记录，才知道把它塞回哪本书的 `rel_path`/`meta.pdf` 里；主机回收站只有文件名。
+- **但它确实是个坏设计**：没人负责清，TTL 没有定时器驱动，一年下来就是「只进不出」的第二份数据。用户的要求（删除 = 删除）比这个半吊子回收站更对。
+
+**做**
+
+- `service.delete_doc`：不再 `os.replace` 进 trash，直接 `os.unlink` 三处引用（`rel_path` / `meta.extracted` / `meta.pdf.rel_path`）；被别的资料共用的原件仍然只解引用不删（`attach_pdf(copy=true)` 按 sha256 复用）。OCR 工作目录 `<col>/.kb-butler/ocr/runs/<doc_id>-*` 用 `shutil.rmtree` 删掉。返回 `{doc_id, deleted:true, files, shared_files, ocr_runs, catalogue}`，审计 `result=deleted`。
+- `service.remove_collection`：整目录 `shutil.rmtree`，返回 `{collection_id, removed, remaining}`；「最后一个库不许删」的保护不变。
+- 删除掉 `_trash_file` / `_trash_dir` / `_stamp_trash_time` 与 `_trash_ocr_runs`（换成 `_delete_file` / `_delete_ocr_runs`）。
+- `quota.prune` 的 trash 分支保留但降级为「清旧版本遗留」：新删除不再产生条目；`empty_trash` 语义不变（设置页按钮改成「清空旧回收站」）。`store.py` 建仓库时仍会建空的 `trash/`，只为兼容旧数据。
+- 客户端：资料删除确认框改成「永久删除：正文、PDF 原件、笔记与 OCR 产物都会直接从磁盘移除，无法恢复」，按钮标题同改；资料库删除确认改成「含 PDF 原件、笔记与索引会从磁盘永久删除」，去掉「移入回收站」字样；设置页区块改名「存储」。
+- `docs/API.md` 三个端点行同步。
+
+**验证**
+
+| 命令 | 结果 |
+|---|---|
+| `server/.venv/bin/python tests/e2e.py` | **84/84**（删除类用例改为断言「文件从磁盘消失、回收站里不出现」；整库删除断言目录被 rmtree；`empty_trash` 用例自己造一个旧 trash 目录再清） |
+| `server/.venv/bin/python tests/jobs_quota.py` | **108/108** |
+| `node tests/client.mjs` | **16/16** |
+| `node scripts/build-client.mjs --check` | ✓ **475.0 KB**，sha256 `3cda5ee2b68b…` |
+| `server/.venv/bin/python -m compileall -q server/kb` | ✓ |
+
+**偏离 / 未做**
+
+- 真实仓库 `~/KnowledgeButler/.kb-butler/trash/` 里还留着旧版本测试目录（1.0 MB），没有自动删除：设置页「清空旧回收站」或 `POST /storage/prune {empty_trash:true}` 一条命令清掉。
+- 永久删除没有撤销：误删只能靠 Time Machine / 备份。整库删除仍然只有一次确认框（用户明确选择不加手输库名）。
+
+---
+
+## 补丁 · 阶段 2 复检暴露的二次归档与页码语义
+
+**做**
+
+- `BatchManager.archive`：先看 `fixes_pending` 再判 `status=archived`。已归档后追加 fix 不会被 `already: true` 短路；二次归档会重新 reassemble 并写回。
+- `_maybe_done`：批次已是 `done` 时不再追加第二个 `done` 事件。
+- `_fix_ocr_markdown`：`source_pdf` 优先取 `pdf_block.rel_path/source_path`，只有 doc 源路径确实是 `.pdf` 才回退；二次归档不再把 `source_pdf` 改写成 `extracted/*.md`。`doc.title` 等于 slug/doc_id 时保留 OCR 运行稿识别出的真实书名。
+- `kb_ocr_page` / `GET .../pages/{n}`：`page` 明确为书页码；新增 `pdf_page` 参数与 `GET .../pages/pdf/{n}` 路由；返回 `{book_page, pdf_page, book_page_mapped}`。MCP 描述同步。
+- 阶段 2 prompt 说明 `page` 是书页、`pdf_page` 是 PDF 页。
+- 阶段 2 的工具限制：会话创建后用 `agent.ctx.tools.restrict({deny})` 收掉 `bash`/`pwsh`/`powershell`/`web_*`/`job_*`/`subagent`/`workflow`/`plugin_*`/`browser_*` 等；只保留 `read`（看页图）与 `mcp__kb__*`（review/fix/archive）。这是工具层硬限制，不再依赖 prompt。阶段 1 仍需 bash 改代码/跑测试，因此不限制。
+
+**验证**
+
+| 命令 | 结果 |
+|---|---|
+| `server/.venv/bin/python tests/ocr_batches.py` | **33 checks, 0 failed**（新增二次归档、source_pdf、真实书名、pdf_page 参数用例） |
+| `server/.venv/bin/python tests/mcp_selftest.py` | **18 tests OK** |
+| `server/.venv/bin/python server/mcp_server.py --selftest` | **8/8 PASS** |
+| `server/.venv/bin/python -m compileall -q server` | ✓ |
+
+**偏离 / 未做**
+
+- 阶段 1 的“整仓可写 + 事后 git status 门禁”未改；若需要强隔离，要另做 worktree/commit-diff 方案。
+
+---
+
+## 补丁 · 用 Lesson1 / Lesson3 重写两个阶段提示词
+
+**做**
+
+- `src/host/ocr-worker.js` 的 `stage1Prompt`：从「抽 2–4 页 → 改代码 → 跑测试」扩成「先侦察 → 失败模式分类 → 最小改动 → 交回」。
+  - 要求先做书型/页型清单：正文、密集图/表/谱、章首/标题、跨页/2-up、脚注/边注、封面/版权/空白；批量 >1 本时跨书抽样。
+  - 失败模式分 A–G：取图/方向/跨页、文本层/引擎/语言、版面（页眉页脚/分栏/脚注/图内文字混入正文）、页码/偏移、题注与编号、段落/标题/表格结构、图表/图片/谱面/装饰边框误判。
+  - 把 Lesson1 的方法写成硬要求：一次只改一个变量、记录改前信号（行数/字符数/置信度/区域数/锚点数/异常字符率/引用解析率）、新规则至少在 3 类页面成立、批量 >1 本至少在 2 本不同书型复验、频次型规则标注「整书后复核」、检测器先问用途（删正文的假阳性宁可不删）。
+  - 明确非乐谱内容：图表、插图、地图、表格、公式、手写、印章、多语言混排；图内文字不得混入正文，图题/表题/编号/单位/脚注要保留，没有编号体系时不要硬造锚点。
+  - 保留原有写边界、venv 测试命令、`kb_ocr_stage1_done` 交回、门禁失败两次停下。
+- `src/host/ocr-worker.js` 的 `stage2Prompt`：从「逐本 review/fix/archive」扩成「红标分诊 → 八步 → 四类残差 → 归档」。
+  - 定义硬/软/人工三类红标，明确「QA 是绊线，不是分数，95% 不是法律」。
+  - 八步：读 QA 与未解析列表 → 抽 3 条（不只看第一条）→ 回原页看页图 → 归类 → 判断类/实例 → 只修类并核对漂移 → fix/reassemble/QA → archive/park。
+  - A/B/C/D 四类残差：题注/标签变体、编号体系不一致、题注缺失、外部转引；判定顺序 D→C→B→A；D 类永远不修。
+  - 非乐谱内容：图表/图片/表格的图内文字、图题/表题/单位/脚注、行列错位；自然缺页/装订遮挡/空白页不硬补；手写/古文字保留 `[?]` 并 park；装饰边框不删正文。
+  - 保留「没有 bash / 网络工具」边界、逐本串行、不生成新 PDF、归档后追加 fix 要重新 reassemble/archive。
+- `tests/ocr_host.mjs` 增加阶段 1/2 提示词断言：先侦察、三类页面、图表、假阳性；QA 绊线、A/B/C/D、外部转引。
+
+**验证**
+
+| 命令 | 结果 |
+|---|---|
+| `node --check src/host/ocr-worker.js` | ✓ |
+| `node tests/ocr_host.mjs` | **9 项通过** |
+| `node scripts/build-client.mjs --check` | ✓（客户端未改） |
+
+**偏离 / 未做**
+
+- 提示词仍是单文件长文本，没有拆成按书型/内容类型动态拼接的片段；后续若书型差异大，可再做 `profile` 分支注入。
+- 阶段 2 的「已归档后追加 fix」仍依赖 `archive()` 的二次写回，不在提示词里替代代码逻辑。
+
+---
+
+## 补丁 · OCR 阶段会话默认启用 Agent Teams
+
+**做**
+
+- `src/host/ocr-worker.js`：建好阶段 1/2 会话、写入审批策略后，调用 `agentTeams.setEnabled(agent, true)`。Team 服务与 `team_task_*` 工具已由 `dsh-base` 全局挂载，但每个新会话默认关闭，因此需要显式写 `team/mode`；打开后再发 prompt，第一步就能看到团队工具。
+- 阶段 2 的 `tools.restrict` 不再 deny `subagent`/`subagent_fork`，否则团队建不出来。为不破坏阶段 2 的「无 bash/网络」边界，注册 `ctx.on('agent/created')`：如果新 Agent 的 `parentSession` 属于阶段 2 根会话（或已登记的子代理），就对它再下发一次同样的 `restrict`；这样团队子代理也只有 `read` + `mcp__kb__*`。
+- 两个阶段的提示词各加一句团队用法：阶段 1 可拆侦察/页型/只读检查（仓库写授权只发主会话），阶段 2 可按书/页拆复核；都要求主会话统一跑测试、fix、reassemble、archive，teammate 不归档、不改代码。
+- 新增设置 `ocrTeam`（默认 `true`）与设置页开关；关掉后仍按单会话执行，提示词里的团队句也保留「没有 `team_task_*` 就单会话」的降级说明。
+
+**验证**
+
+| 命令 | 结果 |
+|---|---|
+| `node --check src/host/ocr-worker.js` | ✓ |
+| `node tests/ocr_host.mjs` | **9 项通过**（新增两阶段 `setEnabled`、阶段 2 子代理 `agent/created` 追发限制） |
+| `node tests/host.mjs` | **40/40**（设置白名单 15 键） |
+| `node tests/client.mjs` | **16/0** |
+| `node scripts/build-client.mjs` | ✓ 478.6 KB，sha256 `09d68b3015b9…` |
+
+**偏离 / 未做**
+
+- 还没在真实 DSH 里重载插件验证：Team 工具是否在第一步就出现、阶段 2 子代理的限制是否真的在第一步前生效。这两点需要重载后新建一个批次观察。
+- Team 只在根会话上启用；已存在的旧阶段会话不会追溯打开。
+
+---
+
+## 补丁 · P0/P1 归档门与 verify（2026-11-29）
+
+**做**
+
+- 归档门收紧：`archive` 的 `force` 只在批次创建时 `force=true` 才允许；`fixes_missed` 非空直接 409；有待应用 fix 先 reassemble；非 force 必须先 `verify.ok`，且 md sha256 / fixes 数与 verify 时一致；二次归档用 `archived_fixes_count` 比较，不再被 `already` 短路。
+- 新增 `verify`：统计 page_map 去重书页数、页标数/缺失/多余、重复页标、`duplicates.json` 的重复扫描页、NUL、QA、missed/pending；结果写入 `book.verify`，`archive` 前必须先跑。
+- `fix` 校验：页码必须存在；`find` 非空、不含页标、≤2000 字符、在当前页唯一命中；`text` 不含页标、≤20000；不合法整批 400，不入库。
+- QA 口径：`page_conservation` 按 `page_map` 去重书页算 expected，重复页标直接 fail；`page_monotonic` 允许 page_map 里不存在的源书缺页（source gap）；`REF_RE` 不再跨空白拼 `Figure 2. 31`；谱例页（有 anchors 的页）的裸数字不计噪声；`noise_residue` 仍保留严格阈值。
+- 重复扫描：`run.duplicates()` 用 0.22 倍灰度 16×16 aHash + 墨迹比例，缓存键含 pdf_sha 与阈值；真实 164 页书只报 p53/54。
+- NUL：`assemble` 写 `book.md` 前剥 NUL，`reassemble` 写回前再剥一次；`kb_ocr_page` 的提示改为 `read_image`。
+- `kb_ocr_review` 支持 offset/limit（默认 60000），并返回 `md_path`；新增 `kb_ocr_verify` MCP 工具（工具总数 25）。
+- 阶段 1/2 提示词同步：阶段 1 先看 `duplicates`、跑 QA 契约；阶段 2 必须 verify 后 archive、禁止 force、missed/重复/NUL 先修或 park。
+
+**验证**
+
+| 命令 | 结果 |
+|---|---|
+| `server/.venv/bin/python tests/ocr_core.py` | **243/0** |
+| `server/.venv/bin/python tests/ocr_batches.py` | **44/0** |
+| `server/.venv/bin/python tests/ocr_worker.py` | **38/0** |
+| `server/.venv/bin/python tests/mcp_selftest.py` | **18 OK** |
+| `server/.venv/bin/python server/mcp_server.py --selftest` | **8/8** |
+| `node tests/ocr_host.mjs` | **9 项通过** |
+| `node tests/host.mjs` | **40/40** |
+| `node tests/client.mjs` | **16/0** |
+| `node scripts/run-e2e.mjs` | **84/84** |
+| `node scripts/build-client.mjs --check` | 477.7 KB sha256 `5568537481ca…` |
+
+真实 164 页书只读复核：新 QA `page_conservation` 318/318 但检出 p98 重复页标而失败（旧实现 318 vs 164 的误报消失），`page_monotonic` 因 p98 重复失败，`reference_resolution` 85.67，`noise_residue` 19，`abnormal_chars` 0.0331%，2/6；`duplicates()` 只报 p53/54。这些是书本身的待修项，阶段 2 应 verify → fix/park，不能 force 归档。
+
+**偏离 / 未做**
+
+- 阶段 2 的 bash/网络仍按用户明确选择保留；本次不再收紧。
+- 阶段 1 仍对整个仓库根有写权限，门禁是事后审计（可被 `git add/commit` 绕过）；安装时权限确认、阶段 1 新 workspace 真机验证尚未做。
+- 客户端尚未展示 `verify`/`fixes_missed` 细节，agent 侧已可用。
+
+## 2026-11-29 · P0/P2：release 闸门、待处理页与阶段 2 preset
+
+**做了什么**
+
+- 阶段 2 不再用「发布后 `tools.restrict`」兜底：新增 `ocr-review` preset（`cordis.patch.yml`），作用域创建期就不装 `tool-bash`/`tool-web`/`tool-jobs`/`tool-schedule`/`tool-office`/`plugin_*`，只留文件读/搜索、subagent/team、`tool-ask-user`、`tool-todo` 与 kb MCP。阶段 2 建会话失败不回退 `standard`，避免静默退回全工具。
+- `verify` 从布尔升级成 findings：每条 `{id,kind,title,message,blocking,waivable,detail}`；重复扫描分 `confirmed`（阻塞、不可豁免）与 `suspected`（可豁免，不阻塞 verify.ok）。
+- 新增逐书 `release`：`POST /ocr/batches/{id}/books/{doc}/release {reason, waived[], by}` 与 MCP `kb_ocr_release`；豁免单绑定 `md_sha256/fixes_count/verify_checked_at`，`fix/reassemble/retry` 会清掉它；硬项（缺页、页标数、NUL、confirmed duplicate、missed fix）永不可放行。
+- `archive` 改为 release 制：无 release 且 verify 不过 → `release_required`；release 过期 → `release_stale`；豁免没盖住全部 blocking → `release_incomplete`；force 仍只在批次创建时开启。
+- 阶段 1 门禁加 `snapshot_sha256`（`server/ocr/*.py` + `tests/ocr_core.py` 内容哈希），即使批次创建前三份文件已经 dirty，`stage1_done` 也能检出改动；`gate.status` 的 git 路径差集保留作审计。
+- `reopen_stage2` 清 `stage2_session_id`/`error`/每本 `verify`/`release`，parked 回 `ocr_done`；插件因此能重新建阶段 2 会话。
+- 客户端新增「待处理」主导航与徽标：4s 轮询 `GET /ocr/batches?all=1`，逐书显示 park_reason、verify findings、缺页硬项、证据、release 表单（reason/by/豁免项）→ release → archive；`done` 批次的历史默认折叠，可重开阶段 2。
+- 阶段 1/2 提示词把团队协作从「可选」改成必做：批量 >1 本先 `team_task_create` 拆只读侦察；阶段 2 每本书至少一条任务，verify 只剩可豁免项时不得自行 release，必须 park 并列出 finding id。
+
+**回归**
+
+| 命令 | 结果 |
+|---|---|
+| `server/.venv/bin/python tests/ocr_core.py` | **259/0** |
+| `server/.venv/bin/python tests/ocr_batches.py` | **85/0** |
+| `server/.venv/bin/python tests/ocr_worker.py` | **38/0** |
+| `server/.venv/bin/python tests/mcp_selftest.py` | **18 OK** |
+| `server/.venv/bin/python server/mcp_server.py --selftest` | **8/8** |
+| `node tests/ocr_host.mjs` | **9 项通过** |
+| `node tests/host.mjs` | **41/41** |
+| `node tests/client.mjs` | **19/0** |
+| `node scripts/run-e2e.mjs` | **84/84** |
+| `node scripts/build-client.mjs --check` | 599.1 KB sha256 `930c70bccfe4…` |
+
+真实批次 `b-20261129220849-eb3f78` 的只读复核（在批次副本上）：书 1 的 22 对 aHash 现在归为 `suspected`（不阻塞，可逐条 waive），书 2 只剩 `qa:reference_resolution` 一条 blocking+waivable；release 后再 archive 的闸门已用副本验证通过，改内容后会返回 `release_stale`。
+
+**未做**
+
+- 尚未真实 DSH 重载后验证阶段 2 `request/header` 确实没有 `bash`；需新批次。
+- 阶段 1 仍对整个仓库根有写权限，安装时权限确认未做。
+- 错误报告笔记的 `batch/status/resolved` 元数据、issue store 与 anchors 重建属于 P1，未做。
+
+## 2026-11-30 · PDF 跳转（P0/P1/P2）：对话内按轮维护 + 双页号校验
+
+**做了什么**
+
+- 服务端：`pdflink.pdf_page_to_book` 反查（book_to_pdf 往返复核 → page_offset → 不猜 spread）；`service.search` 为 PDF 命中补 `pdf_page`/`anchor`（失败静默、不影响检索）；`doc_pdf_info` 增加 `pdf_page` 入参并返回 `book_page`；`httpd` pdfinfo 路由透传 `pdf_page`；`mcp_server` 检索结果随 daemon 字段自动透出。
+- 宿主工具：`kb_jump` 支持可选 `pdf_page`；`formatSearch` 输出 `书 p.N → PDF M · 锚点`；`promptText` 要求引用时同时写书页与 PDF 页。
+- 宿主层：新增 `src/host/jumps.js`（推荐语气/诊断句排除、slug 解析、双页号与锚点校验、每轮 8 条/全对话 100 条、answer_sig 缓存、原子写）与 `src/host/retrieval.js`（跨库检索合并）；`index.js` 增加 GET/POST `/session/{sid}/jumps`、`/jumps/scan`、`/jumps/settings`、`/session/{sid}/search`，`state.jumps={enabled,total}`，scan/settings 清 stateCache。
+- 客户端：DockBar 保留 lead 开面板、删除「面板」按钮，搜索改为就地展开 InlineSearch、新增「PDF 跳转 N」按钮与 JumpPopover（开关、按轮列表、重新扫描）；新增 JumpRow 注册 `conversation.chat.turnTail`（order 90，≤2 条 + 「还有 N 页」）；`KBReader.open` 支持显式 `pdfPage`，点击直接落到 PDF 页。
+- 文档：`docs/API.md` 增 §3.3.2 与检索字段说明；`docs/PLAN-P16-UI.md` 更新面 A/面 C 与路由；README 更新 DockBar 行为。
+
+**回归**
+
+| 命令 | 结果 |
+|---|---|
+| `python3 tests/pdf_catalogue.py` | **181/0** |
+| `node tests/jumps.mjs` | **12/12** |
+| `node tests/host.mjs` | **45/45** |
+| `node tests/client.mjs` | **21/0** |
+| `node tests/reader.mjs` | **14/0** |
+| `node scripts/build-client.mjs --check` | 7 JS / 5 CSS，599.8 KB，sha256 `b2c1bb1caa07…` |
+| `node scripts/check-pdf-jump.mjs`（真实 baroque） | 4 项通过；反查 `pdf_page=145` → `book_page=124` |
+
+真实数据：`baragwanath_solfeggio_2020` 书 p.124 ↔ PDF 145 ↔ Ex. 6.30 已由新 daemon 的 pdfinfo 与检索 enrichment 验证。
+
+**未做 / 注意**
+
+- 运行中的 DSH 仍加载旧 `index.js`（内存 BUILD_ID 与新 `server/` 文件不符），需要重启 DSH 或重载 knowledge-butler 插件后新路由/新前端才生效；重启前 daemon 会因 build-id 失配每 ~10s 被重启一次，属暂时现象。
+- 裸 `p.N` 不解析（保守策略）；1900–2099 页号按年份丢弃；anchor 仅比较数字后缀；无 slug 且该轮无唯一工具 slug 时跳过。
+- 客户端窄屏 680px 以下用底部抽屉；turnTail 未注入 sessionId 的版本会跳过 JumpRow。
+
+## 2026-11-30 · 修复：回答里反引号 slug 引用导致「PDF 跳转 0 条」
+
+**现象**：测试会话 `session-a6c32e14-b9b2-4ccb-82fa-feee387cbdf3` 的回答按规范写成 `` `solfeggiare_guide p.2`（PDF p.2） ``，宿主 state 显示 `jumps.total=0`；手动 `POST /jumps/scan {turn:1}` 返回 `jumps:[]`、`skipped:[{reason:'doc-ambiguous'}]`。
+
+**根因**：`src/host/jumps.js` 的 slug 正则边界类不含 Markdown 反引号，回答里的显式 slug 都在代码引用内（`` `slug p.N` ``），一个也没解析出来；该轮工具又检索了 3 本书，没有唯一工具 slug 兜底，所有提及都 `doc-ambiguous`。
+
+**修复**（`src/host/jumps.js`）：
+
+- slug 边界增加反引号、`|`、`>`（`` ` ``|> 等），能识别 `` `slug p.N` ``；
+- slug 与 `p.N` 之间允许闭引号和可选「书」，识别 `` `slug` 书 p.N ``；
+- 同一句里按「距离最近的显式 slug」归位，而不是只继承上一句的 slug；表格行「Ex. 5.6 … | `baragwanath… p.66`」不再把锚点挂到上一行的书上。
+
+**回归**：`tests/jumps.mjs` 增加 2 个用例（反引号 slug + 无工具调用；表格 anchor 在 slug 前），现 14/14；host 45/45、client 21/0、reader 14/0、pdf_catalogue 181/0、build:check 通过。真实 a6c 会话正文（真实 docsBySlug + 真实 pdfinfo）重跑解析得到 8 条 verified（上限 8）：solfeggiare 书 2/3/10/11/13/15 与 baragwanath 书 66→87 Ex. 5.6、71→92 Ex. 5.10。
+
+**注意**：本次改的是宿主代码，仍需重启 DSH/重载插件后生效；0 条结果不落盘，重启后打开该会话会自动重扫。
+
+## 2026-11-30 · 修复：release 空豁免单 / 软项被误禁用 / 结构硬项 override
+
+**现象**：批次 `b-20261129220849-eb3f78` 的第二本书在「待处理」里点「放行并归档」，UI 显示「已放行，但归档失败：release 还没有覆盖全部阻塞项（硬项永远不能放行）：qa:reference_resolution」。截图里 `引用解析率 未达标` 复选框是灰的，无法勾选；`batch.json` 的 release 记录却是 `waived=[]`。
+
+**根因**：
+
+1. 客户端 `pendingVerifyFindings()` 用 `f.waivable !== false && f.blocking !== true` 归一化，把所有 `blocking=true` 的 finding 强制成 `waivable=false`；服务端明明给了 `qa:reference_resolution` 的 `waivable=true`，UI 仍禁用复选框。
+2. `BatchManager.release()` 对 `uncovered` 非空仍写入 release 并返回 `released:true, ok:false`，客户端随后无条件 archive，产生「已放行、归档失败」的半张单。
+3. 归档错误文案把所有未覆盖项都叫「硬项」，把软项和结构硬项混为一谈。
+
+**修复**：
+
+- `client/src/30-data.js`：以服务端的 `waivable` 为准，`blocking` 与 `waivable` 拆成两条独立的轴；行摘要同时显示 `硬项`/`可豁免`。
+- `client/src/30-data.js`：确认按钮在理由为空或阻塞项未全选时禁用；未勾选时显示具体缺项；release 失败不再自动 archive。
+- `server/kb/batches.py`：`release()` 未覆盖全部 blocking 时 409 `release_incomplete` 且不落盘；结构硬项必须 `override=true` + `acknowledge`（≥4 字）才放行；放行记录写 `override/hard_waived/acknowledged/quality`。
+- `server/kb/batches.py`：`_check_archive_gate()` 对硬项再核 override；`archive()` 把 `quality=incomplete` 传给 `apply_ocr_output`，写入 `meta.ocr.quality`；返回 `quality`。
+- `server/kb/service.py`：`apply_ocr_output(..., quality="verified")`，`meta.ocr.quality` 持久化。
+- `server/kb/httpd.py` / `server/mcp_server.py`：release 透传 `override`/`acknowledge`；MCP 工具描述更新。
+- 客户端新增「仍要归档（接受结构缺陷）」二次确认区：开启后硬项可勾选，必须输入本地化确认语；归档后资料带 `quality=incomplete` 标记。
+
+**回归**：
+
+| 命令 | 结果 |
+| --- | --- |
+| `tests/ocr_core.py` | **259/259** |
+| `tests/ocr_batches.py` | **89/89**（新增未覆盖不落单、硬项确认语、override 归档 quality） |
+| `tests/ocr_worker.py` | **38/38** |
+| `tests/mcp_selftest.py` | **18 OK** |
+| `mcp_server.py --selftest` | **8/8** |
+| `node tests/ocr_host.mjs` | **9/9** |
+| `node tests/host.mjs` | **45/45** |
+| `node tests/client.mjs` | **21/0**（fixture 改成 blocking+waivable 的 `qa:reference_resolution`，断言复选框可用、未勾选禁用提交、waived 正确） |
+| `node tests/reader.mjs` | **14/0** |
+| `node scripts/run-e2e.mjs` | **84/84** |
+| `node scripts/build-client.mjs --check` | 7 JS / 5 CSS，606.4 KB，sha256 `2b1be1078e86…` |
+| `node scripts/check-pack.mjs` | 962061 B / 111 文件 |
+| `node scripts/check-paths.mjs` | 4 处一致 |
+
+**注意**：Python 改动需重启 butlerd；客户端改动需重载 link 插件/重启 DSH。已存在的半张 release 记录（`waived=[]`）不会自动修复，重新勾选后 release 会覆盖它。
+
+## 2026-11-30 · PDF 跳转数据源增强：工具核对的页进入候选
+
+**问题**：测试会话 `session-8cdc9b10-…` 只出 2 条跳转。回答后半段的「见 p.279（PDF p.300）」「见 p.281–283」没有重复写 slug，段落级 slug 继承拿不到文档；「说明…不是硬性体裁标记」整句又被过宽的诊断过滤（含 `说明`）丢掉；结果只剩两处显式 slug 引用。
+
+**改动**：
+
+- `index.js` 的 `turnEvents` 收集该轮 `kb_jump`/`kb_get` 的 `{slug,page}`（含 `pdf_page`），`scanTurn` 合并进候选（工具页优先于正文）；回答正文仍保留，作为「明确让用户回看」的补充。
+- `src/host/jumps.js` 诊断词去掉过宽的 `说明`（`若/如果` 已能覆盖假设句）。
+- 客户端跳转行不再无条件拼 `Ex. `，锚点自带 `Ex.`/`Fig.`/`例` 时原样显示，修掉「Ex. Ex. 6.2」。
+- docs/API.md §3.3.2 与 BUILDLOG 同步。
+
+**验证**：该会话真实数据重跑解析 7 条（baragwanath 278/279/280/281/283、counterpoint 107、paisiello 73，全部 verified，上限 8）；`tests/jumps.mjs` 新增「回答没写页时工具核对的页也进入跳转」用例，15/15；host 45/45、client 21/0、reader 14/0；client 重建 606.5 KB sha256 `21197bb4996f…`。
+
+**注意**：宿主与前端都有改动，需重启 DSH/重载插件；重启后该会话 force 重扫即可看到 7 条。
+
+## 2026-11-30 · 旧 partimento_kb 质检记录回填
+
+**问题**：`partimento_kb` 的 41 本旧书在旧库里已有六节 QA 报告，但当前插件只读 `meta.ocr.qa`，旧数据只有 `meta.qa`，列表全显示「未质检」。正文 `partimento_kb/kb/books/<slug>.md` 与 `~/KnowledgeButler/baroque/sources/<slug>.md` 经 sha256 校验 41/41 完全一致。
+
+**改动**：
+
+- `server/kb/legacy_qa.py`：解析旧六节报告并生成插件 `meta.ocr`（六项 `qa.checks`、`qa.stats`、`quality="partimento_kb-legacy"`、`reviewed=false`）；写前校验正文 sha256；已有本站 OCR 记录默认跳过。
+- 映射：页数守恒、页码单调、引用解析率（`不适用` 视为通过）、锚点密度、噪声残留、字符异常率。
+- `tests/legacy_qa.py`：5 项解析/映射契约。
+- `docs/LEGACY-QA-IMPORT.md` 与 README 测试表同步。
+
+**执行**：dry-run `would_write=41 skipped=0`；正式写入 `written=41`。分布 18 本 6/6、11 本 5/6、10 本 4/6、2 本 3/6。daemon 列表已回读 `quality.checks/checks_ok/citation_rate/summary`，如 `bach_precepts_1994` 4/6、64.8%，`gjerdingen_galant_2007` 5/6、95.4%。
+
+**注意**：只改 `index.sqlite` 的 `meta_json.ocr`，不改正文/索引；`reviewed=false` 表示历史回填，不是本站复核。
+
+## 2026-11-30 · PDF 跳转改为「kb_jump + recommend:true」显式信号
+
+**问题**：上一版把该轮所有 `kb_get`/`kb_jump` 带页调用都收进候选，模型读完发现「不是想要的」、回答里根本没提的页也会出现在跳转列表；`kb_get` 是研究性阅读，不等于「要让用户回看」。
+
+**改动**：
+
+- `src/host/agent.js` 的 `kb_jump` 增加 `recommend`（boolean）参数：`true` 表示这一页要用户回看/对照，宿主会收进本对话的 PDF 跳转列表；工具描述与提示段同步说明「只是自己核对、不打算让用户看的页不要带」。带 `recommend:true` 且页号能换算时，工具输出追加「已记入本对话的『PDF 跳转』列表」。
+- `index.js` 的 `turnEvents` 只收 **名字为 `kb_jump` 且 `arguments.recommend === true`** 的 `{slug, page|pdf_page}`；`kb_get` 与未带 `recommend` 的 `kb_jump` 一律不收。回答正文仍按推荐语气解析，作为补充来源。
+- `tests/jumps.mjs` 的 turn 5 改为：`kb_jump(page:50, recommend:true)` 收、`kb_jump(page:60)` 不收、`kb_get(page:70)` 不收；断言只出 1 条 50，daemon 掉线后的历史 total 相应改为 4。
+- `tests/host.mjs` 增加 `kb_jump.recommend` 参数与提示段 `recommend: true` 的断言。
+- `docs/API.md` §3.3.2 数据源说明同步（只收显式推荐页）。
+
+**验证**：`node tests/jumps.mjs` 15/15、`node tests/host.mjs` 45/45、`tests/client.mjs` 21/0、`tests/reader.mjs` 14/0、`tests/pdf_catalogue.py` 181/0、`build-client.mjs --check` 606.5 KB sha256 `21197bb4996f…`。
+
+**注意**：旧会话日志里的 `kb_jump` 没有 `recommend` 字段，force 重扫后工具页不再进入列表，只剩回答正文里能解析出的页；新会话需模型按提示带 `recommend: true` 才会有工具页。宿主与提示段都有改动，需重启 DSH/重载插件。
+
+## 2026-11-30 · 修复 kb_jump `recommendedBook is not defined`
+
+**现象**：`kb_jump({slug:"compendium_zh", page:90, recommend:true})` 返回 `Error: recommendedBook is not defined`。原因是上一次补丁把 `let recommendedBook = 0;` 的插入点匹配到了 `kb_get` 的 `if (hasPage)`（同名片段先出现），而 `kb_jump` 分支的赋值/标记判断没有声明；运行中的插件恰好加载了这版中间构建。
+
+**改动**：
+
+- `src/host/agent.js`：删掉 `kb_get` 里误插的 `let recommendedBook = 0;`；`kb_jump` 的声明保留在 `execute` 内、`try` 之前，与 `recommendedBook` 的赋值/判断同作用域。
+- `tests/host.mjs`：fake daemon 的 C011 改为 PDF 资料并补 `/docs/d1/pdfinfo` 映射；新增执行级断言——`kb_jump({page:49, recommend:true})` 必须含「书 p.49 → PDF 第 49 页」与「已记入本对话」，不带 recommend 的调用不得出现标记。这条会直接暴露未声明变量（旧测试只验 schema，测不到）。
+
+**验证**：`node tests/host.mjs` 45/45、`node tests/jumps.mjs` 15/15、`tests/client.mjs` 21/0、`tests/reader.mjs` 14/0、`python3 tests/pdf_catalogue.py` 181/0，`build-client.mjs --check` 通过（606.5 KB，sha256 `21197bb4996f…`）。
+
+**注意**：这是一次宿主侧回归；需重启 DSH/重载插件后才生效，重启后 `kb_jump` 带 `recommend:true` 会正常输出并进入跳转列表。
+
+## 2026-11-30 · 修复：自动「PDF 跳转」为 0，手动「重新扫描」才有
+
+**现象**：`session-a4c21c60-fc28-4914-af1e-b67d8f09f411` 轮末的 PDF 跳转行不出现或 0 条；用户点状态条浮层里的「重新扫描」才出现 8 条。会话日志里 `kb_jump` 已带 `recommend:true`、工具输出也有「已记入…」标记，宿主 `session-jumps.json` 里的 8 条是手动扫描写入的，自动扫描从未发出请求。
+
+**根因**：`conversation.chat.turnTail` 的渲染参数只有 `{turn, seq, openFile}`（`assistant-actions` 只有 `{messageId}`），不带 `sessionId`。`client/src/46-agent.js` 的 `mount()` 注册轮末行/存笔记槽位时没有传 `inject`，组件 `props.sessionId` 为 `undefined`，`JumpRow` 的 effect 第一行就直接 return，自动 `POST /jumps/scan` 从未发生。Dock 状态条不受影响，因为 `conversation.input.dock` 的渲染参数里带 session。
+
+**改动**：
+
+- `client/src/46-agent.js`：新增 `slotInject(value)`（字符串或 `{sessionId}` → `{sessionId}`），给 `conversation.chat.assistant-actions`（保存按钮）与两条 `conversation.chat.turnTail`（跳转行 order 90、轮末提示 order 95）注册补 `inject`。
+- `JumpRow` 的自动扫描改为 500/3000/9000ms 退避重试：拿到跳转或宿主返回 `scanned_at` 即停；网络失败也重试，卸载时清 timer。这样即使轮末行在流式过程中先挂上、第一次扫到半截回答，也会在回答写完后补扫。
+- `tests/client.mjs`：新增「三个注册的 inject 能拿到 sessionId」断言；轮末行用例给 POST scan 返回 `scanned_at`，避免留下跨用例定时器。
+
+**验证**：`tests/client.mjs` 22/0、`tests/reader.mjs` 14/0、`tests/host.mjs` 45/45、`tests/jumps.mjs` 15/15、`tests/pdf_catalogue.py` 181/0，`build-client.mjs --check` 通过（608.0 KB，sha256 `5f291ee83beb…`）。
+
+**注意**：需重启 DSH/重载插件后生效；在 a4c21c60 会话里重启后应直接读到手动扫描已写入的 8 条；新会话轮末会自动出现，若首轮没等到可点「重新扫描」（force）。

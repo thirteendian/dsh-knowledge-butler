@@ -79,6 +79,40 @@
   text-overflow: ellipsis;
   flex: 0 0 auto;
 }
+
+/* 资料库选择：状态条里的一枚「小下拉」，保留 chip 的外观，
+ * 但把原生 select 的箭头/内边距压到和旁边文字一样高。 */
+.kba-scope {
+  height: 20px;
+  max-width: 180px;
+  padding: 0 18px 0 8px;
+  border: 1px solid var(--kb-border);
+  border-radius: 999px;
+  background-color: var(--kb-bg-2);
+  color: var(--kb-fg-2);
+  font: inherit;
+  font-size: inherit;
+  line-height: 18px;
+  cursor: pointer;
+  flex: 0 0 auto;
+  appearance: none;
+  -webkit-appearance: none;
+  /* 自绘箭头：不要依赖 --kb-bg-2 做底色，选中项菜单由系统画 */
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 8px center, right 5px center;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+}
+.kba-scope:hover {
+  color: var(--kb-fg);
+  border-color: var(--kb-border-2);
+}
+.kba-scope:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .kba-bar-chip[data-empty='true'] {
   color: var(--kb-fg-3);
 }
@@ -207,8 +241,377 @@
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
+/* 底栏：「改用原文」靠左，「取消 / 保存笔记」靠右。 */
+.kba-foot-spacer {
+  flex: 1 1 auto;
+}
 @media (max-width: 560px) {
   .kba-form-row {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Dock 右侧：搜索 / PDF 跳转 / 存成笔记 ---------- */
+.kba-bar-act.is-active,
+.kba-bar-act[aria-expanded='true'] {
+  border-color: var(--kb-border);
+  background: var(--kb-bg-2);
+  color: var(--kb-fg);
+}
+.kba-jump-btn .kba-jump-n {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--kb-brand);
+}
+/* 0 条时仍然是可点的按钮（用来打开浮层看空态），只是弱化。 */
+.kba-jump-btn.is-empty {
+  opacity: 0.6;
+}
+.kba-jump-btn.is-empty .kba-jump-n {
+  color: var(--kb-fg-3);
+}
+
+/* ---------- 内联搜索（§3.2） ---------- */
+.kba-inline-search {
+  position: fixed;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  max-height: 60vh;
+  border: 1px solid var(--kb-border);
+  border-radius: 12px;
+  background: var(--kb-bg-1);
+  overflow: hidden;
+}
+.kba-search-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--kb-border);
+  color: var(--kb-fg-3);
+}
+.kba-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--kb-fg);
+  font: inherit;
+  font-size: 13px;
+}
+.kba-search-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--kb-fg-3);
+  cursor: pointer;
+}
+.kba-search-close:hover {
+  border-color: var(--kb-border);
+  background: var(--kb-bg-2);
+  color: var(--kb-fg);
+}
+.kba-search-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.kba-search-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+.kba-search-hit {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--kb-fg-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.kba-search-hit.is-active,
+.kba-search-hit:hover {
+  background: var(--kb-hover);
+  color: var(--kb-fg);
+}
+.kba-search-hit-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.kba-search-hit .kba-cite {
+  flex: none;
+  font-family: var(--kb-mono, monospace);
+  font-size: 11px;
+  color: var(--kb-fg-3);
+}
+.kba-search-hit-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 12.5px;
+}
+.kba-search-hit-page {
+  flex: none;
+  font-size: 11px;
+  color: var(--kb-fg-3);
+}
+.kba-search-hit-heading,
+.kba-search-hit-snippet {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--kb-fg-2);
+}
+.kba-search-hit-snippet {
+  color: var(--kb-fg-3);
+}
+.kba-search-hit-col {
+  font-size: 11px;
+  color: var(--kb-fg-3);
+}
+.kba-search-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 12px;
+  font-size: 12px;
+  color: var(--kb-fg-3);
+}
+.kba-search-state.is-empty,
+.kba-search-state.is-error {
+  align-items: flex-start;
+}
+.kba-search-state.is-error {
+  color: var(--kb-fg-2);
+}
+.kba-search-degraded {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--kb-border);
+  font-size: 11px;
+  color: var(--kb-fg-3);
+}
+.kba-search-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--kb-border);
+  font-size: 11px;
+  color: var(--kb-fg-3);
+}
+
+/* ---------- 跳转浮层（§3.3） ---------- */
+.kba-jump-pop {
+  position: fixed;
+  z-index: 79;
+  display: flex;
+  flex-direction: column;
+  max-height: 50vh;
+  border: 1px solid var(--kb-border);
+  border-radius: 12px;
+  background: var(--kb-bg-1);
+  overflow: hidden;
+}
+.kba-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--kb-border);
+}
+.kba-pop-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--kb-fg);
+}
+.kba-pop-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--kb-fg-3);
+}
+.kba-pop-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.kba-pop-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 20px 12px;
+  font-size: 12px;
+  color: var(--kb-fg-3);
+}
+.kba-pop-off {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 12px;
+  font-size: 12px;
+  color: var(--kb-fg-2);
+}
+.kba-pop-off-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.kba-pop-groups {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+.kba-pop-group-head {
+  padding: 8px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--kb-fg-3);
+}
+.kba-pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 6px 8px;
+  border-top: 1px solid var(--kb-border);
+}
+
+/* ---------- 跳转行（浮层 / 轮末行共用） ---------- */
+.kba-jump-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--kb-fg-2);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.kba-jump-row:hover {
+  background: var(--kb-hover);
+  color: var(--kb-fg);
+}
+.kba-jump-row.is-compact {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  width: auto;
+  padding: 1px 4px;
+  border-radius: 6px;
+}
+.kba-jump-row-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.kba-jump-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 14em;
+  color: var(--kb-fg-3);
+}
+.kba-jump-row-page {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.kba-jump-row-quote {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--kb-fg-3);
+}
+
+/* ---------- 轮末建议回看行（§3.4） ---------- */
+.kba-jumps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  margin: 6px 0 2px;
+  padding: 6px 10px;
+  border: 1px solid var(--kb-border);
+  border-left: 3px solid var(--kb-brand);
+  border-radius: 10px;
+  background: var(--kb-bg-1);
+  font-size: 12px;
+  color: var(--kb-fg-2);
+}
+.kba-jumps-title {
+  font-weight: 600;
+  color: var(--kb-fg-2);
+}
+.kba-jumps-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 4px;
+  min-width: 0;
+}
+.kba-jumps-more {
+  padding: 1px 6px;
+  border: 1px solid var(--kb-border);
+  border-radius: 6px;
+  background: none;
+  color: var(--kb-fg-3);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.kba-jumps-more:hover {
+  background: var(--kb-bg-2);
+  color: var(--kb-fg);
+}
+
+/* 窄屏：内联搜索和跳转浮层都落成底部抽屉（§3.6）。 */
+@media (max-width: 680px) {
+  .kba-inline-search,
+  .kba-jump-pop {
+    left: 8px !important;
+    right: 8px !important;
+    bottom: 8px !important;
+    width: auto !important;
+    transform: none !important;
+    max-height: 62vh;
   }
 }

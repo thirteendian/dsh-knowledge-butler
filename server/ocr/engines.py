@@ -10,7 +10,8 @@
   ``--psm 6`` + TSV 输出，坐标由像素归一化到 [0, 1]。
 - ``engine="vision"``: ``source`` 是页图路径；子进程调用
   ``server/ocr/baseline/vision_ocr``（macOS Vision），输出
-  ``x,y,w,h<TAB>conf<TAB>text``，坐标已是 [0, 1]。
+  ``x,y,w,h<TAB>conf<TAB>text``，坐标已是 [0, 1]。整页识别会整段丢行，
+  所以按 :func:`vision_band_count` 把页图切成上下几带分别识别再合并。
 
 不可用/超时不会静默降级，分别抛 :class:`EngineUnavailable` /
 :class:`PageTimeout` / :class:`EngineFailed`，都带稳定的 ``code``。
@@ -28,9 +29,11 @@ import signal
 import statistics
 import struct
 import subprocess
+import tempfile
 import threading
 import time
 import unicodedata
+import difflib
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 DEFAULT_TIMEOUT = 60.0
@@ -519,6 +522,86 @@ def _bbox_line(x: float, y: float, w: float, h: float, text: str,
 # ---------------------------------------------------------------------------
 # text layer
 # ---------------------------------------------------------------------------
+#
+# 文本层“版面是否可信”的判据。
+#
+# JSTOR 一类扫描件的隐藏 OCR 文字层是按另一个版心排的：实测
+# Serebrennikov《From Partimento Fugue to Thoroughbass Fugue》页盒宽
+# 468pt，正文行却排到 x≈1400pt。PyMuPDF 默认 clip=页盒，落在页外的字
+# 整行消失，取字结果看上去“有字、不乱码”，实际每隔一行少一行（第 4 页
+# 页内只有 345 字符，页外 2586 字符）。字符数、bad_ratio 都看不出来，
+# 只有 bbox 溢出是可靠信号。
+TEXT_CLIP_PAD = 5000.0    # 取字范围在页面盒外再扩多少 pt
+TEXT_FIT_MARGIN = 0.02    # 允许的出血（占页宽/页高比例）
+TEXT_FIT_MAX = 0.02       # 页外字符比例超过 2% → 该页文本层不可用
+TEXT_LAYOUT = "fit-v1"    # 判据版本，进缓存键；改判据要跟着改
+
+
+def _text_box(pg):
+    """页面可见范围，用 CropBox（未旋转坐标，与取字 bbox 同一套坐标）。
+
+    ``pg.rect`` 是已按 rotation 转过的可见矩形，而 ``get_text`` 的 bbox 在
+    未旋转坐标里，两者不能混用；CropBox 正好是“印出来能看见”的范围。
+    """
+    import fitz
+    box = fitz.Rect(pg.cropbox)
+    if box.is_empty or box.is_infinite:
+        box = fitz.Rect(pg.mediabox)
+    if box.is_empty or box.is_infinite:
+        box = fitz.Rect(pg.rect)
+    return box
+
+
+def _text_clip(pg):
+    """取字范围：可见范围向外扩 TEXT_CLIP_PAD，页外的字也要取到。"""
+    import fitz
+    box = _text_box(pg)
+    return fitz.Rect(box.x0 - TEXT_CLIP_PAD, box.y0 - TEXT_CLIP_PAD,
+                     box.x1 + TEXT_CLIP_PAD, box.y1 + TEXT_CLIP_PAD)
+
+
+def text_extract_dict(pg) -> Dict[str, Any]:
+    """取整页文本 dict，含落在页面盒之外的字符。"""
+    return pg.get_text("dict", clip=_text_clip(pg))
+
+
+def text_fit_counts(pg, raw: Optional[Dict[str, Any]] = None) -> Tuple[int, int]:
+    """(全部字符数, 落在页面盒之外的字符数)，空白不计。"""
+    if raw is None:
+        raw = text_extract_dict(pg)
+    box = _text_box(pg)
+    mx = TEXT_FIT_MARGIN * max(1.0, float(box.width or 1.0))
+    my = TEXT_FIT_MARGIN * max(1.0, float(box.height or 1.0))
+    total = 0
+    outside = 0
+    for block in raw.get("blocks", []):
+        if block.get("type") != 0:
+            continue
+        for line in block.get("lines", []):
+            for span in line.get("spans", []):
+                text = str(span.get("text", ""))
+                n = sum(1 for ch in text if not ch.isspace())
+                if not n:
+                    continue
+                total += n
+                bbox = span.get("bbox") or (0.0, 0.0, 0.0, 0.0)
+                x0, y0, x1, y1 = [float(v) for v in bbox]
+                if (x1 > box.x1 + mx or x0 < box.x0 - mx
+                        or y1 > box.y1 + my or y0 < box.y0 - my):
+                    outside += n
+    return total, outside
+
+
+def text_layout_overflow(pg, raw: Optional[Dict[str, Any]] = None) -> float:
+    """页外字符占全部字符的比例（0..1）。
+
+    超过 :data:`TEXT_FIT_MAX` 说明这一页的文本层与页面几何不匹配，按页
+    取字会整行丢字，必须改走 OCR。
+    """
+    total, outside = text_fit_counts(pg, raw)
+    return round(outside / total, 4) if total else 0.0
+
+
 def _text_layer_page(pdf_path: str, page: int,
                      doc=None) -> Dict[str, Any]:
     t0 = time.time()
@@ -546,7 +629,7 @@ def _text_layer_page(pdf_path: str, page: int,
         width = float(pg.rect.width or 1.0)
         height = float(pg.rect.height or 1.0)
         rotation = int(pg.rotation or 0)
-        raw = pg.get_text("dict")
+        raw = text_extract_dict(pg)
         lines: List[Dict[str, Any]] = []
         for block in raw.get("blocks", []):
             if block.get("type") != 0:
@@ -574,6 +657,7 @@ def _text_layer_page(pdf_path: str, page: int,
             "ms": int((time.time() - t0) * 1000),
             "page_size": [round(width, 2), round(height, 2)],
             "rotation": rotation,
+            "layout_overflow": text_layout_overflow(pg, raw),
         }
     finally:
         if owns:
@@ -583,7 +667,72 @@ def _text_layer_page(pdf_path: str, page: int,
 # ---------------------------------------------------------------------------
 # vision（macOS Vision，baseline/vision_ocr）
 # ---------------------------------------------------------------------------
-def _vision_page(image_path: str, langs: Any, timeout: float) -> Dict[str, Any]:
+#
+# 整页交给 Vision 时，版面模型会把成段正文判进同一块而整段丢行：实测
+# Serebrennikov《From Partimento Fugue to Thoroughbass Fugue》第 2 页两段
+# 脚注全丢、第 7 页一段 7 行正文只读出 2 行，第 16 页页底脚注同样只剩一半
+# （250/300/400 dpi 全页都一样丢，所以不是分辨率问题）。把同一页图纵切成
+# 几带分别识别，丢行基本消失：整本 24 页从约 40.2k 字符涨到 43.5k 字符，
+# 另有 52 行是整页识别完全没读到的。
+#
+# 带之间留 VISION_BAND_OVERLAP 的重叠，每行按「行中心落在哪个带的核心区」
+# 归属唯一一个带：既不重复，也不会被带边界切断。
+VISION_BAND_PX = 1100        # 每带目标高度（像素）
+VISION_BAND_MAX = 4          # 单页最多切几带
+VISION_BAND_OVERLAP = 0.05   # 相邻带重叠（占页高比例）
+VISION_LAYOUT = "bands-v2"   # 版面算法版本，进缓存键，改算法要跟着改
+
+
+def vision_band_count(height: int) -> int:
+    """按页图高度决定切几带；矮页（整页图版、单行切片）不切。"""
+    try:
+        h = int(height or 0)
+    except (TypeError, ValueError):
+        return 1
+    if h < int(VISION_BAND_PX * 1.3):
+        return 1
+    return max(2, min(VISION_BAND_MAX,
+                      (h + VISION_BAND_PX - 1) // VISION_BAND_PX))
+
+
+def _crop_image(src: str, dst: str, y0: float, y1: float) -> None:
+    """把页图按页高比例 ``[y0, y1]`` 纵向裁下来写入 ``dst``（像素 1:1）。"""
+    try:
+        import fitz
+    except Exception as exc:  # pragma: no cover - 环境缺库
+        raise EngineUnavailable("PyMuPDF 不可用", {"engine": "vision"}) from exc
+    try:
+        doc = fitz.open(src)
+    except Exception as exc:
+        raise EngineFailed(f"无法打开页图: {src}", {"path": src}) from exc
+    try:
+        if doc.page_count < 1:
+            raise EngineFailed(f"页图没有页面: {src}", {"path": src})
+        page = doc[0]
+        rect = page.rect
+        if not rect.width or not rect.height:
+            raise EngineFailed(f"页图尺寸为 0: {src}", {"path": src})
+        width, height = image_size(src)
+        zooms = [float(v) / float(d)
+                 for v, d in ((width, rect.width), (height, rect.height)) if d]
+        zoom = min(zooms) if zooms and min(zooms) > 0 else 1.0
+        clip = fitz.Rect(rect.x0, rect.y0 + float(y0) * rect.height,
+                         rect.x1, rect.y0 + float(y1) * rect.height)
+        pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), clip=clip)
+        pix.save(dst)
+        del pix
+    except EngineError:
+        raise
+    except Exception as exc:
+        raise EngineFailed(f"裁图失败: {exc}",
+                           {"path": src, "y0": y0, "y1": y1}) from exc
+    finally:
+        doc.close()
+
+
+def _vision_ocr_image(image_path: str, langs: Any,
+                      timeout: float) -> Tuple[List[Dict[str, Any]], int]:
+    """跑一次 vision_ocr，返回 (行列表, 毫秒)。"""
     binary = vision_path()
     ensure_engine("vision")
     t0 = time.time()
@@ -615,17 +764,122 @@ def _vision_page(image_path: str, langs: Any, timeout: float) -> Dict[str, Any]:
         if c > 1.0:
             c = c / 100.0
         lines.append(_bbox_line(x, y, w, h, text, max(0.0, min(1.0, c))))
+    return lines, int((time.time() - t0) * 1000)
+
+
+def _dedupe_overlapping(lines: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """丢掉「同一条正文行被相邻两带各读一次」的重复结果。
+
+    切带时相邻带共享 :data:`VISION_BAND_OVERLAP` 的重叠。一行正好压在带边界
+    上时，两条带都会读到它，而裁切让两边输出的框略有偏移，两个框的中心于是
+    各自落进自己的核心区，合并后留下两份（实测 Bach Essay p.10/p.40 同文同
+    位置各留一行）。
+
+    只在两行几乎完全重合、且文字相同或高度相似时才判重：文字不同就两行都
+    留，宁可留一条噪声，也不吃掉正文。
+    """
+    keep: List[Dict[str, Any]] = []
+    order = sorted(lines, key=lambda l: (-len(l.get("text") or ""),
+                                         -float(l.get("conf") or 0.0)))
+    for line in order:
+        text = (line.get("text") or "").strip().lower()
+        dup = False
+        for kept in keep:
+            hmin = min(float(kept.get("h") or 0.0),
+                       float(line.get("h") or 0.0)) or 0.01
+            wmin = min(float(kept.get("w") or 0.0),
+                       float(line.get("w") or 0.0)) or 0.01
+            oy = (min(float(kept["y"]) + float(kept["h"]),
+                      float(line["y"]) + float(line["h"]))
+                  - max(float(kept["y"]), float(line["y"])))
+            if oy < 0.7 * hmin:
+                continue
+            ox = (min(float(kept["x"]) + float(kept["w"]),
+                      float(line["x"]) + float(line["w"]))
+                  - max(float(kept["x"]), float(line["x"])))
+            if ox < 0.6 * wmin:
+                continue
+            other = (kept.get("text") or "").strip().lower()
+            if text == other:
+                dup = True
+                break
+            if difflib.SequenceMatcher(None, text, other).ratio() >= 0.78:
+                dup = True
+                break
+        if not dup:
+            keep.append(line)
+    return keep
+
+
+def _vision_result(lines: List[Dict[str, Any]], ms: int,
+                   **extra: Any) -> Dict[str, Any]:
+    lines = _dedupe_overlapping(lines)
     lines.sort(key=lambda l: (round(l["y"], 4), round(l["x"], 4)))
     text = "\n".join(l["text"] for l in lines)
     confs = [l["conf"] for l in lines if l["conf"] > 0]
-    return {
+    out: Dict[str, Any] = {
         "engine": "vision",
         "page": None,
         "text": text,
         "lines": lines,
         "confidence": round(statistics.mean(confs), 3) if confs else 0.0,
-        "ms": int((time.time() - t0) * 1000),
+        "ms": int(ms),
     }
+    out.update(extra)
+    return out
+
+
+def _vision_page(image_path: str, langs: Any, timeout: float) -> Dict[str, Any]:
+    """整页识别（不切带）；``extract_page`` 只在矮页上走这里。"""
+    lines, ms = _vision_ocr_image(image_path, langs, timeout)
+    return _vision_result(lines, ms, bands=1)
+
+
+def _vision_bands(image_path: str, langs: Any, timeout: float) -> Dict[str, Any]:
+    """把页图纵切成若干带分别识别，再按带核心区合并成整页结果。"""
+    bands = vision_band_count(image_size(image_path)[1])
+    t0 = time.time()
+    workdir = tempfile.mkdtemp(prefix="ocr-vision-")
+    merged: List[Dict[str, Any]] = []
+    try:
+        for i in range(bands):
+            core0, core1 = i / bands, (i + 1) / bands
+            y0 = max(0.0, core0 - VISION_BAND_OVERLAP)
+            y1 = min(1.0, core1 + VISION_BAND_OVERLAP)
+            span = y1 - y0
+            if span <= 0:
+                continue
+            crop_path = os.path.join(workdir, "band%d.png" % i)
+            _crop_image(image_path, crop_path, y0, y1)
+            part = _vision_page(crop_path, langs, timeout)
+            for line in part.get("lines") or []:
+                y = y0 + float(line.get("y") or 0.0) * span
+                h = float(line.get("h") or 0.0) * span
+                centre = y + h / 2.0
+                if not (core0 <= centre < core1):
+                    continue
+                merged.append({
+                    "text": line["text"],
+                    "x": line["x"],
+                    "y": min(1.0, max(0.0, y)),
+                    "w": line["w"],
+                    "h": min(1.0, max(0.0, h)),
+                    "conf": line["conf"],
+                    "size": line.get("size") or 0.0,
+                })
+    except EngineUnavailable:
+        raise
+    except EngineError as exc:
+        # 某一带识别失败就退回整页：宁可丢几行，也不要整页失败。
+        fallback = _vision_page(image_path, langs, timeout)
+        fallback["bands"] = bands
+        fallback["band_fallback"] = True
+        fallback["error"] = str(exc)
+        fallback["ms"] = int((time.time() - t0) * 1000)
+        return fallback
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    return _vision_result(merged, int((time.time() - t0) * 1000), bands=bands)
 
 
 # ---------------------------------------------------------------------------
@@ -773,6 +1027,13 @@ def extract_page(engine: str, source: str, langs: Any = DEFAULT_LANGS,
     if name == "tesseract":
         return _tesseract_page(source, langs, timeout, psm=psm)
     if name == "vision":
+        # 整页识别会整段丢行，高页切成几带分别识别（见 vision 段的说明）。
+        try:
+            bands = vision_band_count(image_size(source)[1])
+        except EngineError:
+            bands = 1
+        if bands > 1:
+            return _vision_bands(source, langs, timeout)
         return _vision_page(source, langs, timeout)
     raise EngineError(
         f"未知引擎 {engine!r}；extract_page 只接受 text_layer / tesseract / vision",

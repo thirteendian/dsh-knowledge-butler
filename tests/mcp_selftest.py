@@ -602,7 +602,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(responses[2]["result"], {})
 
         tools = responses[3]["result"]["tools"]
-        self.assertEqual(len(tools), 15)
+        self.assertEqual(len(tools), 27)
         for tool in tools:
             self.assertEqual(tool["inputSchema"]["type"], "object")
             self.assertIsInstance(tool["inputSchema"]["properties"], dict)

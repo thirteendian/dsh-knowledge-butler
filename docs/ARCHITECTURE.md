@@ -23,9 +23,14 @@ DSH 宿主进程
 
 MCP：agent 侧
 └── server/mcp_server.py（stdio）      ← 只做协议翻译，转发到 butlerd
-      · 15 个 kb_* 工具 → 对应 HTTP 端点
+      · 24 个 kb_* 工具 → 对应 HTTP 端点
       · 不直接开 SQLite，避免第二个写者
 ```
+
+Host 插件除了代理，还在宿主进程里挂两层「会话」逻辑：
+
+- `src/host/agent.js`：系统提示段 + 4 个知识库工具，给**任何**普通会话用。
+- `src/host/ocr-worker.js`：发现 `stage1` / `stage2` 的 OCR 批次后，用 `sessionController.create` 建一个真正的 agent 会话（阶段 1 用 `standard` preset；阶段 2 用专用 `ocr-review` preset），把阶段提示经 `prompt` 交给它；会话出现在 Web 会话列表，客户端可 `uiWorkspace.openSession` 切过去。**不是**裸 `ctx.llm.stream` —— 那样拿不到工具循环、审批、沙箱与 skill。
 
 ### 为什么 daemon 必须常驻
 
@@ -51,6 +56,41 @@ MCP server 是 stdio 子进程，随 DSH 起落，生命周期短且可能被多
 ```
 
 同一件事由 agent 做：`mcp__kb__kb_note_create` → MCP 桥 → 同一个 HTTP 端点 → 同一段写逻辑。**两条路径不是两套实现**，这是这套架构最重要的性质。
+
+### OCR 两阶段的数据流
+
+```
+面板勾选 N 本 PDF → POST /ocr/batches
+  → daemon 建批次（stage1），快照 server/ocr/*.py + tests/ocr_core.py
+  → Host 发现 stage1 → 建阶段 1 会话（cwd=固定 OCR 工作区，standard preset；
+      会话级额外授权仓库写）
+      会话：kb_ocr_sample 抽页（含 duplicates 重复扫描对）→ 改 server/ocr/** / tests/ocr_core.py
+            → 跑 python3 tests/ocr_core.py（含 QA 契约）→ kb_ocr_stage1_done
+  → daemon 验收门：git 白名单 + snapshot sha256 + compileall + tests → 通过则 running
+      逐本 spawn server/ocr/worker.py run（子进程，页缓存可续跑）
+      失败的书标 failed，其余继续
+  → 全部跑完 → stage2 → Host 建阶段 2 会话（cwd=固定 OCR 工作区，不授权仓库写；
+      专用 `ocr-review` preset 在作用域创建期就不装 tool-bash/tool-web/tool-jobs/
+      tool-schedule/tool-office/plugin，只留文件读/搜索 + subagent/team + kb MCP + todo）
+      逐本 kb_ocr_review（可 offset 续读 / read md_path）→ kb_ocr_page 看原页（read_image）→
+      kb_ocr_fix → kb_ocr_reassemble → 看 QA/missed → kb_ocr_verify（页标/重复/NUL/QA）
+      → verify 全过则 kb_ocr_archive；只剩 waivable finding 时 kb_ocr_park，由「待处理」页
+        人工逐条 kb_ocr_release（reason + 覆盖全部 blocking 的 waived 列表）后再 archive
+      → 结构硬项默认拦截；显式 override + acknowledge 才允许「带缺陷归档」，
+        写 meta.ocr.quality=incomplete
+      → kb_ocr_archive（写 extracted/<slug>.md 并重建索引；release 绑定 md/fix 快照，
+        内容一变就 release_stale；force 只在批次创建时开启，阶段 2 不能自行 force）
+```
+
+阶段 2 的工具边界用 **preset**，不是发布后 `agent.ctx.tools.restrict`：standard preset 把 `tool-bash` 挂在 agent scope，global 层的 restrict 收不掉它。`ocr-review` 在作用域创建期就不声明 shell/网络，才是可靠边界；验收要读真实 `request/header`，断言没有 `bash`。
+
+「待处理」页只消费 runtime 的 `verify.findings[]` 与 release 记录，不把半成品 OCR 结果塞进资料库；错误报告是普通笔记，release 后只改状态、不删除。
+
+自带文本层/自带 OCR 的 PDF 走快路径：`kind=text_layer` 时 `batch` 直接 `get_text`，不渲染页图；单页空白、扫描插页或文本层版面溢出时再逐页回退 `vision`/`tesseract`。阶段 1 抽到 `source=text_layer` 且正文干净时，应直接交回，不要为统一流程去调 OCR 参数。
+
+为什么 OCR 一定要走子进程：`server/kb/service.py:207 _load_ocr_module()` 把 `server.ocr` 缓存在 daemon 里，阶段 1 改过的代码不会生效；而 worker 每次新起 Python 进程，导入的就是磁盘上的新代码，同时崩溃也炸不到 daemon。
+
+阶段 1 允许改代码，所以验收门是**结构性**的：只许 `server/ocr/` 与 `tests/ocr_core.py` 出现在 `git status` 新增改动里（批次创建前的脏文件记进 `baseline_paths`，不算），再跑 `compileall` 与 `tests/ocr_core.py`；不通过就 `needs_human`，并提供 `restore-src` 用快照回滚。
 
 ## 3. 相对计划的偏离（有意为之）
 
@@ -86,6 +126,9 @@ MCP server 是 stdio 子进程，随 DSH 起落，生命周期短且可能被多
 ```
 dsh-knowledge-butler/
 ├── index.js                 Host 插件入口（本文件 §1 的第一层）
+├── src/host/agent.js        普通会话的系统提示段与 4 个 kb 工具
+├── src/host/ocr-worker.js   OCR 阶段会话：建会话 / prompt / 看门狗
+├── src/host/settings.js     类型感知的宿主设置
 ├── cordis.patch.yml         DSH 加载补丁：本插件 + kb MCP
 ├── icon.svg                 侧栏图标（20×20，currentColor）
 ├── client/
@@ -99,7 +142,8 @@ dsh-knowledge-butler/
 ├── server/
 │   ├── butlerd.py           daemon 入口
 │   ├── mcp_server.py        MCP stdio 桥
-│   └── kb/                  仓库格式 / SQLite / 摄入 / 检索 / 笔记 / 学习线
+│   ├── ocr/                 确定性 OCR（run/worker/engines/profile/qa/page_cache）
+│   └── kb/                  仓库格式 / SQLite / 摄入 / 检索 / 笔记 / 学习线 / 批次
 ├── scripts/                 setup.sh、selftest.sh、build-client.mjs、sync-paths.mjs
 ├── locale/                  DSH 插件详情页文案
 ├── docs/                    本目录：API.md、ARCHITECTURE.md、DETAIL.md、preview.svg

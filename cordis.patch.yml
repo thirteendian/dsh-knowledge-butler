@@ -27,4 +27,75 @@
         env:
           KB_RUNTIME_DIR: "/Users/yuxuan/.dsh/knowledge-butler"
         failOnStartupError: false
-        toolCallTimeoutMs: 120000
+        toolCallTimeoutMs: 300000
+    # OCR 阶段 2 专用 preset：只读文件/页图 + kb MCP + 团队，不装 bash/web/office/plugin。
+    # 用 preset 而不是发布后 tools.restrict：standard 把 tool-bash 挂在 agent scope，
+    # 全局层 restrict 收不掉它；作用域创建期裁剪才是 DSH 的可靠边界。
+    - id: preset-ocr-review
+      name: "@deepseek-ai/dsh-agent-preset"
+      config:
+        id: ocr-review
+        name: OCR 复核
+        description: 逐本复核 OCR 产物并归档；没有 shell、网络、插件安装工具。
+        order: 20
+        plugins:
+          - id: persona
+            name: "@deepseek-ai/dsh-persona"
+            config:
+              prefix: You are a meticulous OCR review editor working inside a fixed OCR workspace.
+          - id: agent-instructions
+            name: "@deepseek-ai/dsh-agent-instructions"
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: "@deepseek-ai/dsh-time-context"
+          - id: tool-fs
+            name: "@deepseek-ai/dsh-tool-fs"
+            config:
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: "@deepseek-ai/dsh-tool-fs-search"
+            config:
+              sampleOverCapGlobResults: false
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: "@deepseek-ai/dsh-compaction-basic"
+              - id: command-compact
+                name: "@deepseek-ai/dsh-command-compact"
+              - id: tool-result-pruner
+                name: "@deepseek-ai/dsh-compaction-tool-result-pruner"
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: "@deepseek-ai/dsh-tool-subagent-control"
+                config:
+                  interrupt: false
+              - id: tool-subagent
+                name: "@deepseek-ai/dsh-tool-subagent"
+                config:
+                  provider: spawn
+                  toolName: subagent
+                  modelSelection: true
+                  modelDiscovery: true
+          - id: tool-ask-user
+            name: "@deepseek-ai/dsh-tool-ask-user"
+          - id: tool-todo
+            name: "@deepseek-ai/dsh-tool-todo"
+            config:
+              allowParallelInProgress: true
