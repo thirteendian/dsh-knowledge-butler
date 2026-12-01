@@ -11,6 +11,7 @@
 import glob
 import hashlib
 import json
+import math
 import os
 import shutil
 import sqlite3
@@ -248,7 +249,8 @@ class GlobalNotes:
             data = {}
         if isinstance(data.get("rerank"), dict):
             cfg.update(data["rerank"])
-        cfg["enabled"] = bool(cfg.get("enabled", True))
+        # 与 store.Collection.rerank 同一口径：字符串 "false" 必须解析成 False。
+        cfg["enabled"] = util.coerce_bool(cfg.get("enabled"), True)
         return cfg
 
     def ensure(self):
@@ -1304,7 +1306,7 @@ class GlobalNotes:
         if self.status() == "stale":
             degraded.append("stale_index")
         terms = _query_terms(query)
-        if not terms:
+        if not terms and mode == "keyword":
             return {
                 "query": query,
                 "index": "notes",
@@ -1312,6 +1314,7 @@ class GlobalNotes:
                 "elapsed_ms": int((time.time() - started) * 1000),
                 "results": [],
             }
+        note_status = _validate_status(status) if status else None
         scores = {}
         rows = {}
         with self._lock:
@@ -1324,20 +1327,27 @@ class GlobalNotes:
                         "(d.title LIKE ? ESCAPE '\\' OR c.text LIKE ? ESCAPE '\\')"
                     )
                     params.extend([pattern, pattern])
+                where_sql = " WHERE d.kind='note'"
+                if clauses:
+                    where_sql += " AND (" + " OR ".join(clauses) + ")"
                 sql = (
                     "SELECT c.id AS chunk_id, c.uid AS chunk_uid, c.doc_id,"
                     " c.page, c.heading, c.text, c.char_start, c.char_end,"
                     " d.slug, d.title, n.status AS note_status"
                     " FROM chunk c JOIN doc d ON d.doc_id=c.doc_id"
                     " JOIN note n ON n.note_id=d.doc_id"
-                    " WHERE d.kind='note' AND (" + " OR ".join(clauses) + ")"
+                    + where_sql
                 )
-                if status:
+                if note_status:
                     sql += " AND n.status=?"
-                    params.append(_validate_status(status))
+                    params.append(note_status)
                 elif not include_inactive:
                     sql += " AND n.status NOT IN ('refuted','superseded','archived')"
-                found = conn.execute(sql, params).fetchall()
+                found = (
+                    []
+                    if mode == "vector" or not terms
+                    else conn.execute(sql, params).fetchall()
+                )
                 q_lower = query.lower()
                 for row in found:
                     text = (row["text"] or "").lower()
@@ -1363,12 +1373,25 @@ class GlobalNotes:
                     cid = row["chunk_id"]
                     scores[cid] = score
                     rows[cid] = dict(row)
+        vector_debug = None
         if mode in ("hybrid", "vector"):
             if self.provider is None or not getattr(self.provider, "has_key", False):
                 degraded.append("no-embedding")
             else:
                 try:
-                    self._vector_scores(query, scores, rows)
+                    vector_debug = self._vector_scores(
+                        query,
+                        scores,
+                        rows,
+                        include_inactive=include_inactive,
+                        status=note_status,
+                    )
+                    if not vector_debug["eligible"]:
+                        degraded.append(
+                            "vector_below_threshold"
+                            if vector_debug["candidates"]
+                            else "vector_no_match"
+                        )
                 except Exception:
                     degraded.append("no-embedding")
         # 一个笔记只留最高分 chunk
@@ -1392,7 +1415,9 @@ class GlobalNotes:
                     if not doc_id or doc_id in per_doc:
                         continue
                     try:
-                        one = self._first_chunk(doc_id)
+                        one = self._first_chunk(
+                            doc_id, include_inactive=include_inactive, status=note_status
+                        )
                     except Exception:
                         one = None
                     if one:
@@ -1409,7 +1434,12 @@ class GlobalNotes:
                 "results": [],
             }
         top = None
-        if mode != "keyword" and self.provider is not None and getattr(self.provider, "has_key", False):
+        if (
+            mode != "keyword"
+            and self.rerank.get("enabled", True)
+            and self.provider is not None
+            and getattr(self.provider, "has_key", False)
+        ):
             try:
                 documents = [
                     ((row.get("title") or "") + "\n" + (row.get("text") or ""))[:4000]
@@ -1419,6 +1449,7 @@ class GlobalNotes:
                     query,
                     documents,
                     top_n=min(k, len(documents)),
+                    model=self.rerank.get("model") or DEFAULT_RERANK["model"],
                     base_url=self.rerank.get("base_url"),
                 )
                 if reranked:
@@ -1454,20 +1485,30 @@ class GlobalNotes:
             "degraded": _uniq(degraded),
             "elapsed_ms": int((time.time() - started) * 1000),
             "results": results,
-            **({"debug": {"terms": terms}} if debug else {}),
+            **(
+                {"debug": {"terms": terms, "vector": vector_debug}}
+                if debug
+                else {}
+            ),
         }
 
-    def _first_chunk(self, doc_id):
+    def _first_chunk(self, doc_id, include_inactive=True, status=None):
+        sql = (
+            "SELECT c.id AS chunk_id, c.uid AS chunk_uid, c.doc_id,"
+            " c.page, c.heading, c.text, c.char_start, c.char_end,"
+            " d.slug, d.title, n.status AS note_status"
+            " FROM chunk c JOIN doc d ON d.doc_id=c.doc_id"
+            " JOIN note n ON n.note_id=d.doc_id WHERE c.doc_id=?"
+        )
+        params = [doc_id]
+        if status:
+            sql += " AND n.status=?"
+            params.append(status)
+        elif not include_inactive:
+            sql += " AND n.status NOT IN ('refuted','superseded','archived')"
+        sql += " ORDER BY c.id LIMIT 1"
         with self.db.connection() as conn:
-            row = conn.execute(
-                "SELECT c.id AS chunk_id, c.uid AS chunk_uid, c.doc_id,"
-                " c.page, c.heading, c.text, c.char_start, c.char_end,"
-                " d.slug, d.title, n.status AS note_status"
-                " FROM chunk c JOIN doc d ON d.doc_id=c.doc_id"
-                " JOIN note n ON n.note_id=d.doc_id"
-                " WHERE c.doc_id=? ORDER BY c.id LIMIT 1",
-                (doc_id,),
-            ).fetchone()
+            row = conn.execute(sql, params).fetchone()
         return dict(row) if row is not None else None
 
     def notes_for_source(self, slug, page=None, limit=50):
@@ -1575,14 +1616,36 @@ class GlobalNotes:
         with self.db.connection() as conn:
             return note_claims.coverage(conn, domain=domain)
 
-    def _vector_scores(self, query, scores, rows):
+    def _vector_scores(
+        self, query, scores, rows, include_inactive=False, status=None
+    ):
         emb = self.embedding or {}
         model = emb.get("model") or DEFAULT_EMBEDDING["model"]
         dim = int(emb.get("dim") or DEFAULT_EMBEDDING["dim"])
         qvec = self.provider.embed_query(query, model=model, base_url=emb.get("base_url"))
         from . import embed as embed_mod
+        from .search import VECTOR_MIN_SIMILARITY
 
-        raw = self.db.vec_rows(dim=dim)
+        scope_sql = ""
+        scope_params = []
+        if status:
+            scope_sql = " AND n.status=?"
+            scope_params.append(status)
+        elif not include_inactive:
+            scope_sql = " AND n.status NOT IN ('refuted','superseded','archived')"
+        with self.db.connection() as conn:
+            allowed = {
+                int(row["chunk_id"])
+                for row in conn.execute(
+                    "SELECT c.id AS chunk_id FROM chunk c"
+                    " JOIN doc d ON d.doc_id=c.doc_id"
+                    " JOIN note n ON n.note_id=d.doc_id"
+                    " WHERE d.kind='note'" + scope_sql,
+                    scope_params,
+                ).fetchall()
+            }
+        # 生命周期/状态过滤必须发生在 Top-40 之前。
+        raw = [row for row in self.db.vec_rows(dim=dim) if int(row[0]) in allowed]
         scored = []
         try:
             import numpy as np
@@ -1600,7 +1663,11 @@ class GlobalNotes:
                 # 点积即余弦：embedding 已在写入时做 L2 归一化。
                 dots = matrix @ query_vec
                 order = np.argsort(-dots)[:40]
-                scored = [(float(dots[i]), ids[int(i)]) for i in order]
+                scored = [
+                    (float(dots[i]), ids[int(i)])
+                    for i in order
+                    if math.isfinite(float(dots[i]))
+                ]
         except Exception:
             scored = []
         if not scored:
@@ -1612,21 +1679,34 @@ class GlobalNotes:
                 if len(vec) != len(qvec):
                     continue
                 dot = sum(a * b for a, b in zip(qvec, vec))
-                scored.append((dot, chunk_id))
+                if math.isfinite(dot):
+                    scored.append((dot, chunk_id))
             scored.sort(reverse=True)
             scored = scored[:40]
+        candidates = len(scored)
+        max_similarity = max((score for score, _cid in scored), default=None)
+        scored = [item for item in scored if item[0] >= VECTOR_MIN_SIMILARITY]
         with self.db.connection() as conn:
-            for rank, (score, chunk_id) in enumerate(scored[:40], start=1):
+            for rank, (_similarity, chunk_id) in enumerate(scored[:40], start=1):
                 scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (60 + rank)
                 if chunk_id not in rows:
                     row = conn.execute(
-                        "SELECT c.id AS chunk_id, c.doc_id, c.page, c.heading, c.text,"
-                        " d.slug, d.title FROM chunk c JOIN doc d ON d.doc_id=c.doc_id"
-                        " WHERE c.id=?",
-                        (chunk_id,),
+                        "SELECT c.id AS chunk_id, c.uid AS chunk_uid, c.doc_id,"
+                        " c.page, c.heading, c.text, c.char_start, c.char_end,"
+                        " d.slug, d.title, n.status AS note_status"
+                        " FROM chunk c JOIN doc d ON d.doc_id=c.doc_id"
+                        " JOIN note n ON n.note_id=d.doc_id"
+                        " WHERE c.id=? AND d.kind='note'" + scope_sql,
+                        [chunk_id] + scope_params,
                     ).fetchone()
                     if row is not None:
                         rows[chunk_id] = dict(row)
+        return {
+            "candidates": candidates,
+            "eligible": len(scored),
+            "min_similarity": VECTOR_MIN_SIMILARITY,
+            "max_similarity": max_similarity,
+        }
 
 
 def _uniq(items):

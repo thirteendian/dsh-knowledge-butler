@@ -55,6 +55,27 @@ def ensure_dir(path, mode=0o700):
     return path
 
 
+def coerce_bool(value, default=True):
+    """把配置里的「布尔」规范化。
+
+    不能用 ``bool(value)``：字符串 ``"false"`` 也是真值，会把用户明确关掉的
+    开关（例如 rerank.enabled）重新打开。这里只接受真正的 bool、常见的
+    true/false 写法与 0/1；无法识别时回落到 default（读旧配置时容错）。
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("true", "1", "yes", "on"):
+            return True
+        if text in ("false", "0", "no", "off"):
+            return False
+        return default
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    return default
+
+
 def chmod_file(path, mode=0o600):
     try:
         os.chmod(path, mode)

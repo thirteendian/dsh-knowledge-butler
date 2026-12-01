@@ -26,7 +26,9 @@ import { createSettings, DEFAULTS, SETTING_KEYS } from './src/host/settings.js';
 import { installAgentLayer } from './src/host/agent.js';
 import { installOcrWorker } from './src/host/ocr-worker.js';
 import { createScope } from './src/host/scope.js';
+import { createLearningSessions } from './src/host/learning-session.js';
 import { summarizeMessage } from './src/host/summary.js';
+import { createNoteDrafts, DraftError } from './src/host/note-drafts.js';
 import { createJumps, extractMentions, resolveMentions, answerSignature, reverseBookPage } from './src/host/jumps.js';
 import { searchScoped } from './src/host/retrieval.js';
 
@@ -42,7 +44,7 @@ const ROUTE = '/api/knowledge-butler';
 // 写请求只接受本机回环地址；`Host` 是浏览器无法伪造的头，配合 `Origin` 可挡住
 // 任意网页对本机插件端口的 CSRF（跨站 fetch 一定带 Origin / Sec-Fetch-Site）。
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
-const NATIVE_WRITE_ROUTES = new Set(['/credential', '/credential/', '/admin/key', '/admin/key/', '/pick-dir', '/pick-dir/', '/settings', '/settings/']);
+const NATIVE_WRITE_ROUTES = new Set(['/credential', '/credential/', '/admin/key', '/admin/key/', '/pick-dir', '/pick-dir/', '/settings', '/settings/', '/notes/commit', '/notes/commit/']);
 const CREDENTIAL = 'SILICONFLOW_API_KEY';
 const MAX_BODY = 220 * 1024 * 1024; // 200MB 上传再留点余量
 const HEALTH_INTERVAL_MS = 10_000;
@@ -122,7 +124,17 @@ export function apply(ctx) {
   const scope = createScope(RUNTIME_DIR, log);
   // 会话级「这一轮提到哪些可跳转页」：只存确认后的结果，不存候选。
   const jumps = createJumps(RUNTIME_DIR, log);
-  const service = createService({ ctx, log, settings, scope, jumps });
+  // 草稿收件箱落在 runtime 下：Host 与 MCP 两个进程通过同一目录共享待确认队列。
+  const noteDrafts = createNoteDrafts({ dir: path.join(RUNTIME_DIR, 'note-drafts') });
+  const service = createService({ ctx, log, settings, scope, jumps, noteDrafts });
+  // 学习会话：会话/工作区 → 学习线的持久绑定；数据仍由 daemon 唯一写入。
+  const learning = createLearningSessions({
+    runtimeDir: RUNTIME_DIR,
+    sessionsDir: SESSIONS_DIR,
+    log,
+    callDaemon: (method, sub, body) => service.callDaemon(method, sub, body)
+  });
+  service.setLearning(learning);
 
   // 所有会占资源的注册都包进 ctx.effect()：插件被禁用/热更新时 Cordis 才会调用
   // 我们返回的清理函数。把清理函数直接 return 给 apply() 在本版本不会被采用，
@@ -142,7 +154,10 @@ export function apply(ctx) {
         settings,
         log,
         scope,
-        callDaemon: (method, sub, body) => service.callDaemon(method, sub, body)
+        noteDrafts,
+        recordJump: (input) => service.recordJump(input),
+        callDaemon: (method, sub, body) => service.callDaemon(method, sub, body),
+        learning
       });
       service.setAgentActivity(layer.activity);
       offAgent = () => {
@@ -195,6 +210,11 @@ export function apply(ctx) {
       } catch {
         /* OCR 会话层已被别处释放 */
       }
+      try {
+        learning.dispose();
+      } catch {
+        /* 学习会话状态已释放 */
+      }
       service.dispose();
     };
   }, 'knowledge-butler: web routes + daemon supervision');
@@ -204,9 +224,11 @@ export function apply(ctx) {
 // 主体
 // ---------------------------------------------------------------------------
 
-function createService({ ctx, log, settings, scope, jumps }) {
+function createService({ ctx, log, settings, scope, jumps, noteDrafts }) {
   /** agent 层每次 install 的活动实例；卸载时清空，不跨实例泄漏。 */
   let agentActivity = null;
+  /** 学习会话层（宿主侧绑定/续学）；由 apply() 装配后注入。 */
+  let learning = null;
   let child = null; // 我们自己拉起来的 daemon
   let starting = null; // 单飞：并发的 ensureDaemon 共用一次启动
   let keyHealing = null; // 单飞：并发的补推密钥共用一次
@@ -752,6 +774,164 @@ function createService({ ctx, log, settings, scope, jumps }) {
     return { mode: 'all', store: null, collection: null, collection_name: null };
   }
 
+  /** 保存前重新核真来源；模型给出的 slug/page 不能直接成为正式笔记的 sources。 */
+  async function validateNoteSources(input, sessionId) {
+    const requested = Array.isArray(input) ? input : [];
+    if (!requested.length) return [];
+    const health = await daemonHealth();
+    if (!health) throw new HttpError(503, 'source_validation_unavailable', '无法核对引用：daemon 不可用');
+    const bound = scopeOf(sessionId);
+    const candidates = [];
+    for (const store of health.stores || []) {
+      const storeId = String(store.store_id || store.id || '');
+      if (bound.mode === 'one' && bound.store && bound.store !== storeId && bound.store !== store.name) continue;
+      for (const collection of store.collections || []) {
+        const collectionId = String(collection.id || collection.collection_id || collection.name || '');
+        if (!collectionId) continue;
+        if (bound.mode === 'one' && bound.collection !== collectionId && bound.collection !== collection.name) continue;
+        candidates.push({ storeId, collectionId });
+      }
+    }
+    const parsed = [];
+    const seen = new Set();
+    for (const raw of requested.slice(0, 50)) {
+      const cleaned = String(raw || '').trim().replace(/^\[\[|\]\]$/g, '').trim();
+      const match = /^([^#\s]+)(?:#p([1-9]\d*)|\s+p\.([1-9]\d*))?$/.exec(cleaned);
+      if (!match) throw new HttpError(400, 'invalid_source', `来源格式无效：${cleaned || '(空)'}`);
+      const slug = match[1];
+      const page = Number(match[2] || match[3]) || 0;
+      const canonical = page ? `${slug}#p${page}` : slug;
+      if (seen.has(canonical)) continue;
+      seen.add(canonical);
+      const matches = [];
+      for (const candidate of candidates) {
+        const listing = await callDaemon('GET', `/collections/${encodeURIComponent(candidate.collectionId)}/docs?store=${encodeURIComponent(candidate.storeId)}`);
+        for (const doc of listing.docs || []) {
+          if (doc.slug === slug) matches.push({ ...candidate, doc });
+        }
+      }
+      const unique = [...new Map(matches.map((item) => [`${item.storeId}|${item.collectionId}|${item.doc.doc_id}`, item])).values()];
+      if (!unique.length) throw new HttpError(400, 'invalid_source', `来源 slug 不在当前会话范围：${slug}`);
+      if (unique.length > 1) throw new HttpError(409, 'ambiguous_slug', `来源 slug 跨库歧义：${slug}，请先限定资料库`);
+      if (page) {
+        const found = unique[0];
+        const data = await callDaemon('GET', `/docs/${encodeURIComponent(found.doc.doc_id)}?page=${page}&pages=1&store=${encodeURIComponent(found.storeId)}&collection=${encodeURIComponent(found.collectionId)}`);
+        if (!data || data.error === 'page_not_found' || Number(data.page) !== page) {
+          throw new HttpError(400, 'invalid_source_page', `来源页不存在：${canonical}`);
+        }
+      }
+      parsed.push(canonical);
+    }
+    return parsed;
+  }
+
+  /**
+   * 把一份已 beginCommit 的草稿变成正式写入。调用方保证用户已经点过确认。
+   * 六类操作：create / append / patch / delete / capture / session_log。
+   * 返回 { result, sources, noteCreated }：只有真正新建了笔记的才触发学习训练。
+   */
+  async function applyDraftProposal(draft) {
+    const payload = draft.payload || {};
+    const noteId = draft.note_id || String(payload.note_id || '');
+    if (draft.operation === 'delete') {
+      if (!noteId) throw new DraftError('invalid_draft', '删除草稿缺 note_id');
+      const deleted = await callDaemon('DELETE', `/notes/${encodeURIComponent(noteId)}`, { base_rev: draft.base_rev || undefined });
+      return { result: { ...deleted, note_id: noteId }, sources: [], noteCreated: false };
+    }
+    let sources = [];
+    if (Array.isArray(payload.sources)) {
+      sources = await validateNoteSources(payload.sources, draft.session_id);
+    } else if (Array.isArray(payload.citations)) {
+      sources = await validateNoteSources(payload.citations, draft.session_id);
+    }
+
+    if (draft.operation === 'create') {
+      const title = String(payload.title || '').trim();
+      const body = String(payload.body || '').trim();
+      if (!title || !body) throw new DraftError('invalid_draft', '标题与正文不能为空');
+      const created = await callDaemon('POST', '/notes', {
+        title,
+        body,
+        type: payload.type,
+        tags: payload.tags,
+        status: payload.status,
+        sources,
+        dedupe_key: draft.dedupe_key
+      });
+      return { result: created, sources, noteCreated: true };
+    }
+
+    if (draft.operation === 'capture') {
+      // MCP 的 kb_question_capture 用 query/answer 命名；两种形态都要能提交。
+      const title = String(payload.title || payload.query || '').trim();
+      const body = String(payload.body || payload.answer || '').trim();
+      if (!title || !body) throw new DraftError('invalid_draft', '问答草稿缺标题或正文');
+      const created = await callDaemon('POST', '/notes', {
+        title,
+        body,
+        type: 'answer',
+        tags: payload.tags,
+        status: 'active',
+        sources,
+        dedupe_key: draft.dedupe_key
+      });
+      return { result: created, sources, noteCreated: true };
+    }
+
+    if (draft.operation === 'session_log') {
+      const progress = payload.progress && typeof payload.progress === 'object' ? payload.progress : {};
+      const lineId = String(progress.line_id || draft.line_id || '');
+      if (!lineId) throw new DraftError('invalid_draft', '会话记录草稿缺 line_id');
+      const store = String(progress.store || '');
+      const collection = String(progress.collection || '');
+      const query = new URLSearchParams();
+      if (store) query.set('store', store);
+      if (collection) query.set('collection', collection);
+      const suffix = query.toString() ? `?${query}` : '';
+      const current = await callDaemon('GET', `/lines/${encodeURIComponent(lineId)}${suffix}`);
+      const patch = progress.patch && typeof progress.patch === 'object' ? progress.patch : {};
+      const entry = Array.isArray(patch.sessions) ? patch.sessions[0] : null;
+      const already = Boolean(entry) && Array.isArray(current && current.sessions) &&
+        current.sessions.some((item) => item && item.date === entry.date && (entry.summary == null || item.summary === entry.summary));
+      let progressUpdated = false;
+      if (!already) {
+        // 先写学习线再写笔记：中途失败重试时按 date+summary 判重，不会重复追加。
+        await callDaemon('PATCH', `/lines/${encodeURIComponent(lineId)}`, {
+          store,
+          collection,
+          rev: current && current.rev,
+          patch
+        });
+        progressUpdated = true;
+      }
+      const note = payload.note && typeof payload.note === 'object' ? payload.note : {};
+      const noteSources = Array.isArray(note.sources) ? await validateNoteSources(note.sources, draft.session_id) : sources;
+      const created = await callDaemon('POST', '/notes', {
+        title: String(note.title || '').trim() || `学习会话 · ${entry && entry.date ? entry.date : ''}`,
+        body: note.body,
+        type: note.type || 'session',
+        tags: note.tags,
+        status: 'active',
+        sources: noteSources,
+        dedupe_key: draft.dedupe_key
+      });
+      return { result: { ...created, line_id: lineId, progress_updated: progressUpdated }, sources: noteSources, noteCreated: true };
+    }
+
+    if (draft.operation === 'append' || draft.operation === 'patch') {
+      if (!noteId || !draft.base_rev) throw new DraftError('invalid_draft', '修改草稿缺 note_id 或 base_rev');
+      const body = { base_rev: draft.base_rev };
+      for (const key of ['title', 'body', 'tags', 'type', 'status']) {
+        if (payload[key] !== undefined) body[key] = payload[key];
+      }
+      if (Array.isArray(payload.sources)) body.sources = sources;
+      const updated = await callDaemon('PATCH', `/notes/${encodeURIComponent(noteId)}`, body);
+      return { result: { ...updated, note_id: noteId }, sources, noteCreated: false };
+    }
+
+    throw new DraftError('unsupported_draft', `暂不支持的草稿操作：${draft.operation}`, 409);
+  }
+
   /** 状态条上的跳转摘要：存储坏了也只回灰态，不影响整块 state。 */
   function stateJumps(sessionId) {
     try {
@@ -760,6 +940,17 @@ function createService({ ctx, log, settings, scope, jumps }) {
     } catch (err) {
       log('session-jumps-failed', { message: String(err && err.message ? err.message : err) });
       return { enabled: true, total: 0 };
+    }
+  }
+
+  /** 状态条上的待确认草稿数：收件箱存储坏了也只回 0，不影响整块 state。 */
+  function stateDrafts(sessionId) {
+    try {
+      const drafts = noteDrafts.list({ sessionId, limit: 20 });
+      return { pending: drafts.length };
+    } catch (err) {
+      log('session-drafts-failed', { message: String(err && err.message ? err.message : err) });
+      return { pending: 0 };
     }
   }
 
@@ -772,8 +963,10 @@ function createService({ ctx, log, settings, scope, jumps }) {
       line: null,
       notes: { total: 0, recent: [] },
       scope: scopeOf(sessionId),
+      learning: learning ? learning.state(sessionId) : null,
       activity: sessionActivity(sessionId),
       jumps: stateJumps(sessionId),
+      drafts: stateDrafts(sessionId),
       daemon: { state: 'down', degraded: [] }
     };
   }
@@ -881,8 +1074,11 @@ function createService({ ctx, log, settings, scope, jumps }) {
       line: aggregate.line,
       notes: aggregate.notes,
       scope: bound,
+      learning: learning ? learning.state(sessionId) : null,
       activity: sessionActivity(sessionId),
       jumps: stateJumps(sessionId),
+      // 草稿数不进 10s 聚合缓存：用户刚确认/取消，状态条要立刻少一条。
+      drafts: stateDrafts(sessionId),
       daemon: {
         state: typeof health.daemon_state === 'string' ? health.daemon_state : 'ready',
         degraded: Array.isArray(health.degraded) ? health.degraded : []
@@ -1072,15 +1268,22 @@ function createService({ ctx, log, settings, scope, jumps }) {
         for (const doc of docs) {
           const slug = String((doc && doc.slug) || '').trim();
           const docId = String((doc && doc.doc_id) || '').trim();
-          if (!slug || !docId || map.has(slug)) continue;
-          map.set(slug, {
+          if (!slug || !docId) continue;
+          const normalized = {
             doc_id: docId,
             slug,
             title: doc.title || slug,
             collection: (collection && collection.name) || collectionId,
             collection_id: collectionId,
             store: storeId
-          });
+          };
+          const previous = map.get(slug);
+          if (!previous) {
+            map.set(slug, normalized);
+          } else if (previous.doc_id !== docId || previous.collection_id !== collectionId) {
+            const matches = [...(previous.matches || [previous]), normalized];
+            map.set(slug, { ...previous, doc_id: '', ambiguous_slug: true, matches });
+          }
         }
       }
     }
@@ -1107,7 +1310,7 @@ function createService({ ctx, log, settings, scope, jumps }) {
   function makePdfInfo(docsBySlug) {
     return async function pdfInfo(slug, options = {}) {
       const doc = docsBySlug.get(slug);
-      if (!doc) return null;
+      if (!doc || doc.ambiguous_slug) return null;
       const page = positivePage(options.page);
       const pdfPage = positivePage(options.pdfPage);
       const key = `${doc.doc_id}|${page || ''}|${pdfPage || ''}`;
@@ -1150,6 +1353,30 @@ function createService({ ctx, log, settings, scope, jumps }) {
   }
 
   /** 扫一轮：关闭/无正文/未变/daemon 掉线都返回 200 的空结果。 */
+  async function recordJump({ sessionId, turn, doc, bookPage, pdfPage, anchor }) {
+    const sid = String(sessionId || '');
+    const number = Number(turn);
+    if (!sid || !Number.isInteger(number) || number <= 0 || !jumps.settings(sid).enabled) return false;
+    const entry = jumps.read(sid);
+    const previous = entry.turns[String(number)] || { jumps: [], answer_sig: '', scanned_at: 0 };
+    const key = `${doc.doc_id}|b:${bookPage}`;
+    const jump = {
+      doc_id: String(doc.doc_id || ''), slug: String(doc.slug || ''),
+      title: String(doc.title || doc.slug || ''), collection: String(doc.collection || ''),
+      book_page: Number(bookPage), pdf_page: Number(pdfPage) || null,
+      anchor: anchor ? String(anchor) : null, quote: 'kb_jump 工具核对并推荐',
+      confidence: 'verified', at: Date.now()
+    };
+    const list = previous.jumps.filter((item) => `${item.doc_id}|b:${item.book_page}` !== key);
+    list.push(jump);
+    jumps.write(sid, {
+      ...entry,
+      turns: { ...entry.turns, [number]: { ...previous, jumps: list.slice(0, 8), scanned_at: Date.now() } }
+    });
+    stateCache.clear();
+    return true;
+  }
+
   async function scanTurn(sessionId, turn, force) {
     const key = `${sessionId}|${turn}`;
     const running = inflightScans.get(key);
@@ -1157,12 +1384,20 @@ function createService({ ctx, log, settings, scope, jumps }) {
 
     const task = (async () => {
       const entry = jumps.read(sessionId);
+      const clearPrevious = () => {
+        if (!entry.turns[String(turn)]) return false;
+        const turns = { ...entry.turns };
+        delete turns[String(turn)];
+        jumps.write(sessionId, { ...entry, turns });
+        return true;
+      };
       if (!entry.enabled) {
         return { turn, enabled: false, jumps: [], skipped: [{ reason: 'disabled' }], scanned_at: null, cached: false, written: false };
       }
       const found = await turnEvents(sessionId, turn);
       if (!found.answer) {
-        return { turn, enabled: true, jumps: [], skipped: [{ reason: 'no-answer' }], scanned_at: null, cached: false, written: false };
+        const written = clearPrevious();
+        return { turn, enabled: true, jumps: [], skipped: [{ reason: 'no-answer' }], scanned_at: null, cached: false, written };
       }
       const answerSig = answerSignature(found.answer);
       const previous = entry.turns[String(turn)];
@@ -1190,7 +1425,8 @@ function createService({ ctx, log, settings, scope, jumps }) {
         });
       }
       if (!mentions.some((mention) => mention.recommended !== false)) {
-        return { turn, enabled: true, jumps: [], skipped: [], scanned_at: null, cached: false, written: false };
+        const written = clearPrevious();
+        return { turn, enabled: true, jumps: [], skipped: [], scanned_at: null, cached: false, written };
       }
       const health = await daemonHealth();
       if (!health) {
@@ -1204,12 +1440,12 @@ function createService({ ctx, log, settings, scope, jumps }) {
       });
       const scannedAt = Date.now();
       let written = false;
-      if (resolved.jumps.length) {
+      if (resolved.jumps.length || previous) {
         jumps.write(sessionId, {
           ...entry,
           turns: {
-            ...entry.turns,
-            [turn]: { jumps: resolved.jumps, answer_sig: answerSig, scanned_at: scannedAt }
+            ...(resolved.jumps.length ? entry.turns : Object.fromEntries(Object.entries(entry.turns).filter(([key]) => key !== String(turn)))),
+            ...(resolved.jumps.length ? { [turn]: { jumps: resolved.jumps, answer_sig: answerSig, scanned_at: scannedAt } } : {})
           }
         });
         written = true;
@@ -1355,6 +1591,73 @@ function createService({ ctx, log, settings, scope, jumps }) {
           return sendJson(res, 200, { ok: true, data: settings.write(patch) });
         }
         return sendJson(res, 405, fail('method', '仅支持 GET / POST'));
+      }
+
+      // ---- 学习会话（续学）----
+      // GET /learning/state：解析当前会话/工作区的学习线；多候选只回 needs_choice。
+      if (sub === '/learning/state' || sub === '/learning/state/') {
+        if (req.method !== 'GET' && req.method !== 'HEAD') {
+          res.setHeader('allow', 'GET');
+          return sendJson(res, 405, fail('method', '只允许 GET'));
+        }
+        if (!learning) return sendJson(res, 503, fail('unavailable', '学习会话层不可用'));
+        const sessionId = safeSessionSegment(url.searchParams.get('session_id') || '');
+        if (!sessionId) return sendJson(res, 400, fail('bad_request', 'session_id 不合法'));
+        try {
+          const data = await learning.inspect({
+            sessionId,
+            workspaceId: url.searchParams.get('workspace_id') || '',
+            store: url.searchParams.get('store') || ''
+          });
+          return sendJson(res, 200, { ok: true, data: { session_id: sessionId, ...data } });
+        } catch (err) {
+          if (err instanceof HttpError) return sendJson(res, err.status, fail(err.code, err.message));
+          throw err;
+        }
+      }
+
+      // POST /learning/bind：显式把会话绑到一条学习线（持久化，供新会话/工作区续学）。
+      if (sub === '/learning/bind' || sub === '/learning/bind/') {
+        if (req.method !== 'POST') {
+          res.setHeader('allow', 'POST');
+          return sendJson(res, 405, fail('method', '只允许 POST'));
+        }
+        if (!learning) return sendJson(res, 503, fail('unavailable', '学习会话层不可用'));
+        const body = parseJson(await readBody(req)) || {};
+        const sessionId = safeSessionSegment(body.session_id || '');
+        const lineId = typeof body.line_id === 'string' ? body.line_id.trim() : '';
+        if (!sessionId) return sendJson(res, 400, fail('bad_request', 'session_id 不合法'));
+        if (!lineId) return sendJson(res, 400, fail('bad_request', 'line_id 不能为空'));
+        try {
+          const data = await learning.bind({
+            sessionId,
+            lineId,
+            workspaceId: body.workspace_id || '',
+            store: body.store || ''
+          });
+          if (data.status === 'not_found') {
+            return sendJson(res, 404, fail('not_found', `学习线不存在：${lineId}`));
+          }
+          return sendJson(res, 200, { ok: true, data: { session_id: sessionId, ...data } });
+        } catch (err) {
+          if (err instanceof HttpError) return sendJson(res, err.status, fail(err.code, err.message));
+          throw err;
+        }
+      }
+
+      // 解除会话绑定：宿主写「解绑墓碑」，该会话不再自动续学；
+      // 工作区最近学习线历史保留，同工作区的新会话仍可续学（daemon 无 unbind 接口）。
+      if (sub === '/learning/unbind' || sub === '/learning/unbind/') {
+        if (req.method !== 'POST') {
+          res.setHeader('allow', 'POST');
+          return sendJson(res, 405, fail('method', '只允许 POST'));
+        }
+        if (!learning) return sendJson(res, 503, fail('unavailable', '学习会话层不可用'));
+        const body = parseJson(await readBody(req)) || {};
+        const sessionId = safeSessionSegment(body.session_id || '');
+        if (!sessionId) return sendJson(res, 400, fail('bad_request', 'session_id 不合法'));
+        const data = await learning.unbind({ sessionId });
+        return sendJson(res, 200, { ok: true, data: { session_id: sessionId, ...data } });
       }
 
       // ---- 对话页（P16 UI）----
@@ -1556,7 +1859,17 @@ function createService({ ctx, log, settings, scope, jumps }) {
             debug: url.searchParams.get('debug') === '1',
             daemonRead
           });
-          data = { results: found.results, degraded: found.degraded, scope: bound };
+          data = {
+            results: found.results,
+            degraded: found.degraded,
+            scope: bound,
+            // 跨库时按 collection / section 分别报告，便于 UI 与诊断；
+            // 不改变 results/degraded 的既有语义。
+            collections: found.collections,
+            sections: found.sections,
+            section_status: found.section_status,
+            collection_errors: found.collection_errors
+          };
         } catch (err) {
           log('session-search-failed', { message: String(err && err.message ? err.message : err) });
           data = { results: [], degraded: ['search-failed'], scope: bound };
@@ -1564,7 +1877,122 @@ function createService({ ctx, log, settings, scope, jumps }) {
         return sendJson(res, 200, { ok: true, data });
       }
 
-      // 笔记草稿：把一条回答整理成「结论 + 要点 + 引用」，不再是原样搬运。
+      // 会话笔记草稿收件箱：Host / MCP / 摘要接口的提案都先落这里；
+      // 正式落库只能由用户在 UI 里点确认后走 /notes/commit。
+      if ((sub === '/note-drafts' || sub === '/note-drafts/') && req.method === 'GET') {
+        const sessionId = safeSessionSegment(url.searchParams.get('session_id') || '');
+        if (!sessionId) return sendJson(res, 400, fail('bad_request', '缺少合法的 session_id'));
+        const status = url.searchParams.get('status') || 'draft';
+        const includeStaging = url.searchParams.get('include_staging') === '1';
+        const limit = Number(url.searchParams.get('limit')) || 20;
+        const drafts = noteDrafts.list({ sessionId, status, includeStaging, limit });
+        const pending = status === 'committed' ? 0 : noteDrafts.list({ sessionId, status: 'draft', limit: 100 }).length;
+        return sendJson(res, 200, { ok: true, data: { drafts, pending, counts: { pending } } });
+      }
+      if ((sub === '/note-drafts' || sub === '/note-drafts/') && req.method === 'POST') {
+        const body = parseJson(await readBody(req)) || {};
+        try {
+          // 先验绑定再建草稿：否则会在收件箱里留下没有归属的垃圾草稿。
+          if (!body.session_id || !body.message_id || !body.dedupe_key) {
+            throw new DraftError('draft_binding_required', 'UI 草稿必须绑定 sessionId、messageId 与 dedupe_key');
+          }
+          const draft = noteDrafts.propose({
+            sessionId: body.session_id,
+            messageId: body.message_id,
+            operation: 'create',
+            payload: body.payload,
+            dedupeKey: body.dedupe_key,
+            origin: 'ui'
+          });
+          return sendJson(res, 200, { ok: true, data: draft });
+        } catch (err) {
+          if (err instanceof DraftError) return sendJson(res, err.status, fail(err.code, err.message));
+          throw err;
+        }
+      }
+      const draftRoute = /^\/note-drafts\/([^/]+)\/?$/.exec(sub);
+      if (draftRoute && (req.method === 'GET' || req.method === 'HEAD')) {
+        const sessionId = safeSessionSegment(url.searchParams.get('session_id') || '');
+        try {
+          const draft = noteDrafts.get(draftRoute[1]);
+          if (sessionId && draft.session_id !== sessionId) {
+            return sendJson(res, 404, fail('draft_not_found', '草稿不存在或已过期'));
+          }
+          return sendJson(res, 200, { ok: true, data: draft });
+        } catch (err) {
+          if (err instanceof DraftError) return sendJson(res, err.status, fail(err.code, err.message));
+          throw err;
+        }
+      }
+      if (draftRoute && req.method === 'POST') {
+        const body = parseJson(await readBody(req)) || {};
+        try {
+          const draft = noteDrafts.revise({ ...body, draftId: draftRoute[1] });
+          return sendJson(res, 200, { ok: true, data: draft });
+        } catch (err) {
+          if (err instanceof DraftError) return sendJson(res, err.status, fail(err.code, err.message));
+          throw err;
+        }
+      }
+      if ((sub === '/notes/commit' || sub === '/notes/commit/') && req.method === 'POST') {
+        const body = parseJson(await readBody(req)) || {};
+        let committing = false;
+        let draft = null;
+        try {
+          draft = noteDrafts.beginCommit(body);
+          const done = () => sendJson(res, 200, {
+            ok: true,
+            data: {
+              ...(draft.result || {}),
+              draft_id: draft.draft_id,
+              draft_hash: draft.draft_hash,
+              ui_confirmed: true,
+              receipt: draft.receipt || null
+            }
+          });
+          if (draft.status === 'committed') return done();
+          committing = true;
+          if (!draft.dedupe_key) throw new DraftError('dedupe_required', '正式保存必须有 dedupe_key');
+          const outcome = await applyDraftProposal(draft);
+          const receipt = {
+            draft_id: draft.draft_id,
+            draft_hash: draft.draft_hash,
+            operation: draft.operation,
+            origin: draft.origin,
+            source: draft.source || 'host',
+            note_id: outcome.result.note_id || draft.note_id || null,
+            ui_confirmed: true,
+            committed_at: new Date().toISOString()
+          };
+          const committed = noteDrafts.markCommitted(draft.draft_id, outcome.result, receipt);
+          stateCache.clear();
+          // 用户正式确认笔记后才算「实际证据」：记录一次学习训练事件（异步旁路，
+          // 失败只记日志，绝不影响笔记保存结果）。删除/修改不产生新笔记，不触发。
+          if (learning && outcome.noteCreated) {
+            Promise.resolve()
+              .then(() => learning.noteCommitted({ sessionId: draft.session_id, note: outcome.result, sources: outcome.sources }))
+              .catch((err) => log('learning-note-commit-failed', { message: String(err && err.message ? err.message : err) }));
+          }
+          return sendJson(res, 200, {
+            ok: true,
+            data: {
+              ...outcome.result,
+              draft_id: committed.draft_id,
+              draft_hash: committed.draft_hash,
+              ui_confirmed: true,
+              receipt
+            }
+          });
+        } catch (err) {
+          if (committing && draft) {
+            try { noteDrafts.releaseCommit(draft.draft_id); } catch { /* 已提交或已过期 */ }
+          }
+          if (err instanceof DraftError) return sendJson(res, err.status, fail(err.code, err.message));
+          throw err;
+        }
+      }
+
+      // 笔记摘要：生成可编辑草稿，只有后续 /notes/commit 才正式落库。
       const summaryRoute = /^\/session\/([^/]+)\/message\/([^/]+)\/summary\/?$/.exec(sub);
       if (summaryRoute) {
         if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -1584,9 +2012,25 @@ function createService({ ctx, log, settings, scope, jumps }) {
         }
         if (!message) return sendJson(res, 404, fail('not_found', '找不到这条消息'));
         const summary = summarizeMessage(message.text, { at: message.at });
+        const dedupeKey = `msg-${crypto.createHash('sha256').update(`${sessionId}|${messageId}`).digest('hex').slice(0, 24)}`;
+        const draft = noteDrafts.propose({
+          sessionId,
+          messageId,
+          operation: 'create',
+          origin: 'summary',
+          dedupeKey,
+          payload: {
+            title: summary.title,
+            body: summary.body,
+            type: summary.type,
+            tags: summary.tags,
+            sources: summary.citations.map((cite) => cite.page ? `${cite.slug}#p${cite.page}` : cite.slug),
+            status: 'active'
+          }
+        });
         return sendJson(res, 200, {
           ok: true,
-          data: { ...summary, session_id: sessionId, message_id: messageId, at: message.at || null }
+          data: { ...summary, ...draft, session_id: sessionId, message_id: messageId, at: message.at || null, draft_status: 'draft' }
         });
       }
 
@@ -1699,8 +2143,12 @@ function createService({ ctx, log, settings, scope, jumps }) {
     healKey,
     dispose,
     callDaemon,
+    recordJump,
     setAgentActivity: (next) => {
       agentActivity = next || null;
+    },
+    setLearning: (next) => {
+      learning = next || null;
     }
   };
 }

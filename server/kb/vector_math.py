@@ -116,14 +116,36 @@ def _get_matrix(collection, dim, stats=None):
         return built
 
 
-def top_hits(collection, query_vector, dim, limit, stats=None):
-    """返回 [(chunk_id, rank)]（rank 从 1 开始），按点积分数降序。"""
+def top_hits(
+    collection,
+    query_vector,
+    dim,
+    limit,
+    stats=None,
+    allowed_ids=None,
+    with_scores=False,
+):
+    """返回 [(chunk_id, rank)]（rank 从 1 开始），按点积分数降序。
+
+    ``allowed_ids``：只在给定 chunk_id 集合里取 Top-N。掩码在打分后、取
+    Top-N 之前应用，所以不属于当前 scope 的高分行不会挤掉真正的候选；
+    这正是「target / 学习线 / 笔记生命周期」过滤需要的语义。
+    ``with_scores=True`` 时返回 ``[(chunk_id, rank, dot)]``，让调用方用原始
+    相似度做阈值过滤，不必再回表重读 BLOB。
+    """
     if np is None:
         raise RuntimeError("numpy 不可用")
     dim = int(dim)
     limit = max(1, int(limit))
     if dim <= 0 or len(query_vector) != dim:
         raise ValueError("查询向量与索引维度不一致")
+    allowed = None
+    if allowed_ids is not None:
+        allowed = {int(chunk_id) for chunk_id in allowed_ids}
+        if not allowed:
+            if stats is not None:
+                stats["rows"] = 0
+            return []
     started = time.perf_counter()
     matrix, chunk_ids = _get_matrix(collection, dim, stats=stats)
     if matrix is None:
@@ -138,6 +160,20 @@ def top_hits(collection, query_vector, dim, limit, stats=None):
     # 极端数据把 NaN/Inf 压到最差，argpartition 才有确定结果
     np.nan_to_num(scores, copy=False, nan=-np.inf, posinf=-np.inf, neginf=-np.inf)
     total = len(chunk_ids)
+    if allowed is not None:
+        positions = [
+            position
+            for position, chunk_id in enumerate(chunk_ids)
+            if chunk_id in allowed
+        ]
+        if not positions:
+            if stats is not None:
+                stats["rows"] = 0
+            return []
+        if len(positions) != total:
+            scores = scores[np.asarray(positions, dtype=np.intp)]
+            chunk_ids = tuple(chunk_ids[position] for position in positions)
+            total = len(chunk_ids)
     if total > limit:
         picked = np.argpartition(-scores, limit - 1)[:limit]
     else:
@@ -149,4 +185,9 @@ def top_hits(collection, query_vector, dim, limit, stats=None):
     if stats is not None:
         stats["rows"] = total
         stats["dot_ms"] = round((time.perf_counter() - started) * 1000, 1)
+    if with_scores:
+        return [
+            (chunk_ids[position], rank + 1, float(scores[position]))
+            for rank, position in enumerate(order)
+        ]
     return [(chunk_ids[position], rank + 1) for rank, position in enumerate(order)]

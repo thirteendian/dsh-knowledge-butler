@@ -440,18 +440,30 @@ export async function resolveMentions(mentions, options = {}) {
     const explicit = text(mention.slug);
     if (explicit) {
       const doc = docsBySlug.get(explicit);
+      if (doc && doc.ambiguous_slug) {
+        pushSkip('ambiguous-slug', { slug: explicit, collections: (doc.matches || []).map((item) => item.collection).filter(Boolean) });
+        return null;
+      }
       if (doc) return doc;
       pushSkip('doc-not-found', { slug: explicit });
       return null;
     }
     if (allSlugs.length === 1) {
       const doc = docsBySlug.get(allSlugs[0]);
+      if (doc && doc.ambiguous_slug) {
+        pushSkip('ambiguous-slug', { slug: allSlugs[0] });
+        return null;
+      }
       if (doc) return doc;
       pushSkip('doc-not-found', { slug: allSlugs[0] });
       return null;
     }
     if (toolSlugs.length === 1) {
       const doc = docsBySlug.get(toolSlugs[0]);
+      if (doc && doc.ambiguous_slug) {
+        pushSkip('ambiguous-slug', { slug: toolSlugs[0] });
+        return null;
+      }
       if (doc) return doc;
       pushSkip('doc-not-found', { slug: toolSlugs[0] });
       return null;

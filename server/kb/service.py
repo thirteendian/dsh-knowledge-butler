@@ -18,6 +18,7 @@ from . import (
     global_notes as global_notes_mod,
     ingest,
     jobs as jobs_mod,
+    learning_store as learning_store_mod,
     lines as lines_mod,
     search as search_mod,
     store as store_mod,
@@ -30,6 +31,7 @@ from .errors import (
     conflict,
     invalid_collection,
     invalid_store,
+    internal,
     missing_credentials,
     not_found,
     path_escape,
@@ -340,6 +342,28 @@ def slice_pages(text, page, pages=1):
 EMBED_KEYS = ("provider", "base_url", "model", "dim", "batch", "concurrency")
 RERANK_KEYS = ("provider", "base_url", "model", "enabled")
 
+_TRUE_WORDS = ("true", "1", "yes", "on")
+_FALSE_WORDS = ("false", "0", "no", "off")
+
+
+def _strict_bool(value, field="enabled"):
+    """写入路径的布尔校验：只收 bool / 明确写法 / 0-1。
+
+    不能让 ``bool("false")`` 这类隐式转换进配置——否则用户明确关掉的
+    rerank 会在下一次检索时被当成开启。
+    """
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in _TRUE_WORDS:
+            return True
+        if text in _FALSE_WORDS:
+            return False
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    raise bad_request("%s 必须是布尔值（true/false）" % field, {"value": value})
+
 
 def _now():
     return util.now_iso()
@@ -367,6 +391,7 @@ class Service:
             runtime_dir, provider=self.provider
         )
         self.global_notes.ensure()
+        self._normalize_global_notes_rerank()
         from . import batches as batches_mod
 
         self.batches = batches_mod.BatchManager(self)
@@ -378,6 +403,7 @@ class Service:
             print(f"[kb] 载入任务状态失败：{exc}", flush=True)
         self._lock = threading.RLock()
         self._stores = {}
+        self._learning_stores = {}
         self._collections = {}
         self._store_errors = {}
         self._shutting_down = False
@@ -741,15 +767,34 @@ class Service:
 
     def _collection_obj(self, store, col):
         key = (store.store_id, col.collection_id)
+        self._normalize_collection_flags(col)
         cached = self._collections.get(key)
         if cached is not None and os.path.realpath(cached.path) == os.path.realpath(
             col.path
         ):
             cached.reload()
+            self._normalize_collection_flags(cached)
             return cached
         with self._lock:
             self._collections[key] = col
         return col
+
+    @staticmethod
+    def _normalize_collection_flags(col):
+        """把历史配置里的字符串布尔就地规范化，检索层只看到真正的 bool。"""
+        meta = getattr(col, "meta", None)
+        if not isinstance(meta, dict):
+            return col
+        rerank = meta.get("rerank")
+        if isinstance(rerank, dict) and "enabled" in rerank:
+            rerank["enabled"] = util.coerce_bool(rerank.get("enabled"), True)
+        return col
+
+    def _normalize_global_notes_rerank(self):
+        """notes.json 的历史 rerank 配置同样按读侧规范化。"""
+        rerank = getattr(self.global_notes, "rerank", None)
+        if isinstance(rerank, dict) and "enabled" in rerank:
+            rerank["enabled"] = util.coerce_bool(rerank.get("enabled"), True)
 
     def resolve_collection(self, store, selector=None):
         if selector in ("", None):
@@ -878,6 +923,23 @@ class Service:
                 for key in patch:
                     if key not in RERANK_KEYS:
                         raise bad_request("不支持的 rerank 字段", {"field": key})
+                for key in ("provider", "model", "base_url"):
+                    if (
+                        key in patch
+                        and patch[key] is not None
+                        and not isinstance(patch[key], str)
+                    ):
+                        raise bad_request("rerank.%s 必须是字符串" % key)
+                if "enabled" in patch:
+                    patch = dict(patch)
+                    patch["enabled"] = _strict_bool(patch["enabled"], "rerank.enabled")
+                base_url = str(
+                    patch.get("base_url")
+                    if "base_url" in patch
+                    else (current.get("base_url") or "")
+                ).strip()
+                if base_url and not base_url.startswith(("http://", "https://")):
+                    raise bad_request("rerank.base_url 必须是 http(s) URL")
                 current.update(patch)
                 col.meta["rerank"] = current
                 changed = True
@@ -1563,6 +1625,506 @@ class Service:
         with col.lock:
             return lines_mod.patch_line(col, line_id, rev, patch)
 
+    # ---- learning graph / training ---------------------------------
+
+    def _learning_store_for(self, store):
+        """单个 store 只保留一个 LearningStore；按 realpath 去重，跨 cwd 同库。"""
+        path = os.path.realpath(store.path)
+        with self._lock:
+            cached = self._learning_stores.get(path)
+        if cached is not None:
+            return cached
+        try:
+            created = learning_store_mod.LearningStore(path)
+        except KBError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - 初始化失败要给出可读错误
+            raise internal(
+                "学习数据库初始化失败：%s" % str(exc)[:200],
+                {"store": getattr(store, "store_id", None), "path": path},
+            ) from exc
+        with self._lock:
+            existing = self._learning_stores.get(path)
+            if existing is not None:
+                return existing
+            self._learning_stores[path] = created
+            return created
+
+    def learning_store(self, store_selector=None):
+        return self._learning_store_for(self.resolve_store(store_selector))
+
+    @staticmethod
+    def _learning_find(lookup, *args):
+        try:
+            return lookup(*args)
+        except KBError as exc:
+            if exc.code == "not_found":
+                return None
+            raise
+
+    @staticmethod
+    def _learning_replay(existing, label, fields):
+        """同一 id/slug 的重复请求必须完全一致；不一致是 conflict，不是静默覆盖。"""
+        for key in (
+            "title",
+            "slug",
+            "kind",
+            "parent_id",
+            "name",
+            "relation",
+            "source_domain_id",
+            "target_scope_type",
+            "target_domain_id",
+            "target_line_id",
+        ):
+            if key not in existing:
+                continue
+            wanted = fields.get(key)
+            if wanted is not None and existing.get(key) != wanted:
+                raise conflict(
+                    "%s已存在但请求内容不同" % label,
+                    {"field": key, "existing": existing.get(key), "requested": wanted},
+                )
+        metadata = fields.get("metadata")
+        if metadata is not None and existing.get("metadata") != metadata:
+            raise conflict("%s已存在但 metadata 不同" % label, {"field": "metadata"})
+        weight = fields.get("weight")
+        if weight is not None and float(existing.get("weight", 0)) != float(weight):
+            raise conflict("%s已存在但 weight 不同" % label, {"field": "weight"})
+        enabled = fields.get("enabled")
+        if enabled is not None and bool(existing.get("enabled")) != bool(enabled):
+            raise conflict("%s已存在但 enabled 不同" % label, {"field": "enabled"})
+
+    # Domain
+
+    def list_learning_domains(self, store_selector=None):
+        store = self.learning_store(store_selector)
+        return {"domains": store.list_domains()}
+
+    def get_learning_domain(self, domain_id, store_selector=None):
+        return self.learning_store(store_selector).get_domain(domain_id)
+
+    def upsert_learning_domain(
+        self,
+        title,
+        store_selector=None,
+        domain_id=None,
+        slug=None,
+        parent_id=None,
+        metadata=None,
+    ):
+        if not isinstance(title, str) or not title.strip():
+            raise bad_request("title 不能为空")
+        store = self.learning_store(store_selector)
+        target_slug = slug or util.slugify(title)
+        fields = {
+            "title": title,
+            "slug": target_slug,
+            "parent_id": parent_id,
+            "metadata": metadata,
+        }
+        existing = None
+        if domain_id:
+            existing = self._learning_find(store.get_domain, domain_id)
+        else:
+            for item in store.list_domains():
+                if item["slug"] == target_slug:
+                    existing = item
+                    break
+        if existing is not None:
+            self._learning_replay(existing, "学习领域", fields)
+            data = dict(existing)
+            data["idempotent"] = True
+            return data
+        try:
+            data = store.create_domain(
+                title,
+                domain_id=domain_id,
+                slug=target_slug,
+                parent_id=parent_id,
+                metadata=metadata,
+            )
+        except KBError as exc:
+            # 并发创建：另一个请求已写入同一 id，回读确认后按幂等处理。
+            if exc.code != "conflict" or not domain_id:
+                raise
+            existing = self._learning_find(store.get_domain, domain_id)
+            if existing is None:
+                raise
+            self._learning_replay(existing, "学习领域", fields)
+            data = dict(existing)
+            data["idempotent"] = True
+            return data
+        data["idempotent"] = False
+        return data
+
+    # Concept / ConceptDomain
+
+    def list_learning_concepts(self, store_selector=None, domain_id=None):
+        store = self.learning_store(store_selector)
+        return {"concepts": store.list_concepts(domain_id=domain_id)}
+
+    def get_learning_concept(self, concept_id, store_selector=None):
+        return self.learning_store(store_selector).get_concept(concept_id)
+
+    def _learning_assign_all(self, store, concept_id, domain_ids):
+        return [
+            store.assign_domain(concept_id, domain_id) for domain_id in domain_ids
+        ]
+
+    def upsert_learning_concept(
+        self,
+        title,
+        store_selector=None,
+        concept_id=None,
+        slug=None,
+        kind=None,
+        domain_ids=None,
+        metadata=None,
+    ):
+        if not isinstance(title, str) or not title.strip():
+            raise bad_request("title 不能为空")
+        domain_ids = list(domain_ids or [])
+        if any(not isinstance(item, str) or not item.strip() for item in domain_ids):
+            raise bad_request("domain_ids 必须是非空字符串数组")
+        store = self.learning_store(store_selector)
+        # 先校验所有领域，避免部分写入
+        for domain_id in domain_ids:
+            store.get_domain(domain_id)
+        effective_kind = kind or "concept"
+        target_slug = slug or util.slugify(title)
+        fields = {
+            "title": title,
+            "slug": target_slug,
+            "kind": kind,
+            "metadata": metadata,
+        }
+        existing = None
+        if concept_id:
+            existing = self._learning_find(store.get_concept, concept_id)
+        else:
+            for item in store.list_concepts():
+                if item["slug"] == target_slug:
+                    existing = item
+                    break
+        if existing is not None:
+            self._learning_replay(existing, "学习知识点", fields)
+            concept_id = existing["concept_id"]
+            assignments = self._learning_assign_all(store, concept_id, domain_ids)
+            data = store.get_concept(concept_id)
+            data["assignments"] = assignments
+            data["idempotent"] = True
+            return data
+        try:
+            data = store.create_concept(
+                title,
+                concept_id=concept_id,
+                slug=target_slug,
+                kind=effective_kind,
+                domain_ids=domain_ids,
+                metadata=metadata,
+            )
+        except KBError as exc:
+            if exc.code != "conflict" or not concept_id:
+                raise
+            existing = self._learning_find(store.get_concept, concept_id)
+            if existing is None:
+                raise
+            self._learning_replay(existing, "学习知识点", fields)
+            assignments = self._learning_assign_all(store, concept_id, domain_ids)
+            data = store.get_concept(concept_id)
+            data["assignments"] = assignments
+            data["idempotent"] = True
+            return data
+        data["idempotent"] = False
+        return data
+
+    def assign_learning_concept_domain(
+        self, concept_id, domain_id, store_selector=None, role="member"
+    ):
+        store = self.learning_store(store_selector)
+        result = store.assign_domain(concept_id, domain_id, role=role)
+        result["concept"] = store.get_concept(concept_id)
+        return result
+
+    # Edge
+
+    def link_learning_concepts(
+        self,
+        source_concept_id,
+        target_concept_id,
+        relation,
+        store_selector=None,
+        edge_id=None,
+        metadata=None,
+    ):
+        store = self.learning_store(store_selector)
+        return store.link_concepts(
+            source_concept_id,
+            target_concept_id,
+            relation,
+            metadata=metadata,
+            edge_id=edge_id,
+        )
+
+    # Sync policy
+
+    def create_learning_policy(
+        self,
+        name,
+        target_scope_type,
+        store_selector=None,
+        policy_id=None,
+        relation=None,
+        source_domain_id=None,
+        target_domain_id=None,
+        target_line_id=None,
+        weight=1.0,
+        enabled=True,
+        metadata=None,
+    ):
+        store = self.learning_store(store_selector)
+        fields = {
+            "name": name,
+            "relation": relation,
+            "source_domain_id": source_domain_id,
+            "target_scope_type": target_scope_type,
+            "target_domain_id": target_domain_id,
+            "target_line_id": target_line_id,
+            "weight": weight,
+            "enabled": enabled,
+            "metadata": metadata,
+        }
+        existing = None
+        if policy_id:
+            existing = self._learning_find(store.get_sync_policy, policy_id)
+        if existing is not None:
+            self._learning_replay(existing, "同步策略", fields)
+            data = dict(existing)
+            data["idempotent"] = True
+            return data
+        try:
+            data = store.create_sync_policy(
+                name,
+                target_scope_type,
+                policy_id=policy_id,
+                relation=relation,
+                source_domain_id=source_domain_id,
+                target_domain_id=target_domain_id,
+                target_line_id=target_line_id,
+                weight=weight,
+                enabled=enabled,
+                metadata=metadata,
+            )
+        except KBError as exc:
+            if exc.code != "conflict" or not policy_id:
+                raise
+            existing = self._learning_find(store.get_sync_policy, policy_id)
+            if existing is None:
+                raise
+            self._learning_replay(existing, "同步策略", fields)
+            data = dict(existing)
+            data["idempotent"] = True
+            return data
+        data["idempotent"] = False
+        return data
+
+    def get_learning_policy(self, policy_id, store_selector=None):
+        return self.learning_store(store_selector).get_sync_policy(policy_id)
+
+    # Progress / graph / resume
+
+    def get_learning_progress(
+        self,
+        store_selector=None,
+        concept_id=None,
+        scope_type=None,
+        domain_id=None,
+        line_id=None,
+    ):
+        store = self.learning_store(store_selector)
+        if not concept_id:
+            return {
+                "progress": store.list_progress(
+                    concept_id=None, domain_id=domain_id, line_id=line_id
+                )
+            }
+        scope = scope_type or (
+            "line" if line_id else "domain" if domain_id else "shared"
+        )
+        return store.get_progress(
+            concept_id, scope_type=scope, domain_id=domain_id, line_id=line_id
+        )
+
+    def get_learning_domain_progress(self, domain_id, store_selector=None):
+        return self.learning_store(store_selector).get_domain_progress(domain_id)
+
+    def learning_graph(
+        self,
+        store_selector=None,
+        root_concept_id=None,
+        domain_id=None,
+        depth=1,
+        relation_types=None,
+        direction="both",
+        max_nodes=200,
+    ):
+        return self.learning_store(store_selector).graph(
+            root_concept_id=root_concept_id,
+            domain_id=domain_id,
+            depth=depth,
+            relation_types=relation_types,
+            direction=direction,
+            max_nodes=max_nodes,
+        )
+
+    def learning_resume(
+        self,
+        store_selector=None,
+        line_id=None,
+        session_id=None,
+        workspace_id=None,
+    ):
+        return self.learning_store(store_selector).resume_summary(
+            line_id=line_id, session_id=session_id, workspace_id=workspace_id
+        )
+
+    # Training events
+
+    def record_learning_training(
+        self,
+        concept_id,
+        delta,
+        store_selector=None,
+        event_id=None,
+        scope_type="shared",
+        domain_id=None,
+        line_id=None,
+        kind="practice",
+        session_id=None,
+        workspace_id=None,
+        evidence=None,
+        metadata=None,
+        policy_ids=None,
+        occurred_at=None,
+    ):
+        store = self.learning_store(store_selector)
+        return store.record_training(
+            event_id or util.new_id("evt"),
+            concept_id,
+            delta,
+            scope_type=scope_type,
+            domain_id=domain_id,
+            line_id=line_id,
+            kind=kind,
+            session_id=session_id,
+            workspace_id=workspace_id,
+            evidence=evidence,
+            metadata=metadata,
+            policy_ids=policy_ids,
+            occurred_at=occurred_at,
+        )
+
+    def revert_learning_training(
+        self, event_id, revert_event_id=None, store_selector=None, reason=""
+    ):
+        store = self.learning_store(store_selector)
+        return store.revert_training(
+            event_id,
+            revert_event_id or util.new_id("evt"),
+            reason=reason or "撤销训练事件",
+        )
+
+    def list_learning_events(
+        self, store_selector=None, line_id=None, concept_id=None, limit=20
+    ):
+        store = self.learning_store(store_selector)
+        return {
+            "events": store.list_events(
+                line_id=line_id, concept_id=concept_id, limit=limit
+            )
+        }
+
+    def get_learning_event(self, event_id, store_selector=None):
+        return self.learning_store(store_selector).get_event(event_id)
+
+    # LineState
+
+    def get_learning_line_state(self, line_id, store_selector=None):
+        return self.learning_store(store_selector).get_line_state(line_id)
+
+    def upsert_learning_line_state(
+        self,
+        line_id,
+        store_selector=None,
+        current_concept_id=None,
+        current_domain_id=None,
+        current_position=None,
+        status=None,
+        last_active_at=None,
+        expected_rev=None,
+        session_id=None,
+        workspace_id=None,
+    ):
+        store = self.learning_store(store_selector)
+        return store.upsert_line_state(
+            line_id,
+            current_concept_id=current_concept_id,
+            current_domain_id=current_domain_id,
+            current_position=current_position,
+            status=status,
+            last_active_at=last_active_at,
+            expected_rev=expected_rev,
+            session_id=session_id,
+            workspace_id=workspace_id,
+        )
+
+    def bind_learning_session(
+        self, session_id, line_id, store_selector=None, workspace_id=None
+    ):
+        store = self.learning_store(store_selector)
+        return store.bind_session(session_id, line_id, workspace_id=workspace_id)
+
+    # 旧学习线映射
+
+    def import_learning_legacy(
+        self,
+        domain_id,
+        store_selector=None,
+        line=None,
+        items=None,
+        field="topic",
+        collection_selector=None,
+        line_id="",
+        mastered=False,
+    ):
+        store = self.learning_store(store_selector)
+        collection_id = ""
+        if collection_selector not in (None, ""):
+            collection_id = self.resolve_collection(
+                self.resolve_store(store_selector), collection_selector
+            ).collection_id
+        if line is not None:
+            if not isinstance(line, dict):
+                raise bad_request("line 必须是学习线详情对象")
+            if items is not None:
+                raise bad_request("line 与 items 不能同时提供")
+            return store.migrate_legacy_line(
+                line, domain_id, collection_id=collection_id
+            )
+        if items is None:
+            raise bad_request("必须提供 line（学习线详情）或 items（旧条目数组）")
+        if not isinstance(items, list):
+            raise bad_request("items 必须是数组")
+        return store.migrate_legacy_items(
+            items,
+            domain_id,
+            field=field,
+            collection_id=collection_id,
+            line_id=line_id,
+            mastered=mastered,
+        )
+
     # ---- search / outline / chunks ---------------------------------
 
     def search(
@@ -1639,6 +2201,7 @@ class Service:
         k = max(1, min(int(k or 6), 50))
         source_hits = list(sources.get("results") or [])
         note_hits = list(notes.get("results") or [])
+        note_available = len(note_hits)
         q_note = int(k * 0.25) if k >= 4 else 0
         note_hits = note_hits[:q_note]
         # 笔记不足时用资料补齐，保证结果数尽量到 k。
@@ -1669,11 +2232,50 @@ class Service:
             "sources": source_hits,
             "notes": note_hits,
         }
-        degraded = list(sources.get("degraded") or [])
-        for item in notes.get("degraded") or []:
+        # 空 lane 的 no_match 只写进对应 section 状态，不能污染另一 lane
+        # 已经成功的结果；真正的降级（no-embedding / notes_index_missing /
+        # rerank 等）才进全局 degraded。
+        source_flags = [
+            str(item)
+            for item in (sources.get("degraded") or [])
+            if str(item) != "no_match"
+        ]
+        note_flags = [
+            str(item)
+            for item in (notes.get("degraded") or [])
+            if str(item) != "no_match"
+        ]
+        degraded = list(source_flags)
+        for item in note_flags:
             if item not in degraded:
                 degraded.append(item)
+        # 整次没有任何结果时，「no_match」是结论而不是污染；
+        # 与真实降级（no-embedding 等）并列保留，调用方两者都需要。
+        if not data["results"]:
+            degraded.append("no_match")
         data["degraded"] = degraded
+        data["section_status"] = {
+            "sources": {
+                "state": "ok" if source_hits else "no_match",
+                "count": len(source_hits),
+                "degraded": source_flags,
+            },
+            "notes": {
+                "state": (
+                    "error"
+                    if any(
+                        flag in ("notes_index_missing", "notes_error")
+                        for flag in note_flags
+                    )
+                    else "ok"
+                    if note_available
+                    else "no_match"
+                ),
+                "count": note_available,
+                "used": len(note_hits),
+                "degraded": note_flags,
+            },
+        }
         return data
 
     def _enrich_search_pdf(self, col, hits):
@@ -2472,6 +3074,7 @@ class Service:
             collections = list(self._collections.values())
             self._collections.clear()
             self._stores.clear()
+            self._learning_stores.clear()
         for col in collections:
             try:
                 col.db.close()

@@ -7,13 +7,15 @@
 
 1. initialize / ping / notifications / 未知方法等 JSON-RPC 行为；
 2. tools/list 的 15 个工具与 inputSchema；
-3. 15 个工具的成功路径（含读、写、检索、进度）；
+3. 15 个工具的成功路径（含读、检索、进度，以及笔记写入口只返回草稿）；
 4. 业务错误的 isError 路径（no_match / invalid_collection）；
 5. daemon 不可用时的 daemon_unavailable 且进程不崩；
 6. SILICONFLOW_API_KEY 通过 x-kb-key 头转发、为空时不带该头；
 7. 协议协商回退、batch/id/jsonrpc 校验与通知语义；
 8. kb_progress_update 的增量 add/remove、去重与字段校验；
-9. `mcp_server.py --selftest` 自身 8 项检查全过（强制 stub，无 key），
+9. 六个笔记写入口只返回 draft/proposal：调用前后 daemon 笔记与学习线不变，
+   且没有任何 POST/PATCH/DELETE /notes（kb_session_log 也没有 PATCH /lines）；
+10. `mcp_server.py --selftest` 自身 8 项检查全过（强制 stub，无 key），
    并用一个故意查不到的探针证明失败路径确实会返回非 0。
 
 运行：python3 tests/mcp_selftest.py
@@ -29,6 +31,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -54,6 +57,8 @@ class FakeDaemon:
         self.thread = None
         self.last_headers = {}
         self.lock = threading.Lock()
+        # 按顺序记录桥实际发出的 HTTP 请求，用来证明写工具没有落库。
+        self.requests = []
         self.store = {
             "store_id": "st_test",
             "name": "test",
@@ -62,6 +67,10 @@ class FakeDaemon:
             "is_default": True,
             "collections_count": 1,
         }
+        # 默认只有 test；跨库用例再往里加 latin / broken（见 CrossCollectionTests）
+        self.extra_collections = []
+        self.extra_docs = {}
+        self.extra_search = {}
         self.collection = {
             "collection_id": "test",
             "name": "test",
@@ -164,6 +173,7 @@ class FakeDaemon:
                 parsed = urlparse(self.path)
                 path = parsed.path
                 query = parse_qs(parsed.query)
+                daemon.record("GET", path)
                 with daemon.lock:
                     if path == "/health":
                         self._ok(
@@ -183,10 +193,21 @@ class FakeDaemon:
                         self._ok({"stores": [daemon.store]})
                     elif path == "/stores/st_test/collections":
                         self._ok(
-                            {"collections": [daemon.collection]}
+                            {
+                                "collections": [daemon.collection]
+                                + list(daemon.extra_collections)
+                            }
                         )
-                    elif path == "/collections/test/docs":
-                        self._ok({"docs": [daemon.doc], "total": 1})
+                    elif path.startswith("/collections/") and path.endswith(
+                        "/docs"
+                    ):
+                        cid = path.split("/")[2]
+                        docs = (
+                            [daemon.doc]
+                            if cid == "test"
+                            else list(daemon.extra_docs.get(cid) or [])
+                        )
+                        self._ok({"docs": docs, "total": len(docs)})
                     elif path == "/collections/test/lines":
                         self._ok(
                             {
@@ -243,22 +264,77 @@ class FakeDaemon:
                                 ],
                             }
                         )
-                    elif path == "/collections/test/search":
+                    elif path == "/notes/search":
                         q = (query.get("q") or [""])[0]
                         if "cadence" in q.lower():
                             self._ok(
                                 {
                                     "query": q,
+                                    "degraded": [],
+                                    "results": [
+                                        {
+                                            "kind": "note",
+                                            "note_id": "note1",
+                                            "slug": "note-one",
+                                            "title": "旧笔记",
+                                            "score": 0.8,
+                                            "snippet": "cadence 笔记",
+                                            "citation": "[[note-one]]",
+                                        }
+                                    ],
+                                }
+                            )
+                        else:
+                            self._ok(
+                                {
+                                    "query": q,
+                                    "degraded": ["no_match"],
+                                    "results": [],
+                                }
+                            )
+                    elif path.startswith("/collections/") and path.endswith(
+                        "/search"
+                    ):
+                        cid = path.split("/")[2]
+                        behavior = (
+                            "hit" if cid == "test" else daemon.extra_search.get(cid, "empty")
+                        )
+                        if behavior == "error":
+                            self._err(503, "provider_error", "fake: 检索上游失败")
+                            return
+                        q = (query.get("q") or [""])[0]
+                        if behavior == "hit" and "cadence" in q.lower():
+                            docs = (
+                                [daemon.doc]
+                                if cid == "test"
+                                else list(daemon.extra_docs.get(cid) or [])
+                            )
+                            doc = docs[0] if docs else daemon.doc
+                            collection_name = (
+                                daemon.collection["name"]
+                                if cid == "test"
+                                else next(
+                                    (
+                                        item["name"]
+                                        for item in daemon.extra_collections
+                                        if item.get("collection_id") == cid
+                                    ),
+                                    cid,
+                                )
+                            )
+                            self._ok(
+                                {
+                                    "query": q,
                                     "store": "test",
-                                    "collection": "test",
+                                    "collection": collection_name,
                                     "degraded": ["no-embedding"],
                                     "elapsed_ms": 2,
                                     "results": [
                                         {
                                             "kind": "source",
-                                            "doc_id": "doc1",
-                                            "slug": "C011",
-                                            "title": "和声学导论",
+                                            "doc_id": doc["doc_id"],
+                                            "slug": doc["slug"],
+                                            "title": doc["title"],
                                             "page": 1,
                                             "heading": "第一页",
                                             "score": 0.93,
@@ -274,13 +350,21 @@ class FakeDaemon:
                                 {
                                     "query": q,
                                     "store": "test",
-                                    "collection": "test",
+                                    "collection": cid,
                                     "degraded": ["no_match"],
                                     "elapsed_ms": 1,
                                     "results": [],
                                 }
                             )
                     elif path == "/docs/doc1":
+                        coll_param = (query.get("collection") or [None])[0]
+                        if coll_param not in (None, "", "test"):
+                            self._err(
+                                404,
+                                "not_found",
+                                "fake: doc1 不在 collection " + coll_param,
+                            )
+                            return
                         page_raw = (query.get("page") or [None])[0]
                         page = int(page_raw) if page_raw not in (None, "") else None
                         page_bodies = {
@@ -301,6 +385,27 @@ class FakeDaemon:
                                 "page": page,
                                 "page_available": available,
                                 "body": body,
+                                "truncated": False,
+                            }
+                        )
+                    elif path == "/docs/doc2":
+                        coll_param = (query.get("collection") or [None])[0]
+                        if coll_param not in (None, "", "latin"):
+                            self._err(
+                                404,
+                                "not_found",
+                                "fake: doc2 不在 collection " + coll_param,
+                            )
+                            return
+                        self._ok(
+                            {
+                                "doc_id": "doc2",
+                                "slug": "C011",
+                                "title": "拉丁资料",
+                                "format": "md",
+                                "page": None,
+                                "page_available": True,
+                                "body": "〔p.1〕latin 正文：cadence",
                                 "truncated": False,
                             }
                         )
@@ -326,6 +431,7 @@ class FakeDaemon:
                     return
                 path = urlparse(self.path).path
                 body = self._body()
+                daemon.record("POST", path, body)
                 with daemon.lock:
                     if path in ("/notes", "/collections/test/notes"):
                         note_id = "note%d" % daemon._next
@@ -381,6 +487,7 @@ class FakeDaemon:
                     return
                 path = urlparse(self.path).path
                 body = self._body()
+                daemon.record("PATCH", path, body)
                 with daemon.lock:
                     if path == "/notes/note1":
                         note = daemon.notes["note1"]
@@ -444,6 +551,18 @@ class FakeDaemon:
         if self.httpd is not None:
             self.httpd.shutdown()
             self.httpd.server_close()
+
+    def record(self, method, path, body=None):
+        with self.lock:
+            self.requests.append({"method": method, "path": path, "body": body})
+
+    def mutations(self):
+        """返回所有写请求（POST/PATCH/DELETE），GET 不算。"""
+        return [
+            item
+            for item in self.requests
+            if item["method"] in ("POST", "PATCH", "DELETE")
+        ]
 
 
 def _bridge_env(runtime_dir: Path, key=None):
@@ -521,6 +640,9 @@ class ProtocolTests(unittest.TestCase):
         cls.tmp.cleanup()
 
     def test_full_protocol_and_all_tools(self):
+        notes_before = json.loads(json.dumps(self.daemon.notes))
+        requests_before = len(self.daemon.requests)
+        lines_before = json.loads(json.dumps(self.daemon.lines))
         messages = [
             _initialize(),
             {"jsonrpc": "2.0", "method": "notifications/initialized"},
@@ -578,7 +700,8 @@ class ProtocolTests(unittest.TestCase):
                 {
                     "collection": "test",
                     "line": "line1",
-                    "rev": 2,
+                    # kb_session_log 不再 PATCH /lines，line1 仍是 rev=1。
+                    "rev": 1,
                     "patch": {"goal": "新目标", "mastered_add": ["cadence"]},
                 },
             ),
@@ -608,7 +731,28 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(responses[2]["result"], {})
 
         tools = responses[3]["result"]["tools"]
-        self.assertEqual(len(tools), 36)
+        self.assertEqual(len(tools), 54)
+        learning_names = {
+            "kb_learning_domains",
+            "kb_learning_upsert_domain",
+            "kb_learning_concepts",
+            "kb_learning_upsert_concept",
+            "kb_learning_concept_domain",
+            "kb_learning_link",
+            "kb_learning_policy_create",
+            "kb_learning_progress",
+            "kb_learning_domain_progress",
+            "kb_learning_graph",
+            "kb_learning_resume",
+            "kb_learning_record",
+            "kb_learning_revert",
+            "kb_learning_events",
+            "kb_learning_line_state",
+            "kb_learning_update_line_state",
+            "kb_learning_bind_session",
+            "kb_learning_import_legacy",
+        }
+        self.assertTrue(learning_names <= {tool["name"] for tool in tools})
         for tool in tools:
             self.assertEqual(tool["inputSchema"]["type"], "object")
             self.assertIsInstance(tool["inputSchema"]["properties"], dict)
@@ -656,17 +800,37 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(stats["totals"]["docs"], 1)
 
         created = _text(responses[15])
-        self.assertTrue(created["note_id"].startswith("note"))
-        self.assertEqual(created["citation"][:2], "[[")
+        self.assertEqual(created["status"], "draft")
+        self.assertEqual(created["operation"], "note.create")
+        self.assertIs(created["persisted"], False)
+        self.assertIs(created["requires_ui_confirmation"], True)
+        self.assertEqual(created["payload"]["title"], "新笔记")
+        self.assertEqual(created["payload"]["body"], "正文")
+        self.assertEqual(created["session_id"], "")
+        self.assertEqual(created["message_id"], "")
+        self.assertTrue(created["draft_id"].startswith("draft-"))
+
         appended = _text(responses[16])
-        self.assertEqual(appended["appended_chars"], len("追加一段"))
+        self.assertEqual(appended["operation"], "note.append")
+        self.assertIs(appended["persisted"], False)
+        self.assertEqual(appended["payload"]["appended_chars"], len("追加一段"))
+        self.assertEqual(appended["payload"]["base_rev"], 1)
+        self.assertIn("追加一段", appended["payload"]["body"])
         self.assertFalse(responses[16]["result"].get("isError"))
 
         captured = _text(responses[17])
+        self.assertEqual(captured["operation"], "note.capture")
+        self.assertIs(captured["persisted"], False)
         self.assertEqual(captured["citations"], ["C011#p1"])
+        self.assertEqual(captured["payload"]["type"], "answer")
+
         logged = _text(responses[18])
-        self.assertTrue(logged["progress_updated"])
-        self.assertEqual(logged["note_id"], "note4")
+        self.assertEqual(logged["operation"], "session.log")
+        self.assertIs(logged["persisted"], False)
+        self.assertIs(logged["progress_updated"], False)
+        self.assertEqual(logged["line_id"], "line1")
+        self.assertIn("sessions", logged["payload"]["progress"]["patch"])
+        self.assertNotIn("note_id", logged)
 
         updated = _text(responses[19])
         self.assertEqual(updated["goal"], "新目标")
@@ -678,6 +842,37 @@ class ProtocolTests(unittest.TestCase):
         bad = _text(responses[21])
         self.assertTrue(responses[21]["result"]["isError"])
         self.assertEqual(bad["error"]["code"], "invalid_collection")
+
+        # 六个笔记写入口都没有落库：笔记原样未变，line1 的 sessions 也没被追加。
+        self.assertEqual(self.daemon.notes, notes_before)
+        self.assertEqual(self.daemon.lines["line1"]["sessions"], [])
+        self.assertEqual(
+            self.daemon.lines["line1"]["next_actions"],
+            lines_before["line1"]["next_actions"],
+        )
+        scene = self.daemon.requests[requests_before:]
+        note_mutations = [
+            item
+            for item in scene
+            if item["method"] in ("POST", "PATCH", "DELETE")
+            and item["path"].startswith("/notes")
+        ]
+        self.assertEqual(note_mutations, [], "笔记写入口不允许直接写 /notes")
+        line_patches = [
+            item
+            for item in scene
+            if item["method"] == "PATCH" and item["path"].startswith("/lines/")
+        ]
+        self.assertEqual(
+            [item["path"] for item in line_patches],
+            ["/lines/line1", "/lines/line2"],
+            "只有 kb_progress_update / kb_line_create 可以 PATCH /lines，"
+            "kb_session_log 不行",
+        )
+        self.assertEqual(
+            line_patches[0]["body"]["patch"].get("goal"), "新目标"
+        )
+        self.assertNotIn("sessions", line_patches[0]["body"]["patch"])
 
         self.assertEqual(proc.returncode, 0)
         self.assertNotIn("x-kb-key", {k.lower() for k in self.daemon.last_headers})
@@ -693,6 +888,199 @@ class ProtocolTests(unittest.TestCase):
         headers = {k.lower(): v for k, v in self.daemon.last_headers.items()}
         self.assertEqual(headers.get("x-kb-key"), "sk-selftest-123")
         self.assertEqual(headers.get("authorization"), "Bearer " + TOKEN)
+
+
+class CrossCollectionTests(unittest.TestCase):
+    """跨库检索：RRF 统一排序、分库/分 section 状态、scope 反例。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="kb-mcp-cross-")
+        cls.runtime_dir = Path(cls.tmp.name) / "runtime"
+        cls.daemon = FakeDaemon(cls.runtime_dir)
+        cls.daemon.store["collections_count"] = 3
+        cls.daemon.extra_collections = [
+            {
+                "collection_id": "latin",
+                "name": "latin",
+                "description": "空库",
+                "docs": 1,
+                "notes": 0,
+                "lines": 0,
+                "index_status": "ok",
+            },
+            {
+                "collection_id": "broken",
+                "name": "broken",
+                "description": "检索失败的库",
+                "docs": 0,
+                "notes": 0,
+                "lines": 0,
+                "index_status": "ok",
+            },
+        ]
+        cls.daemon.extra_docs = {
+            "latin": [
+                {
+                    "doc_id": "doc2",
+                    "slug": "C011",
+                    "title": "拉丁资料",
+                    "format": "md",
+                    "pages": 1,
+                    "status": "indexed",
+                }
+            ]
+        }
+        cls.daemon.extra_search = {"latin": "empty", "broken": "error"}
+        cls.daemon.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.daemon.stop()
+        cls.tmp.cleanup()
+
+    def test_all_collections_partial_success_uses_rrf(self):
+        messages = [
+            _initialize(),
+            _call(
+                2,
+                "kb_search",
+                {"query": "cadence", "all_collections": True, "k": 6},
+            ),
+        ]
+        _proc, responses = _run_bridge(self.runtime_dir, messages)
+        result = responses[2]["result"]
+        self.assertFalse(result.get("isError"), result)
+        data = _text(responses[2])
+
+        states = {row["collection"]: row["state"] for row in data["collections"]}
+        self.assertEqual(states, {"test": "ok", "latin": "no_match", "broken": "error"})
+        # 空库的 no_match 不污染成功库的降级条；真实失败要保留。
+        self.assertNotIn("no_match", data["degraded"])
+        self.assertIn("no-embedding", data["degraded"])
+        self.assertIn("partial_errors", data["degraded"])
+        self.assertEqual(
+            data["section_status"]["sources"]["state"], "partial"
+        )
+        self.assertEqual(data["section_status"]["sources"]["failed"], 1)
+        self.assertEqual(data["section_status"]["notes"]["state"], "ok")
+        self.assertEqual(len(data["collection_errors"]), 1)
+        self.assertEqual(data["collection_errors"][0]["collection"], "broken")
+        self.assertEqual(data["collection_errors"][0]["code"], "provider_error")
+
+        # 统一排序必须用 RRF 分数，不能直接混用各库局部 rerank score。
+        # 笔记是独立 lane（按配额插入），不参与 RRF；只校验资料侧的行。
+        source_rows = [
+            row for row in data["results"] if "local_rank" in row
+        ]
+        self.assertGreaterEqual(len(source_rows), 1)
+        for row in source_rows:
+            self.assertEqual(row["score_kind"], "rrf")
+            self.assertLessEqual(row["score"], 1.0 / 61)
+            self.assertIn("local_score", row)
+        self.assertEqual(data["results"][0]["slug"], "C011")
+
+    def test_empty_and_failed_collections_report_no_match(self):
+        messages = [
+            _initialize(),
+            _call(
+                2,
+                "kb_search",
+                {"query": "zzz-nothing", "all_collections": True, "k": 4},
+            ),
+        ]
+        _proc, responses = _run_bridge(self.runtime_dir, messages)
+        result = responses[2]["result"]
+        self.assertTrue(result.get("isError"))
+        payload = _text(responses[2])
+        self.assertEqual(payload["error"]["code"], "no_match")
+        states = {
+            row["collection"]: row["state"]
+            for row in payload["error"]["detail"]["collections"]
+        }
+        self.assertEqual(states["test"], "no_match")
+        self.assertEqual(states["latin"], "no_match")
+        self.assertEqual(states["broken"], "error")
+        self.assertEqual(
+            payload["error"]["detail"]["section_status"]["sources"]["failed"], 1
+        )
+
+    def test_cross_collection_same_slug_is_ambiguous(self):
+        messages = [
+            _initialize(),
+            _call(2, "kb_get", {"slug": "C011"}),
+            _call(3, "kb_get", {"slug": "C011", "collection": "latin"}),
+            _call(4, "kb_get", {"doc_id": "doc1", "collection": "latin"}),
+        ]
+        _proc, responses = _run_bridge(self.runtime_dir, messages)
+
+        ambiguous = _text(responses[2])
+        self.assertTrue(responses[2]["result"].get("isError"))
+        self.assertEqual(ambiguous["error"]["code"], "ambiguous_slug")
+        matches = ambiguous["error"]["detail"]["matches"]
+        self.assertEqual({row["collection"] for row in matches}, {"test", "latin"})
+
+        scoped = _text(responses[3])
+        self.assertFalse(responses[3]["result"].get("isError"), scoped)
+        self.assertIn("latin 正文", scoped["text"])
+        self.assertEqual(scoped["slug"], "C011")
+        self.assertEqual(scoped["doc_id"], "doc2")
+
+        out_of_scope = _text(responses[4])
+        self.assertTrue(responses[4]["result"].get("isError"))
+        self.assertEqual(out_of_scope["error"]["code"], "not_found")
+        self.assertIn("不在指定的 collection", out_of_scope["error"]["message"])
+        self.assertNotIn("和声学导论", json.dumps(out_of_scope, ensure_ascii=False))
+
+    def test_all_collections_with_explicit_collection_stays_in_scope(self):
+        messages = [
+            _initialize(),
+            _call(
+                2,
+                "kb_search",
+                {
+                    "query": "cadence",
+                    "all_collections": True,
+                    "collection": "latin",
+                    "k": 4,
+                },
+            ),
+        ]
+        _proc, responses = _run_bridge(self.runtime_dir, messages)
+        result = responses[2]["result"]
+        self.assertFalse(result.get("isError"), result)
+        data = _text(responses[2])
+        self.assertEqual(
+            [row["collection"] for row in data["collections"]], ["latin"]
+        )
+        self.assertEqual(data["collections"][0]["state"], "no_match")
+        self.assertEqual(data["section_status"]["sources"]["state"], "no_match")
+        self.assertEqual(data["section_status"]["sources"]["count"], 0)
+        # 笔记仍在（cadence 命中），但没有越界去 test 库拿资料。
+        self.assertEqual(
+            [row for row in data["results"] if "local_rank" in row], []
+        )
+        self.assertEqual(data["section_status"]["notes"]["state"], "ok")
+
+    def test_parallel_budget_marks_timeout(self):
+        spec = importlib.util.spec_from_file_location("mcp_server_budget", SERVER)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        def slow():
+            time.sleep(3)
+            return {"ok": "slow"}
+
+        def fast():
+            return {"ok": "fast"}
+
+        started = time.monotonic()
+        outcomes = mod._run_parallel([slow, fast], started + 0.4)
+        self.assertLess(time.monotonic() - started, 2.0)
+        self.assertIsNone(outcomes[0][0])
+        self.assertEqual(outcomes[0][1].code, "timeout")
+        self.assertEqual(outcomes[1][0], {"ok": "fast"})
+        self.assertIsNone(outcomes[1][1])
 
 
 class UnavailableTests(unittest.TestCase):
@@ -880,6 +1268,338 @@ class ProtocolEdgeTests(unittest.TestCase):
         self.assertIn("第一页", doc["text"])
         self.assertIn("第二页", doc["text"])
         self.assertEqual(doc["citation"], "[[C011]]")
+
+
+class DraftOnlyWriteTests(unittest.TestCase):
+    """六个笔记写入口只返回可确认的草稿，绝不向 daemon 写入。"""
+
+    WRITE_TOOLS = (
+        "kb_note_create",
+        "kb_note_append",
+        "kb_note_patch",
+        "kb_note_delete",
+        "kb_capture",
+        "kb_session_log",
+    )
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="kb-mcp-draft-")
+        self.runtime_dir = Path(self.tmp.name) / "runtime"
+        self.daemon = FakeDaemon(self.runtime_dir)
+        self.daemon.start()
+
+    def tearDown(self):
+        self.daemon.stop()
+        self.tmp.cleanup()
+
+    def _run(self, calls):
+        messages = [_initialize()]
+        for index, (name, arguments) in enumerate(calls, start=2):
+            messages.append(_call(index, name, arguments))
+        proc, responses = _run_bridge(self.runtime_dir, messages)
+        self.assertEqual(proc.returncode, 0)
+        return [responses[index] for index in range(2, 2 + len(calls))]
+
+    def _write_calls(self):
+        return [
+            (
+                "kb_note_create",
+                {
+                    "title": "终止式草稿",
+                    "body": "正文草稿",
+                    "type": "concept",
+                    "tags": ["partimento"],
+                    "sources": ["C011#p1"],
+                    "status": "active",
+                },
+            ),
+            (
+                "kb_note_append",
+                {"note_id": "note1", "body": "追加草稿", "sources": ["C011#p2"]},
+            ),
+            (
+                "kb_note_patch",
+                {"note_id": "note1", "title": "改名草稿", "tags": ["draft"]},
+            ),
+            ("kb_note_delete", {"note_id": "note1"}),
+            (
+                "kb_capture",
+                {
+                    "query": "什么是 cadence？",
+                    "answer": "终止式。",
+                    "citations": ["C011#p1"],
+                    "tags": ["qa"],
+                },
+            ),
+            (
+                "kb_session_log",
+                {
+                    "collection": "test",
+                    "line": "line1",
+                    "summary": "今天练习了终止式",
+                    "next_actions": ["复习第二页"],
+                    "date": "2026-02-01",
+                },
+            ),
+        ]
+
+    def _assert_draft_envelope(self, draft, operation):
+        self.assertEqual(draft["status"], "draft")
+        self.assertEqual(draft["operation"], operation)
+        self.assertIs(draft["persisted"], False)
+        self.assertIs(draft["requires_ui_confirmation"], True)
+        self.assertTrue(draft["draft_id"].startswith("draft-"))
+        self.assertEqual(len(draft["draft_id"]), 6 + 24)
+        self.assertEqual(len(draft["draft_hash"]), 64)
+        int(draft["draft_hash"], 16)  # 必须是合法十六进制
+        self.assertTrue(draft["dedupe_key"])
+        self.assertIsInstance(draft["payload"], dict)
+        self.assertEqual(draft["session_id"], "")
+        self.assertEqual(draft["message_id"], "")
+        self.assertIn("未保存", draft["message"])
+        self.assertIn("UI", draft["message"])
+
+    def test_writes_only_return_drafts_and_never_persist(self):
+        notes_before = json.loads(json.dumps(self.daemon.notes))
+        lines_before = json.loads(json.dumps(self.daemon.lines))
+        responses = self._run(self._write_calls())
+        drafts = [_text(response) for response in responses]
+
+        expectations = [
+            ("note.create", "kb_note_create"),
+            ("note.append", "kb_note_append"),
+            ("note.patch", "kb_note_patch"),
+            ("note.delete", "kb_note_delete"),
+            ("note.capture", "kb_capture"),
+            ("session.log", "kb_session_log"),
+        ]
+        self.assertFalse(
+            any(response["result"].get("isError") for response in responses)
+        )
+        for draft, (operation, _name) in zip(drafts, expectations):
+            with self.subTest(operation=operation):
+                self._assert_draft_envelope(draft, operation)
+
+        created, appended, patched, deleted, captured, logged = drafts
+        self.assertEqual(created["payload"]["title"], "终止式草稿")
+        self.assertEqual(created["payload"]["body"], "正文草稿")
+        self.assertEqual(created["payload"]["tags"], ["partimento"])
+        self.assertEqual(created["payload"]["sources"], ["C011#p1"])
+        self.assertEqual(created["target"], {"method": "POST", "path": "/notes"})
+
+        self.assertEqual(appended["note_id"], "note1")
+        self.assertEqual(appended["payload"]["base_rev"], 1)
+        self.assertIn("原始笔记正文", appended["payload"]["body"])
+        self.assertIn("追加草稿", appended["payload"]["body"])
+        self.assertEqual(
+            appended["payload"]["appended_chars"], len("追加草稿")
+        )
+        self.assertEqual(
+            appended["target"], {"method": "PATCH", "path": "/notes/note1"}
+        )
+
+        self.assertEqual(patched["payload"]["base_rev"], 1)
+        self.assertEqual(patched["payload"]["title"], "改名草稿")
+        self.assertEqual(patched["payload"]["tags"], ["draft"])
+
+        self.assertEqual(deleted["payload"]["note_id"], "note1")
+        self.assertEqual(deleted["payload"]["base_rev"], 1)
+        self.assertEqual(
+            deleted["target"], {"method": "DELETE", "path": "/notes/note1"}
+        )
+
+        self.assertEqual(captured["citations"], ["C011#p1"])
+        self.assertEqual(captured["payload"]["type"], "answer")
+        self.assertIn("什么是 cadence", captured["payload"]["body"])
+
+        progress = logged["payload"]["progress"]
+        self.assertEqual(progress["line_id"], "line1")
+        self.assertEqual(progress["rev"], 1)
+        self.assertEqual(progress["patch"]["sessions"][0]["date"], "2026-02-01")
+        self.assertEqual(
+            progress["patch"]["next_actions"],
+            {"set": [{"action": "复习第二页"}]},
+        )
+        self.assertIs(logged["progress_updated"], False)
+        self.assertEqual(logged["line_id"], "line1")
+
+        # 调用前后 daemon 状态完全不变。
+        self.assertEqual(self.daemon.notes, notes_before)
+        self.assertEqual(self.daemon.lines, lines_before)
+
+        # 反例：没有任何 /notes 写请求，也没有 session_log 的 PATCH /lines。
+        mutations = self.daemon.mutations()
+        self.assertEqual(mutations, [], "写工具不允许向 daemon 写入")
+        reads = [item["path"] for item in self.daemon.requests]
+        self.assertGreaterEqual(reads.count("/notes/note1"), 3)
+
+    def test_draft_id_is_stable_for_identical_proposals(self):
+        calls = [
+            ("kb_note_create", {"title": "稳定草稿", "body": "同一份内容"}),
+            ("kb_note_create", {"title": "稳定草稿", "body": "同一份内容"}),
+            ("kb_note_create", {"title": "不同草稿", "body": "同一份内容"}),
+        ]
+        responses = self._run(calls)
+        first, second, third = [_text(response) for response in responses]
+        self.assertEqual(first["draft_id"], second["draft_id"])
+        self.assertEqual(first["draft_hash"], second["draft_hash"])
+        self.assertEqual(first["dedupe_key"], second["dedupe_key"])
+        self.assertNotEqual(first["draft_id"], third["draft_id"])
+        self.assertNotEqual(first["draft_hash"], third["draft_hash"])
+
+    def test_session_and_message_ids_are_echoed_not_invented(self):
+        responses = self._run(
+            [
+                ("kb_note_create", {"title": "无上下文", "body": "x"}),
+                (
+                    "kb_note_create",
+                    {
+                        "title": "有上下文",
+                        "body": "x",
+                        "session_id": "sess-1",
+                        "message_id": "msg-9",
+                        "dedupe_key": "custom-key",
+                    },
+                ),
+            ]
+        )
+        bare, tagged = [_text(response) for response in responses]
+        self.assertEqual(bare["session_id"], "")
+        self.assertEqual(bare["message_id"], "")
+        self.assertEqual(tagged["session_id"], "sess-1")
+        self.assertEqual(tagged["message_id"], "msg-9")
+        self.assertEqual(tagged["dedupe_key"], "custom-key")
+        self.assertTrue(bare["dedupe_key"].startswith("auto:"))
+
+    def test_write_tool_descriptions_and_schemas_advertise_drafts(self):
+        proc, responses = _run_bridge(
+            self.runtime_dir,
+            [_initialize(), {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}],
+        )
+        self.assertEqual(proc.returncode, 0)
+        tools = {item["name"]: item for item in responses[2]["result"]["tools"]}
+        for name in self.WRITE_TOOLS:
+            with self.subTest(tool=name):
+                description = tools[name]["description"]
+                self.assertIn("草稿", description)
+                self.assertIn("persisted=false", description)
+                self.assertIn("UI", description)
+                properties = tools[name]["inputSchema"]["properties"]
+                for prop in ("session_id", "message_id", "dedupe_key"):
+                    self.assertIn(prop, properties)
+
+    def test_session_drafts_enter_shared_queue_without_writing(self):
+        """带 session_id 的六类提案进入同一收件箱目录；daemon 仍然零写入。"""
+        notes_before = json.loads(json.dumps(self.daemon.notes))
+        lines_before = json.loads(json.dumps(self.daemon.lines))
+        calls = [
+            (
+                "kb_note_create",
+                {"title": "入队笔记", "body": "正文", "session_id": "sess-draft"},
+            ),
+            (
+                "kb_note_append",
+                {"note_id": "note1", "body": "追加", "session_id": "sess-draft"},
+            ),
+            (
+                "kb_note_patch",
+                {"note_id": "note1", "tags": ["queued"], "session_id": "sess-draft"},
+            ),
+            (
+                "kb_note_delete",
+                {"note_id": "note1", "session_id": "sess-draft"},
+            ),
+            (
+                "kb_capture",
+                {
+                    "query": "什么是终止式？",
+                    "answer": "一种收束。",
+                    "citations": ["C011#p1"],
+                    "session_id": "sess-draft",
+                },
+            ),
+            (
+                "kb_session_log",
+                {
+                    "collection": "test",
+                    "line": "line1",
+                    "summary": "收件箱测试",
+                    "session_id": "sess-draft",
+                },
+            ),
+        ]
+        responses = self._run(calls)
+        queue_dir = self.runtime_dir / "note-drafts"
+        self.assertTrue(queue_dir.is_dir(), "缺少 note-drafts 收件箱目录")
+        files = sorted(item.name for item in queue_dir.glob("*.json"))
+        self.assertEqual(len(files), 6, "六类提案应各入队一份：%s" % files)
+        queued = []
+        for response in responses:
+            data = _text(response)
+            self.assertFalse(response["result"].get("isError"), data)
+            self.assertTrue(data.get("queued"), data)
+            self.assertFalse(data.get("persisted"))
+            self.assertIn("session_id", data.get("queue_note") or "")
+            queued.append(data["draft_id"])
+        self.assertEqual(len(set(queued)), 6)
+        records = []
+        for name in files:
+            raw = json.loads((queue_dir / name).read_text(encoding="utf-8"))
+            records.append(raw)
+        operations = {item["operation"] for item in records}
+        self.assertEqual(
+            operations,
+            {
+                "note.create",
+                "note.append",
+                "note.patch",
+                "note.delete",
+                "note.capture",
+                "session.log",
+            },
+        )
+        for item in records:
+            self.assertEqual(item["session_id"], "sess-draft")
+            self.assertEqual(item["origin"], "mcp")
+            self.assertEqual(item["status"], "draft")
+            self.assertFalse(item["persisted"])
+            self.assertTrue(item["requires_ui_confirmation"])
+            self.assertGreater(item["expires_at"], item["created_at"])
+        encoded = json.dumps(records, ensure_ascii=False)
+        self.assertIn("sess-draft", encoded)
+        self.assertEqual(self.daemon.notes, notes_before)
+        self.assertEqual(self.daemon.lines, lines_before)
+        self.assertEqual(self.daemon.mutations(), [])
+
+        # 同一提案重复调用：入队文件稳定，不产生第二份。
+        again = self._run(calls)
+        self.assertEqual(
+            sorted(item.name for item in queue_dir.glob("*.json")), files
+        )
+        for response in again:
+            self.assertTrue(_text(response).get("queued"))
+
+        # 没有 session_id：只回草稿回执，明确说明未入队，也不写文件。
+        bare = self._run([("kb_note_create", {"title": "无会话", "body": "x"})])[0]
+        payload = _text(bare)
+        self.assertFalse(payload.get("queued"))
+        self.assertIn("session_id", payload.get("queue_note") or "")
+        self.assertEqual(
+            sorted(item.name for item in queue_dir.glob("*.json")), files
+        )
+
+    def test_validation_errors_do_not_write(self):
+        responses = self._run(
+            [
+                ("kb_note_append", {"note_id": "missing-note", "body": "x"}),
+                ("kb_note_patch", {"note_id": "note1"}),
+            ]
+        )
+        self.assertTrue(responses[0]["result"].get("isError"))
+        self.assertEqual(_text(responses[0])["error"]["code"], "not_found")
+        self.assertTrue(responses[1]["result"].get("isError"))
+        self.assertEqual(_text(responses[1])["error"]["code"], "bad_request")
+        self.assertEqual(self.daemon.mutations(), [])
 
 
 class ProgressUpdateTests(unittest.TestCase):

@@ -411,11 +411,36 @@ Host 代理透传 `Range`/`If-Range` 与 `Accept-Ranges`/`Content-Range`/`Conten
 
 OCR 一律由 `server/ocr/worker.py` 子进程执行（`prepare/sample/batch/assemble/qa/run`，stdout JSONL 进度，退出码 0/2/3/4/130），因此阶段 1 改过的 `server/ocr/*.py` 不需要重载 daemon，也不会污染常驻进程。
 
+### 3.12 学习模型（`/learning/*`）
+
+学习模型按「域 / 知识点 / 关系 / 进度 / 训练事件」存 SQLite；掌握度是**事件累加出来的投影**，不是手工字段。一次训练写入一条 `TrainingEvent`，撤销是**追加补偿事件**，不改历史。前端学习面板（`KBViews.Learning`）只读这些 DTO。
+
+| 方法 | 路径 | 入参 | 返回 |
+|---|---|---|---|
+| GET | `/learning/domains` | `?store=` | `{domains: [{domain_id,slug,title,parent_id,metadata}]}` |
+| POST | `/learning/domains` | `{title,domain_id?,parent_id?,slug?,metadata?}` | Domain |
+| GET | `/learning/domains/{id}/progress` | — | 该域派生进度 |
+| GET | `/learning/concepts` | `?domain_id=&store=` | `{concepts: [{concept_id,title,kind,domains,metadata}]}` |
+| POST | `/learning/concepts` | `{title,kind?,domain_ids?,slug?,metadata?}` | Concept |
+| POST | `/learning/concepts/{id}/domains` | `{domain_id,role?}` | 成员关系 |
+| POST | `/learning/edges` | `{source_concept_id,target_concept_id,relation}` | 关系；`part_of/prerequisite/related/instantiates/assesses/trains_with` |
+| GET | `/learning/graph` | `?root_concept_id=&domain_id=&depth=&relation_types=&direction=&max_nodes=` | `{nodes,edges,domain_progress,truncated}`；不带根时 roots=全部 concept 且 depth=0 |
+| GET | `/learning/resume` | `?line_id=&session_id=&workspace_id=` | `{status: ok\|ambiguous\|empty\|not_found, line, current_concept, current_domain, progress, recent_events, candidates}` |
+| POST | `/learning/trainings` | `{event_id?,concept_id,delta,scope_type?,domain_id?,line_id?,kind?,evidence?,metadata?}` | `TrainingEvent`（含 `effects[]` 的 `before_score/after_score`；`delta ∈ [-1,1]` 非 0） |
+| POST | `/learning/trainings/{event_id}/revert` | `{revert_event_id?,reason?}` | 补偿 `TrainingEvent`（`reverses_event_id` 指向原事件） |
+| GET | `/learning/events` | `?line_id=&concept_id=&limit=` | `{events}` |
+| GET/PUT | `/learning/lines/{id}` | `PUT {expected_rev?,status?,current_concept_id?,current_domain_id?}` | LineState；`rev` 不匹配 → 409 |
+
+Scope 三态：`shared` / `domain:<domain_id>`（知识点必须是该域成员）/ `line:<line_id>`（可带 `@domain:`）。**跨域联合训练不是批量接口**：前端按域逐个调用 `POST /learning/trainings`，每域一条原子事件；一个域失败不影响其他域，所以 UI 会显示 `partial`，并允许逐域撤销。
+
+UI 映射（`30-data.js`）：`GET /learning/graph` 的 `domain_progress` → 图谱域状态；`Resume` → 续学区；`TrainingEvent.effects[]` → 训练结果的 `from → to` 与事件 ID；`Concept.metadata.note_id` / `doc_id+book_page` → 笔记/PDF 证据链接。
+
 ## 4. 前端 → Host 路径对照
 
 Client 只调 `/api/knowledge-butler/` + 上述路径（不加别的前缀）。Host 收到后去掉 `/api/knowledge-butler` 前缀、补 `x-kb-key`、原样转发到 daemon 的 `http://127.0.0.1:<port><path>`，返回 daemon 的状态码与 body。
 
 Host 额外提供几个只在 Host 侧完成的端点：
+- `GET  /api/knowledge-butler/learning/state?session_id=` — 返回当前会话学习绑定与 `line/current_concept/current_domain/progress/recent_events/graph/candidates`；`needs_choice` 时 `candidates` 必须由用户点选。`POST /learning/bind {session_id,line_id}` 绑定，`POST /learning/unbind {session_id}` 解除；同时 `GET /session/{id}/state` 的 `learning` 字段也带同一份投影，对话页 Dock 直接复用。
 - `GET  /api/knowledge-butler/health` — 代理 daemon；daemon 不可用时返回 `{ok:true,data:{daemon_state:"down", ...}}` 而不是 5xx，让 UI 能显示"启动中"。
 - `POST /api/knowledge-butler/admin/key` — host 用 `ctx.credentials.resolve()` 重读 key，再带头发给 daemon；不接收 body，不回显 key。
   daemon 只在内存里存密钥，进程一换就没了；所以 Host 每次 `/ping`（以及健康早退分支）都会先探一次 `/health`，

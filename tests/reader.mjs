@@ -593,6 +593,38 @@ async function caseExplicitPdfPage() {
   return '显式 145（映射为 null 也保持）→ 重开 147；不传时仍映射到 32';
 }
 
+
+/** 显式 pdfPage 只属于 open 时的定位；翻页后必须清掉，否则会停在旧 PDF 页。 */
+async function caseExplicitPdfPageClearedOnTurn() {
+  const rt = createRuntime();
+  rt.KBReader.open({ docId: "d_turn", page: 124, pdfPage: 145, pages: 385, title: "Turn" });
+  rt.flush();
+  assert(String(rt.iframe().props.src).includes("#page=145"), `初始应停在显式 pdfPage，实际 ${rt.iframe().props.src}`);
+
+  rt.lastPdfinfo().resolve({ pages: 385, book_to_pdf: { 125: 200 } });
+  await settle();
+  rt.flush();
+  assert(String(rt.iframe().props.src).includes("#page=145"), "映射到手也不该覆盖显式 pdfPage");
+
+  // 翻页：下一次渲染必须按新书页（125）重算，而不是继续用 145。
+  const next = rt.findButton("下一页");
+  assert(next, "找不到「下一页」按钮");
+  next.props.onClick();
+  rt.flush();
+  const src = String(rt.iframe().props.src);
+  assert(src.includes("#page=200"), `翻页后应改用新书页的映射 200，实际 ${src}`);
+  assert(!src.includes("#page=145"), `翻页后不该还停在显式 PDF 页，实际 ${src}`);
+  assert(rt.text().includes("第 125 页"), `工具栏页码没跟着翻，实际 ${rt.text().slice(0, 160)}`);
+
+  // 再翻一页（映射里没有 126）→ 退回书页号，不能残留上一条的 PDF 页。
+  const again = rt.findButton("下一页");
+  again.props.onClick();
+  rt.flush();
+  const after = String(rt.iframe().props.src);
+  assert(!after.includes("#page=200"), `映射缺失时不该沿用上一页的 PDF 页，实际 ${after}`);
+  return "显式 145 → 翻页改用 125 的映射 200 → 再翻页不残留";
+}
+
 const CASES = [
   ['跨页/偏移书：引用 p.49 先落到书页号，映射到手后自动改到 PDF 32 并重建 iframe', caseOffsetBook],
   ['同一资料第二次跳页不再请求 pdfinfo，且书页=PDF 页', caseSecondJump],
@@ -607,7 +639,8 @@ const CASES = [
   ['P2-02：page_offset 回退（pdf = book - delta），映射不出的页不硬塞 #page=', casePageOffset],
   ['P2-02：page_offset=unknown 时不猜页码', caseUnknownOffset],
   ['P2-02：invalidate() 后重新请求 pdfinfo 并用新映射', caseInvalidateRefresh],
-  ['显式 pdfPage 优先于 book_to_pdf（未到 / null 都不覆盖），重开可更新', caseExplicitPdfPage]
+  ['显式 pdfPage 优先于 book_to_pdf（未到 / null 都不覆盖），重开可更新', caseExplicitPdfPage],
+  ['翻页会清掉显式 pdfPage，按新书页重新映射（不残留旧 PDF 页）', caseExplicitPdfPageClearedOnTurn]
 ];
 
 console.log('→ 阅读器跳页测试（沙箱内渲染 client/src/45-reader.js）');

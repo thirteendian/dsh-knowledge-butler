@@ -439,6 +439,9 @@ var KBReader = (function () {
     if (cap > 0 && next > cap) next = cap;
     if (next === tab.page) return;
     tab.page = next;
+    // explicit pdfPage 只属于 open(jump) 的初始定位；翻页后必须按新书页重算，
+    // 否则 iframe 的 #page 会一直停在旧 PDF 页，annotations 也会错位。
+    tab.pdfPage = 0;
     emit();
   }
 

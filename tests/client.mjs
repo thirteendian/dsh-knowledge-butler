@@ -460,6 +460,7 @@ function defaultPayload(url) {
       ],
       line: { line_id: 'l1', title: '学习线', mastered: 6, open: 2, next: '下一步' },
       notes: { total: 44, recent: [] },
+      drafts: { pending: 6 },
       activity: { searches: 3, cites: 2, turn: 7 },
       scope: { mode: 'all', store: null, collection: null, collection_name: null, updated_at: null },
       daemon: { state: 'ready', degraded: [] }
@@ -480,7 +481,20 @@ function makeFetch(calls, overrides) {
       const hit = Object.keys(overrides).find((needle) => target.includes(needle));
       if (hit) payload = overrides[hit];
     }
-    if (payload === null) payload = defaultPayload(target);
+    if (typeof payload === 'function') payload = payload(target, init || {});
+    if (payload && payload.__network) return Promise.reject(new Error('fetch failed'));
+    if (payload === null || payload === undefined) payload = defaultPayload(target);
+    // 学习 UI 的部分失败用例需要按请求体产出失败响应；普通对象仍走成功分支。
+    if (payload && payload.__error) {
+      const error = payload.__error;
+      const status = error.status || 503;
+      return Promise.resolve({
+        ok: false,
+        status,
+        text: async () =>
+          JSON.stringify({ ok: false, error: { code: error.code || 'internal', message: error.message || '失败', detail: error.detail || null } })
+      });
+    }
     return Promise.resolve({
       ok: true,
       status: 200,
@@ -1076,8 +1090,11 @@ check('P16 面 A：「搜索」打开内联搜索，「知识管家」按钮打�
   assert(jumpBtn, 'dock 右侧缺少「PDF 跳转 N」');
   const actionText = byClass(tree, 'kba-bar-act').map((n) => textOf(n.children).join(''));
   assert(
-    /搜索/.test(actionText[0] || '') && /PDF 跳转/.test(actionText[1] || '') && /存成笔记/.test(actionText[2] || ''),
-    `dock 操作顺序应为 搜索 / PDF 跳转 / 存成笔记：${actionText.join(' | ')}`
+    /搜索/.test(actionText[0] || '') &&
+      /PDF 跳转/.test(actionText[1] || '') &&
+      /存成笔记/.test(actionText[2] || '') &&
+      /草稿/.test(actionText[3] || ''),
+    `dock 操作顺序应为 搜索 / PDF 跳转 / 存成笔记 / 草稿：${actionText.join(' | ')}`
   );
 
   const leadBtn = buttonByText(tree, '知识管家');
@@ -1798,6 +1815,757 @@ check(
     return '徽标=1；1 本 parked（多页可豁免）；历史 1 个默认折叠；证据 GET /verify；空理由拦住 POST；未勾选时按钮禁用；release→archive（waived=qa:reference_resolution、by=本地用户）';
   }
 );
+
+/* ---------- 需求 4：笔记弹窗只能产草稿，提交要带绑定 ---------- */
+
+function lastCall(calls, needle) {
+  const hits = calls.filter((c) => String(c.url).includes(needle));
+  return hits.length ? hits[hits.length - 1] : null;
+}
+
+check('需求 4：NoteDialog 从一条回答打开时先取摘要草稿，保存走 /note-drafts → /notes/commit', async () => {
+  const overrides = {
+    '/message/msg-1/summary': {
+      title: '终止式的两种写法',
+      body: '先在低音上找七音，见 [[C011#p49]]。',
+      type: 'answer',
+      tags: ['cadence'],
+      citations: ['C011#p49'],
+      payload: { sources: ['C011#p49'] },
+      draft_id: 'nd_abc',
+      draft_hash: 'h1',
+      dedupe_key: 'msg-abc',
+      draft_status: 'draft',
+      status: 'draft',
+      persisted: false,
+      requires_ui_confirmation: true,
+      session_id: 's1',
+      message_id: 'msg-1'
+    },
+    '/note-drafts/nd_abc': {
+      draft_id: 'nd_abc',
+      draft_hash: 'h2',
+      dedupe_key: 'msg-abc',
+      session_id: 's1',
+      message_id: 'msg-1'
+    },
+    '/notes/commit': { note_id: 'n_1', ui_confirmed: true }
+  };
+  const fresh = loadBundle({ lang: 'zh-CN', data: overrides });
+  const store = { effects: [], injections: [], injectOffs: [], registrations: [], locale: null };
+  fresh.plugin.apply(makeCtx(store));
+  await settle();
+  const row = store.registrations.find((r) => r.desc.id === 'knowledge-butler-save');
+  assert(row, `没有注册 knowledge-butler-save：${store.registrations.map((r) => r.desc.id).join(',')}`);
+
+  engine.reset();
+  engine.setDoc(fresh.doc);
+  const element = () => engine.React.createElement(row.comp, { sessionId: 's1', messageId: 'msg-1' });
+
+  let tree = engine.mount(element());
+  await settle();
+  tree = engine.mount(element());
+  const open = buttonByText(tree, '存成笔记');
+  assert(open, '找不到「存成笔记」按钮');
+  open.props.onClick();
+  tree = engine.mount(element());
+  await settle();
+  tree = engine.mount(element());
+  await settle();
+  tree = engine.mount(element());
+
+  // 弹窗里必须说清楚这是草稿：不能一边显示「已保存」一边还没落库。
+  const flat = textOf(tree).join(' ');
+  assert(flat.includes('草稿（尚未保存）'), `弹窗没有草稿提示：${flat.slice(0, 240)}`);
+  assert(!flat.includes('已存进知识管家'), `还没提交就提示已存：${flat.slice(0, 240)}`);
+  const values = [];
+  walk(tree, (node) => {
+    if (node.props && typeof node.props.value === 'string') values.push(node.props.value);
+  });
+  assert(values.includes('终止式的两种写法'), `摘要标题没填进弹窗：${JSON.stringify(values)}`);
+  assert(
+    values.some((value) => value.includes('[[C011#p49]]')),
+    `摘要正文没填进弹窗：${JSON.stringify(values)}`
+  );
+  const summaryCall = lastCall(fresh.calls, '/message/msg-1/summary');
+  assert(summaryCall, '打开弹窗没有取摘要');
+
+  const save = buttonByText(tree, '保存笔记');
+  assert(save, '找不到「保存笔记」按钮');
+  save.props.onClick();
+  await settle();
+  tree = engine.mount(element());
+
+  const revise = lastCall(fresh.calls, '/note-drafts/nd_abc');
+  assert(revise, `没有先提交草稿修订：${fresh.calls.map((c) => c.url).join(' , ')}`);
+  assert(revise.init.method === 'POST', `草稿修订方法=${revise.init.method}`);
+  const reviseBody = JSON.parse(revise.init.body);
+  assert(reviseBody.session_id === 's1' && reviseBody.message_id === 'msg-1', `草稿缺绑定：${revise.init.body}`);
+  assert(reviseBody.dedupe_key === 'msg-abc', `草稿 dedupe_key=${reviseBody.dedupe_key}`);
+  assert(reviseBody.draft_hash === 'h1', `草稿没带打开时的 hash：${reviseBody.draft_hash}`);
+  assert(
+    Array.isArray(reviseBody.payload.sources) && reviseBody.payload.sources.includes('C011#p49'),
+    `payload.sources=${JSON.stringify(reviseBody.payload && reviseBody.payload.sources)}`
+  );
+
+  const commit = lastCall(fresh.calls, '/notes/commit');
+  assert(commit, '没有走 /notes/commit');
+  const commitBody = JSON.parse(commit.init.body);
+  assert(commitBody.session_id === 's1' && commitBody.message_id === 'msg-1', `提交缺绑定：${commit.init.body}`);
+  assert(commitBody.dedupe_key === 'msg-abc', `提交 dedupe_key=${commitBody.dedupe_key}`);
+  assert(commitBody.draft_id === 'nd_abc' && commitBody.draft_hash === 'h2', `提交没带修订后的 hash：${commit.init.body}`);
+  assert(
+    fresh.calls.findIndex((c) => String(c.url).includes('/note-drafts/nd_abc')) <
+      fresh.calls.findIndex((c) => String(c.url).includes('/notes/commit')),
+    '顺序不对：必须先产/改草稿再提交'
+  );
+  const directPost = fresh.calls.filter((c) => c.init.method === 'POST' && /\/notes$/.test(String(c.url)));
+  assert(directPost.length === 0, '弹窗绕过 /notes/commit 直接 POST /notes');
+  return '摘要草稿提示 + 修订带 hash → commit 带绑定';
+});
+
+check('需求 4：没有绑定到具体回答时，弹窗拒绝保存（不产草稿）', async () => {
+  const fresh = loadBundle({ lang: 'zh-CN' });
+  const store = { effects: [], injections: [], injectOffs: [], registrations: [], locale: null };
+  fresh.plugin.apply(makeCtx(store));
+  await settle();
+  const row = store.registrations.find((r) => r.desc.id === 'knowledge-butler-turn');
+  assert(row, `没有注册 knowledge-butler-turn：${store.registrations.map((r) => r.desc.id).join(',')}`);
+
+  engine.reset();
+  engine.setDoc(fresh.doc);
+  const element = () => engine.React.createElement(row.comp, { sessionId: 's1', turn: 3, seq: 1 });
+  let tree = engine.mount(element());
+  await settle();
+  tree = engine.mount(element());
+  await settle();
+  tree = engine.mount(element());
+  assert(textOf(tree).join(' ').includes('存成笔记'), `轮末提示条没渲染：${textOf(tree).join(' ').slice(0, 200)}`);
+
+  const open = buttonByText(tree, '存成笔记');
+  assert(open, '找不到「存成笔记」按钮');
+  open.props.onClick();
+  tree = engine.mount(element());
+  await settle();
+
+  const save = buttonByText(tree, '保存笔记');
+  assert(save, '找不到「保存笔记」按钮');
+  save.props.onClick();
+  await settle();
+  tree = engine.mount(element());
+
+  const flat = textOf(tree).join(' ');
+  assert(flat.includes('请从一条具体回答后'), `没给出「要绑定回答」的提示：${flat.slice(0, 240)}`);
+  const drafts = fresh.calls.filter((c) => /\/note-drafts/.test(String(c.url)));
+  assert(drafts.length === 0, `没有 messageId 还发了草稿请求：${drafts.map((c) => c.url).join(' , ')}`);
+  const commits = fresh.calls.filter((c) => /\/notes\/commit/.test(String(c.url)));
+  assert(commits.length === 0, '没有 messageId 还提交了笔记');
+  return '无 messageId → 拒绝并提示，不产草稿';
+});
+
+
+check('需求 4：草稿收件箱列六类提案，逐类打开确认后才提交', async () => {
+  const draftList = [
+    {
+      draft_id: 'nd_create',
+      draft_hash: 'hc',
+      operation: 'create',
+      origin: 'mcp',
+      dedupe_key: 'k-create',
+      session_id: 's1',
+      message_id: '',
+      expires_at: 4102444800000,
+      payload: { title: 'MCP 新建', body: '[[C011#p49]] 结论', type: 'concept', tags: ['a'], sources: ['C011#p49'] }
+    },
+    {
+      draft_id: 'nd_append',
+      draft_hash: 'ha',
+      operation: 'append',
+      origin: 'host-agent',
+      dedupe_key: 'k-append',
+      session_id: 's1',
+      message_id: 'msg-1',
+      note_id: 'n_2',
+      base_rev: 4,
+      expires_at: 4102444800000,
+      payload: { note_id: 'n_2', base_rev: 4, body: '旧正文\n\n追加段', slug: 'C011' }
+    },
+    {
+      draft_id: 'nd_patch',
+      draft_hash: 'hp',
+      operation: 'patch',
+      origin: 'mcp',
+      dedupe_key: 'k-patch',
+      session_id: 's1',
+      message_id: '',
+      note_id: 'n_3',
+      base_rev: 7,
+      expires_at: 4102444800000,
+      payload: { note_id: 'n_3', base_rev: 7, title: '只改标签', tags: ['queued'], type: 'concept' }
+    },
+    {
+      draft_id: 'nd_delete',
+      draft_hash: 'hd',
+      operation: 'delete',
+      origin: 'mcp',
+      dedupe_key: 'k-delete',
+      session_id: 's1',
+      message_id: '',
+      note_id: 'n_4',
+      base_rev: 2,
+      expires_at: 4102444800000,
+      payload: { note_id: 'n_4', slug: 'C011', base_rev: 2 }
+    },
+    {
+      draft_id: 'nd_capture',
+      draft_hash: 'hcap',
+      operation: 'capture',
+      origin: 'mcp',
+      dedupe_key: 'k-capture',
+      session_id: 's1',
+      message_id: '',
+      expires_at: 4102444800000,
+      payload: { title: '问答标题', body: '答案正文', citations: ['C011#p49'], tags: ['qa'] }
+    },
+    {
+      draft_id: 'nd_session',
+      draft_hash: 'hs',
+      operation: 'session_log',
+      origin: 'mcp',
+      dedupe_key: 'k-session',
+      session_id: 's1',
+      message_id: '',
+      line_id: 'line_1',
+      expires_at: 4102444800000,
+      payload: {
+        note: { title: '会话记录', body: '本次摘要', type: 'session' },
+        progress: { line_id: 'line_1', rev: 3, patch: { sessions: [{ date: '2026-01-01', summary: '摘要' }] } }
+      }
+    }
+  ];
+  const overrides = {
+    '/note-drafts?session_id=s1': { drafts: draftList, pending: 6 },
+    '/notes/commit': { note_id: 'n_committed', ui_confirmed: true }
+  };
+  for (const draft of draftList) overrides['/note-drafts/' + draft.draft_id] = draft;
+
+  const fresh = loadBundle({ lang: 'zh-CN', data: overrides });
+  const store = { effects: [], injections: [], injectOffs: [], registrations: [], locale: null };
+  fresh.plugin.apply(makeCtx(store));
+  await settle();
+  const dock = store.registrations.find((r) => r.desc.name === 'conversation.input.dock');
+  assert(dock, '状态条没注册');
+  engine.reset();
+  engine.setDoc(fresh.doc);
+  const element = () => engine.React.createElement(dock.comp, { sessionId: 's1' });
+
+  async function mountUntil(predicate) {
+    for (let i = 0; i < 8; i += 1) {
+      const tree = engine.mount(element());
+      await settle();
+      if (predicate(tree)) return tree;
+    }
+    return engine.mount(element());
+  }
+
+  let tree = await mountUntil((node) => {
+    const btn = buttonByText(node, '草稿');
+    return !!btn && textOf(btn.children).join('').includes('6');
+  });
+  const draftBtn = buttonByText(tree, '草稿');
+  assert(draftBtn, '状态条缺少「草稿」入口');
+  assert(textOf(draftBtn.children).join('').includes('6'), `草稿数没显示：${textOf(draftBtn.children).join('')}`);
+  draftBtn.props.onClick();
+  tree = await mountUntil((node) => byClass(node, 'kba-draft-row').length === 6);
+  assert(byClass(tree, 'kba-draft-row').length === 6, `收件箱应列出 6 份草稿：${byClass(tree, 'kba-draft-row').length}`);
+  const listText = textOf(tree).join(' ');
+  for (const label of ['新建笔记', '追加到笔记', '修改笔记', '删除笔记', '记录问答', '记录学习会话']) {
+    assert(listText.includes(label), `收件箱缺操作标签「${label}」：${listText.slice(0, 300)}`);
+  }
+
+  async function openInbox() {
+    let current = engine.mount(element());
+    await settle();
+    if (byClass(current, 'kba-draft-row').length === 6) return current;
+    current = engine.mount(element());
+    await settle();
+    const btn = buttonByText(current, '草稿');
+    assert(btn, '状态条缺少「草稿」入口');
+    btn.props.onClick();
+    return mountUntil((node) => byClass(node, 'kba-draft-row').length === 6);
+  }
+
+  const expectRevise = {};
+  for (const draft of draftList) {
+    // 每次从收件箱重新打开一份草稿（上一份提交后弹窗会关闭）。
+    tree = await openInbox();
+    const row = byClass(tree, 'kba-draft-row').find((node) => node.props && node.props['data-draft-id'] === draft.draft_id);
+    assert(row, `收件箱里找不到 ${draft.draft_id}`);
+    let rowButton = null;
+    walk(row, (node) => {
+      if (!rowButton && node.type === 'button') rowButton = node;
+    });
+    assert(rowButton, `草稿 ${draft.draft_id} 没有可点的确认入口`);
+    rowButton.props.onClick();
+    tree = await mountUntil((node) => byClass(node, 'kb-modal').length > 0);
+    const flat = textOf(tree).join(' ');
+    const dialogTitle = draft.operation === 'delete' ? '确认删除笔记' : '待确认草稿';
+    assert(flat.includes(dialogTitle), `草稿弹窗标题不对（应含「${dialogTitle}」）：${flat.slice(0, 200)}`);
+    if (draft.operation === 'delete') {
+      assert(flat.includes('删除会从知识库里移除'), '删除弹窗没有确认说明');
+      const before = fresh.calls.length;
+      buttonByText(tree, '确认删除').props.onClick();
+      await settle();
+      tree = engine.mount(element());
+      const calls = fresh.calls.slice(before);
+      const revises = calls.filter((call) => /\/note-drafts\/nd_delete/.test(call.url));
+      assert(revises.length === 0, '删除草稿不该再发修订请求');
+      const commits = calls.filter((call) => /\/notes\/commit/.test(call.url));
+      assert(commits.length === 1, `删除提交次数 ${commits.length}`);
+      const body = JSON.parse(commits[0].init.body);
+      assert(body.draft_id === 'nd_delete' && body.draft_hash === 'hd', `删除提交缺 hash：${commits[0].init.body}`);
+      assert(body.session_id === 's1' && body.dedupe_key === 'k-delete', `删除提交缺绑定：${commits[0].init.body}`);
+      continue;
+    }
+    buttonByText(tree, '保存笔记').props.onClick();
+    await settle();
+    const calls = fresh.calls.slice();
+    const reviseCall = calls.filter((call) => call.url.includes('/note-drafts/' + draft.draft_id)).pop();
+    assert(reviseCall, `${draft.operation} 没有先修订草稿`);
+    const payload = JSON.parse(reviseCall.init.body).payload;
+    expectRevise[draft.operation] = payload;
+    const commitCall = calls.filter((call) => /\/notes\/commit/.test(call.url)).pop();
+    assert(commitCall, `${draft.operation} 没有提交`);
+    const commitBody = JSON.parse(commitCall.init.body);
+    assert(commitBody.draft_id === draft.draft_id, `${draft.operation} 提交了别的草稿：${commitCall.init.body}`);
+    assert(commitBody.dedupe_key === draft.dedupe_key, `${draft.operation} 提交缺 dedupe：${commitCall.init.body}`);
+    assert(commitBody.draft_hash, `${draft.operation} 提交缺 hash`);
+  }
+
+  assert(expectRevise.create.title === 'MCP 新建', `create payload=${JSON.stringify(expectRevise.create)}`);
+  assert(expectRevise.create.sources.includes('C011#p49'), `create 丢了 sources：${JSON.stringify(expectRevise.create)}`);
+  assert(expectRevise.append.body.includes('追加段') && expectRevise.append.base_rev === 4, `append payload=${JSON.stringify(expectRevise.append)}`);
+  assert(JSON.stringify(expectRevise.patch.tags) === '["queued"]', `patch payload=${JSON.stringify(expectRevise.patch)}`);
+  assert(!('body' in expectRevise.patch), `只改标签不该带 body：${JSON.stringify(expectRevise.patch)}`);
+  assert(expectRevise.capture.type === 'answer' && expectRevise.capture.sources.includes('C011#p49'), `capture payload=${JSON.stringify(expectRevise.capture)}`);
+  assert(expectRevise.session_log.note.body === '本次摘要', `session payload=${JSON.stringify(expectRevise.session_log)}`);
+  assert(expectRevise.session_log.progress && expectRevise.session_log.progress.line_id === 'line_1', `session 丢了 progress：${JSON.stringify(expectRevise.session_log)}`);
+
+  const commits = fresh.calls.filter((call) => /\/notes\/commit/.test(call.url));
+  assert(commits.length === 6, `六类提案应各提交一次：${commits.length}`);
+  const direct = fresh.calls.filter((call) => call.init.method === 'POST' && /\/notes$/.test(String(call.url)));
+  assert(direct.length === 0, `草稿绕过了 /notes/commit：${direct.map((c) => c.url).join(',')}`);
+  return `六类草稿：6 commit / 5 revise（delete 直接确认）`;
+});
+
+
+/* ---------- 学习 UI（真实 /learning/* DTO 装配；仍走 mock fetch，不是 live 验收） ---------- */
+
+function allButtons(tree) {
+  const out = [];
+  walk(tree, (node) => {
+    if (node.type === 'button') out.push(node);
+  });
+  return out;
+}
+
+function navButton(tree, label) {
+  const target = String(label).replace(/\s+/g, '');
+  return byClass(tree, 'kb-nav-item').find((n) => textOf(n.children).join('').replace(/\s+/g, '') === target);
+}
+
+function inputsByPlaceholder(tree, placeholder) {
+  const out = [];
+  walk(tree, (node) => {
+    if (node.type === 'input' && node.props && node.props.placeholder === placeholder) out.push(node);
+  });
+  return out;
+}
+
+function selectByPlaceholder(tree, placeholder) {
+  return byClass(tree, 'kb-select').find((node) =>
+    (node.children || []).some((child) => child && child.props && textOf(child.children).join('') === placeholder)
+  );
+}
+
+function learningData() {
+  return {
+    '/learning/domains': {
+      domains: [
+        { domain_id: 'd1', title: '和声' },
+        { domain_id: 'd2', title: '对位' }
+      ]
+    },
+    '/learning/concepts': {
+      concepts: [
+        {
+          concept_id: 'c1',
+          title: '终止式',
+          kind: 'pattern',
+          domains: [{ domain_id: 'd1' }],
+          metadata: { note_id: 'n1', title: '终止式笔记' }
+        },
+        {
+          concept_id: 'c2',
+          title: '二声部',
+          kind: 'skill',
+          domains: [{ domain_id: 'd2' }],
+          metadata: { doc_id: 'd1', book_page: 49, pdf_page: 12, title: '对位手册' }
+        }
+      ]
+    },
+    '/learning/resume': {
+      status: 'ok',
+      line: { line_id: 'line_demo', status: 'active', current_domain_id: 'd1' },
+      current_domain: { domain_id: 'd1', title: '和声' },
+      current_concept: { concept_id: 'c1', title: '终止式' },
+      progress: [],
+      recent_events: [],
+      candidates: []
+    },
+    '/learning/events': {
+      events: [
+        {
+          event_id: 'evt_old',
+          kind: 'practice',
+          source: { domain_id: 'd1' },
+          occurred_at: '2026-01-01T00:00:00Z',
+          evidence: { note_id: 'n1', title: '旧笔记' }
+        }
+      ]
+    },
+    '/learning/graph': {
+      nodes: [],
+      edges: [],
+      domain_progress: [
+        { domain_id: 'd1', derived_score: 0.3 },
+        { domain_id: 'd2', derived_score: 0.4 }
+      ]
+    },
+    '/lines/line_demo': { line_id: 'line_demo', title: 'Partimento 项目' }
+  };
+}
+
+async function openLearningPanel(fresh) {
+  const store = { effects: [], injections: [], injectOffs: [], registrations: [], locale: null };
+  fresh.plugin.apply(makeCtx(store));
+  await settle();
+  engine.reset();
+  engine.setDoc(fresh.doc);
+  const main = store.registrations.find((r) => r.desc.name === 'main');
+  assert(main, 'main 插槽未注册');
+  const host = makeCtx({ effects: [], injections: [], injectOffs: [], registrations: [], locale: null });
+  const element = main.comp({ host });
+  let tree = engine.mount(element);
+  await settle(8);
+  tree = engine.mount(element);
+  await settle(8);
+  tree = engine.mount(element);
+  const learnNav = navButton(tree, '学习');
+  assert(
+    learnNav,
+    `导航缺「学习」：${byClass(tree, 'kb-nav-item')
+      .map((n) => textOf(n.children).join(''))
+      .join(',')}`
+  );
+  learnNav.props.onClick();
+  tree = engine.mount(element);
+  await settle(10);
+  tree = engine.mount(element);
+  await settle(10);
+  tree = engine.mount(element);
+  return { tree: () => engine.mount(element), element, host, store };
+}
+
+check('学习面板：真实 /learning DTO 进图谱与域卡，笔记/PDF 证据可打开', async () => {
+  const fresh = loadBundle({ lang: 'zh-CN', data: learningData() });
+  const panel = await openLearningPanel(fresh);
+  let tree = panel.tree();
+  const flat = textOf(tree).join(' ');
+  const urls = fresh.calls.map((call) => call.url);
+  for (const path of ['/learning/domains', '/learning/concepts', '/learning/resume', '/learning/events', '/learning/graph']) {
+    assert(urls.some((url) => url.includes(path)), `没有请求 ${path}`);
+  }
+  assert(flat.includes('和声') && flat.includes('对位'), `域卡缺域：${flat.slice(0, 240)}`);
+  assert(/30%/.test(flat) && /40%/.test(flat), `派生进度没进图谱：${flat.slice(0, 240)}`);
+  assert(flat.includes('终止式') && flat.includes('二声部'), '知识点没渲染');
+  assert(byClass(tree, 'kb-learning-view').length === 1, '学习视图根节点缺失');
+  assert(byClass(tree, 'kb-learning-stage').length >= 1, '47 图谱组件没进入页面');
+  assert(byClass(tree, 'kb-learning-domain-card').length === 2, '域卡数量不对');
+  assert(flat.includes('Partimento 项目') || flat.includes('line_demo'), '续学学习线未显示');
+
+  const noteBtn = allButtons(tree).find((b) => textOf(b.children).join('').includes('笔记 ·'));
+  assert(noteBtn, `找不到笔记证据按钮：${flat.slice(0, 240)}`);
+  noteBtn.props.onClick();
+  tree = panel.tree();
+  await settle(8);
+  tree = panel.tree();
+  assert(
+    fresh.calls.some((call) => /\/notes\/n1$/.test(call.url)),
+    `笔记证据没有打开笔记：${fresh.calls
+      .map((call) => call.url)
+      .filter((url) => url.includes('notes'))
+      .join(',')}`
+  );
+
+  const back = navButton(tree, '学习');
+  assert(back, '回不到学习导航');
+  back.props.onClick();
+  tree = panel.tree();
+  await settle(10);
+  tree = panel.tree();
+  await settle(10);
+  tree = panel.tree();
+  const d2 = byClass(tree, 'kb-learning-domain-card').find((node) => node.props['data-domain-id'] === 'd2');
+  assert(d2, '找不到对位域卡');
+  d2.props.onClick();
+  tree = panel.tree();
+  await settle();
+  const pdfBtn = allButtons(tree).find((b) => textOf(b.children).join('').includes('PDF ·'));
+  assert(pdfBtn, '找不到 PDF 证据按钮');
+  pdfBtn.props.onClick();
+  await settle();
+  assert(
+    fresh.calls.some((call) => call.url.includes('/docs/d1/pdfinfo')),
+    'PDF 证据没有打开阅读器'
+  );
+  return `5 个 /learning 端点 + 笔记 /notes/n1 + PDF /docs/d1/pdfinfo；3 段图谱（47 组件）`;
+});
+
+check('联合训练：逐域原子事件、部分失败可见、撤销走 revert', async () => {
+  const posts = [];
+  const reverts = [];
+  const data = learningData();
+  data['/learning/trainings'] = (url, init) => {
+    const method = String((init && init.method) || 'GET').toUpperCase();
+    if (url.includes('/revert')) {
+      reverts.push({ url, body: JSON.parse((init && init.body) || '{}') });
+      return { event_id: 'evt_revert', kind: 'revert', reverses_event_id: 'evt_d1' };
+    }
+    const body = method === 'POST' ? JSON.parse((init && init.body) || '{}') : {};
+    posts.push(body);
+    if (body.domain_id === 'd2') return { __error: { code: 'db_busy', message: '数据库忙（测试）', status: 503 } };
+    return {
+      event_id: 'evt_d1',
+      kind: 'practice',
+      source: { domain_id: 'd1' },
+      evidence: { note_id: 'n1', title: '训练证据' },
+      effects: [{ domain_id: 'd1', before_score: 0.3, after_score: 0.4 }]
+    };
+  };
+  const fresh = loadBundle({ lang: 'zh-CN', data });
+  const panel = await openLearningPanel(fresh);
+  let tree = panel.tree();
+  const run = buttonByText(tree, '运行联合训练');
+  assert(run, '找不到运行联合训练按钮');
+  run.props.onClick();
+  await settle(24);
+  tree = panel.tree();
+  await settle(24);
+  tree = panel.tree();
+  const flat = textOf(tree).join(' ');
+  assert(posts.length === 2, `训练应逐域发 2 次 POST：${posts.length}`);
+  assert(
+    posts.every((body) => body.scope_type === 'domain' && body.delta === 0.1 && body.concept_id),
+    `训练请求体不对：${JSON.stringify(posts)}`
+  );
+  assert(
+    posts.map((body) => body.domain_id).sort().join(',') === 'd1,d2',
+    `训练域不齐：${posts.map((body) => body.domain_id).join(',')}`
+  );
+  assert(flat.includes('部分完成'), `部分失败不可见：${flat.slice(-360)}`);
+  assert(flat.includes('evt_d1'), '成功域缺事件 ID');
+  assert(/30% → 40%/.test(flat), `缺逐域前后变化：${flat.slice(-360)}`);
+  assert(flat.includes('数据库忙'), '失败域缺错误信息');
+
+  const undo = allButtons(tree).find((b) => textOf(b.children).join('').includes('撤销'));
+  assert(undo, '成功域没有撤销按钮');
+  undo.props.onClick();
+  await settle(10);
+  tree = panel.tree();
+  await settle(10);
+  tree = panel.tree();
+  assert(reverts.length === 1 && /\/learning\/trainings\/evt_d1\/revert$/.test(reverts[0].url), '撤销没走 revert');
+  assert(textOf(tree).join(' ').includes('已撤销'), '撤销后没有状态');
+  return `2 域训练（1 成功/1 失败）→ revert evt_d1；失败域 db_busy 可见`;
+});
+
+check('学习面板：新建学习域/知识点/关系都走真实 daemon 路径', async () => {
+  const data = learningData();
+  data['/learning/domains'] = (url, init) => {
+    if (String((init && init.method) || '').toUpperCase() === 'POST') return { domain_id: 'd3', title: '赋格' };
+    return {
+      domains: [
+        { domain_id: 'd1', title: '和声' },
+        { domain_id: 'd2', title: '对位' },
+        { domain_id: 'd3', title: '赋格' }
+      ]
+    };
+  };
+  const fresh = loadBundle({ lang: 'zh-CN', data });
+  const panel = await openLearningPanel(fresh);
+  let tree = panel.tree();
+
+  const domainInput = inputsByPlaceholder(tree, '新学习域名称')[0];
+  assert(domainInput, '缺新建学习域输入框');
+  domainInput.props.onChange({ target: { value: '赋格' } });
+  tree = panel.tree();
+  buttonByText(tree, '新建学习域').props.onClick();
+  await settle(10);
+  tree = panel.tree();
+  await settle(10);
+  tree = panel.tree();
+  const domainPost = fresh.calls.filter((call) => /\/learning\/domains$/.test(call.url) && call.init.method === 'POST').pop();
+  assert(domainPost && JSON.parse(domainPost.init.body).title === '赋格', '新建学习域没走 POST /learning/domains');
+
+  const conceptInput = inputsByPlaceholder(tree, '知识点名称')[0];
+  assert(
+    conceptInput,
+    `缺知识点输入框：${textOf(tree).join(' ').slice(-300)}；domain calls=${fresh.calls
+      .filter((c) => c.url.includes('/learning/domains'))
+      .map((c) => c.init.method)
+      .join(',')}`
+  );
+  conceptInput.props.onChange({ target: { value: '主题' } });
+  tree = panel.tree();
+  buttonByText(tree, '加入当前域').props.onClick();
+  await settle(8);
+  tree = panel.tree();
+  const conceptPost = fresh.calls.filter((call) => /\/learning\/concepts$/.test(call.url) && call.init.method === 'POST').pop();
+  assert(conceptPost, '新建知识点没走 POST /learning/concepts');
+  const conceptBody = JSON.parse(conceptPost.init.body);
+  assert(conceptBody.title === '主题' && conceptBody.kind === 'concept', `知识点请求体=${JSON.stringify(conceptBody)}`);
+  assert(
+    JSON.stringify(conceptBody.domain_ids) === '["d3"]',
+    `知识点没挂到当前域：${JSON.stringify(conceptBody.domain_ids)}`
+  );
+
+  const source = selectByPlaceholder(tree, '起点知识点');
+  const target = selectByPlaceholder(tree, '终点知识点');
+  assert(source && target, '缺关系起点/终点选择器');
+  source.props.onChange({ target: { value: 'c1' } });
+  tree = panel.tree();
+  target.props.onChange({ target: { value: 'c2' } });
+  tree = panel.tree();
+  buttonByText(tree, '写入关系').props.onClick();
+  await settle(10);
+  tree = panel.tree();
+  await settle(10);
+  tree = panel.tree();
+  const edgePost = fresh.calls.filter((call) => /\/learning\/edges$/.test(call.url) && call.init.method === 'POST').pop();
+  assert(edgePost, '关系没走 POST /learning/edges');
+  const edgeBody = JSON.parse(edgePost.init.body);
+  assert(
+    edgeBody.source_concept_id === 'c1' && edgeBody.target_concept_id === 'c2' && edgeBody.relation === 'prerequisite',
+    `关系请求体=${JSON.stringify(edgeBody)}`
+  );
+  return `POST domains(赋格) / concepts(主题→d3) / edges(prerequisite c1→c2)`;
+});
+
+check('Dock 学习入口：/session learning 状态 + bind + 打开面板', async () => {
+  let bound = false;
+  const sessionState = () => {
+    const payload = JSON.parse(JSON.stringify(defaultPayload('/api/knowledge-butler/session/s1/state')));
+    payload.learning = bound
+      ? { status: 'ok', line_id: 'line_demo', source: 'session', line: { line_id: 'line_demo' }, progress: [], candidates: [] }
+      : { status: 'unbound' };
+    return payload;
+  };
+  const fresh = loadBundle({
+    lang: 'zh-CN',
+    data: {
+      '/session/s1/state': sessionState,
+      '/learning/bind': (url, init) => {
+        bound = true;
+        return { session_id: 's1', line_id: JSON.parse(init.body).line_id, status: 'ok' };
+      },
+      '/learning/unbind': () => {
+        bound = false;
+        return { session_id: 's1', status: 'unbound' };
+      }
+    }
+  });
+  const store = { effects: [], injections: [], injectOffs: [], registrations: [], locale: null };
+  const ctx = makeCtx(store);
+  const panels = [];
+  ctx.layout.selectPanel = (id) => panels.push(id);
+  fresh.plugin.apply(ctx);
+  await settle(8);
+  const dock = store.registrations.find((r) => r.desc.name === 'conversation.input.dock');
+  assert(dock, '状态条没注册');
+  engine.reset();
+  engine.setDoc(fresh.doc);
+  const element = () => engine.React.createElement(dock.comp, { sessionId: 's1' });
+  engine.mount(element());
+  await settle(8);
+  let tree = engine.mount(element());
+  await settle(8);
+  tree = engine.mount(element());
+  const learnBtn = byClass(tree, 'kba-learn-btn')[0];
+  assert(learnBtn, 'Dock 没有学习按钮');
+  learnBtn.props.onClick();
+  tree = engine.mount(element());
+  await settle();
+  let flat = textOf(tree).join(' ');
+  assert(flat.includes('还没有绑定学习线'), `未显示未绑定：${flat.slice(0, 200)}`);
+  const input = inputsByPlaceholder(tree, '学习线 ID（line_…）')[0];
+  assert(input, '绑定输入框缺失');
+  input.props.onChange({ target: { value: 'line_demo' } });
+  tree = engine.mount(element());
+  const bindBtn = buttonByText(tree, '绑定');
+  assert(bindBtn && !bindBtn.props.disabled, '绑定按钮不可用');
+  bindBtn.props.onClick();
+  await settle(10);
+  tree = engine.mount(element());
+  await settle(10);
+  tree = engine.mount(element());
+  const post = fresh.calls.filter((call) => /\/learning\/bind$/.test(call.url) && call.init.method === 'POST').pop();
+  assert(post, '没有 POST /learning/bind');
+  const body = JSON.parse(post.init.body);
+  assert(body.session_id === 's1' && body.line_id === 'line_demo', `bind body=${JSON.stringify(body)}`);
+  flat = textOf(tree).join(' ');
+  assert(flat.includes('line_demo'), `绑定后没显示线：${flat.slice(0, 300)}`);
+  const open = buttonByText(tree, '打开学习面板');
+  assert(open, '缺少打开学习面板');
+  open.props.onClick();
+  assert(panels.includes('knowledge-butler'), `没有选中面板：${panels.join(',')}`);
+  return `bind line_demo → selectPanel=${panels.join(',')}`;
+});
+
+check('学习面板：空态可新建域，daemon 不可达时显示部分失败横幅', async () => {
+  const empty = {
+    '/learning/domains': { domains: [] },
+    '/learning/concepts': { concepts: [] },
+    '/learning/resume': { status: 'empty' },
+    '/learning/events': { events: [] },
+    '/learning/graph': { nodes: [], edges: [], domain_progress: [] }
+  };
+  const fresh = loadBundle({ lang: 'zh-CN', data: empty });
+  const panel = await openLearningPanel(fresh);
+  let tree = panel.tree();
+  let flat = textOf(tree).join(' ');
+  assert(flat.includes('还没有学习域'), `空态没提示：${flat.slice(0, 200)}`);
+  const input = inputsByPlaceholder(tree, '新学习域名称')[0];
+  assert(input, '空态缺新建学习域输入框');
+  input.props.onChange({ target: { value: '和声' } });
+  tree = panel.tree();
+  buttonByText(tree, '新建学习域').props.onClick();
+  await settle(8);
+  tree = panel.tree();
+  const post = fresh.calls.filter((call) => /\/learning\/domains$/.test(call.url) && call.init.method === 'POST').pop();
+  assert(post && JSON.parse(post.init.body).title === '和声', '空态新建域没走 API');
+
+  const offlineData = learningData();
+  for (const key of Object.keys(offlineData)) offlineData[key] = { __network: true };
+  const offline = loadBundle({ lang: 'zh-CN', data: offlineData });
+  const offlinePanel = await openLearningPanel(offline);
+  tree = offlinePanel.tree();
+  flat = textOf(tree).join(' ');
+  assert(byClass(tree, 'kb-learning-banner-partial').length === 1, '离线没有部分失败横幅');
+  assert(flat.includes('部分数据加载失败'), `离线横幅缺文案：${flat.slice(0, 300)}`);
+  assert(/连不上知识管家|不可达/.test(flat), `离线没有可观察的错误：${flat.slice(0, 300)}`);
+  return `空态 POST domains(和声)；离线 5 端点失败 → 部分失败横幅`;
+});
 
 for (const item of TESTS) {
   await runCheck(item.name, item.fn);

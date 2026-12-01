@@ -314,7 +314,23 @@ def _set_index_meta(collection):
         collection.db._meta_set(conn, "embed_model", emb.get("model") or "")
         collection.db._meta_set(conn, "dim", str(emb.get("dim") or ""))
         collection.db._meta_set(conn, "stale", "0")
+        collection.db._meta_set(conn, "stale_reason", "")
         collection.db._meta_set(conn, "last_indexed_at", util.now_iso())
+
+
+def _mark_stale(collection, reason):
+    """Collection 与 GlobalNotes 的轻量 target 都能使用的 stale 标记。"""
+    try:
+        marker = getattr(collection, "mark_stale", None)
+        if callable(marker):
+            marker(reason)
+            return
+        with collection.db.tx() as conn:
+            collection.db._meta_set(conn, "stale", "1")
+            collection.db._meta_set(conn, "stale_reason", reason)
+    except Exception:
+        # 检索仍会根据实际 vec 覆盖率报告 partial；stale 标记尽力而为。
+        pass
 
 
 def embed_chunks(collection, doc_id, provider, handle=None, chunk_progress=None):
@@ -343,6 +359,7 @@ def embed_chunks(collection, doc_id, provider, handle=None, chunk_progress=None)
                 (doc_id,),
             )
     except Exception:
+        _mark_stale(collection, "embedding_failed")
         return False
 
     stored = 0
@@ -374,9 +391,11 @@ def embed_chunks(collection, doc_id, provider, handle=None, chunk_progress=None)
                     base_url=base_url,
                 )
             except Exception:
-                return stored > 0 or False
+                _mark_stale(collection, "embedding_failed")
+                return False
             if len(fresh) != len(missing):
-                return stored > 0 or False
+                _mark_stale(collection, "embedding_failed")
+                return False
             for slot, index in enumerate(missing):
                 vectors[index] = fresh[slot]
 
@@ -393,13 +412,17 @@ def embed_chunks(collection, doc_id, provider, handle=None, chunk_progress=None)
                     collection.db.embed_cache_put(model, text_hash, dim, blob, conn)
                     stored += 1
         except Exception:
-            return stored > 0 or False
+            _mark_stale(collection, "embedding_failed")
+            return False
         if chunk_progress is not None:
             try:
                 chunk_progress.add(len(batch))
             except Exception:
                 pass
-    return stored > 0
+    complete = stored == len(rows)
+    if not complete:
+        _mark_stale(collection, "embedding_failed")
+    return complete
 
 
 def ingest_upload(collection, filename, data, handle=None, provider=None):
@@ -565,7 +588,8 @@ def ingest_upload(collection, filename, data, handle=None, provider=None):
     _set_index_meta(collection)
     progress.update(progress=4, total=4, message="计算向量")
     embedded = embed_chunks(collection, doc_id, provider, handle)
-    if not embedded and provider is not None and provider.has_key:
+    embedding_failed = not embedded and provider is not None and provider.has_key
+    if embedding_failed:
         collection.mark_stale("embedding_failed")
     progress.update(
         progress=4,
@@ -579,7 +603,8 @@ def ingest_upload(collection, filename, data, handle=None, provider=None):
             "target": original_rel,
             "doc_id": doc_id,
             "status": status,
-            "result": "ok",
+            "result": "partial" if embedding_failed else "ok",
+            "embedded": bool(embedded),
         }
     )
     return {
@@ -587,9 +612,14 @@ def ingest_upload(collection, filename, data, handle=None, provider=None):
         "slug": slug,
         "title": title,
         "status": status,
+        # status 说的是「这篇资料索引到什么程度」，result 说的是「这次请求
+        # 整体算不算成功」：向量没算完时 result=partial，调用方不该只看
+        # status=done 就当成功了。
+        "result": "partial" if embedding_failed else "ok",
         "chars": parsed["chars"] if status == "done" else 0,
         "pages": page_count or parsed["pages"],
         "chunks": len(parsed["chunks"]),
+        "embedded": bool(embedded),
         "updated_at": now,
     }
 
@@ -824,6 +854,7 @@ def reindex_collection(
         progress.update(progress=0, total=total, message="开始重建索引")
     rebuilt = 0
     failed = 0
+    vector_failed = 0
     for index, doc in enumerate(docs, start=1):
         label = "重建 %s（%d/%d 篇）" % (doc.get("slug"), index, total)
         if total_chunks > 0:
@@ -889,13 +920,15 @@ def reindex_collection(
                 conn.execute("DELETE FROM chunk WHERE doc_id=?", (doc["doc_id"],))
                 collection.db.insert_chunks(doc["doc_id"], parsed["chunks"], conn)
             if parsed["chunks"]:
-                embed_chunks(
+                embedded = embed_chunks(
                     collection,
                     doc["doc_id"],
                     provider,
                     handle,
                     chunk_progress if total_chunks > 0 else None,
                 )
+                if not embedded and provider is not None and provider.has_key:
+                    vector_failed += 1
             elif total_chunks > 0:
                 # 这一篇切不出块（比如 PDF 没有文本层），分母相应减掉。
                 chunk_progress.total = max(
@@ -905,7 +938,29 @@ def reindex_collection(
         except Exception:
             failed += 1
             _mark_doc_status(collection, doc["doc_id"], "failed")
-    _set_index_meta(collection)
+    emb = collection.embedding or {}
+    embedding_enabled = provider is not None and provider.has_key
+    vector_status = collection.db.vector_stats(
+        current_model=emb.get("model"), expected_dim=emb.get("dim")
+    )
+    vector_incomplete = bool(
+        embedding_enabled
+        and vector_status.get("chunk_total", 0) > 0
+        and vector_status.get("status") != "ok"
+    )
+    if failed or vector_incomplete:
+        _mark_stale(
+            collection, "reindex_failed" if failed else "embedding_failed"
+        )
+    else:
+        _set_index_meta(collection)
+    result_status = (
+        "error"
+        if total and not rebuilt and (failed or vector_incomplete)
+        else "partial"
+        if failed or vector_incomplete
+        else "ok"
+    )
     if total_chunks > 0:
         chunk_progress.flush("索引重建完成（%d 块）" % chunk_progress.done)
     else:
@@ -916,11 +971,20 @@ def reindex_collection(
             "collection": collection.collection_id,
             "rebuilt": rebuilt,
             "failed": failed,
-            "result": "ok",
+            "vector_failed": vector_failed,
+            "vector_status": vector_status.get("status"),
+            "result": result_status,
         }
     )
     _prune_embed_cache(collection)
-    return {"docs": total, "rebuilt": rebuilt, "failed": failed}
+    return {
+        "docs": total,
+        "rebuilt": rebuilt,
+        "failed": failed,
+        "vector_failed": vector_failed,
+        "status": result_status,
+        "vector_status": vector_status.get("status"),
+    }
 
 
 def _prune_embed_cache(collection):
@@ -957,7 +1021,9 @@ def backfill_vectors(collection, provider=None, handle=None):
             "failed": 0,
             "skipped": "no_embedding",
         }
-    missing = collection.db.docs_missing_vec()
+    emb = collection.embedding or {}
+    expected_dim = int(emb.get("dim") or 0) or None
+    missing = collection.db.docs_missing_vec(expected_dim=expected_dim)
     total = len(missing)
     total_chunks = sum(int(n or 0) for _doc_id, n in missing)
     chunk_progress = _ChunkProgress(handle, total_chunks, "补算向量")
@@ -986,8 +1052,23 @@ def backfill_vectors(collection, provider=None, handle=None):
                 failed += 1
         except Exception:
             failed += 1
-    if embedded:
+    remaining = collection.db.docs_missing_vec(expected_dim=expected_dim)
+    if remaining and not failed:
+        failed = len(remaining)
+    vector_status = collection.db.vector_stats(
+        current_model=emb.get("model"), expected_dim=emb.get("dim")
+    )
+    complete = not remaining and (
+        vector_status.get("chunk_total", 0) == 0
+        or vector_status.get("status") == "ok"
+    )
+    if complete:
+        # 即使这次没有任何要补的向量（total==0），也要把可能的 stale 标记
+        # 清掉：report 说 ok，索引就必须真的是 fresh。
         _set_index_meta(collection)
+    else:
+        _mark_stale(collection, "embedding_failed")
+    result_status = "error" if failed and not embedded else "partial" if not complete else "ok"
     if total_chunks > 0:
         chunk_progress.flush("向量补算完成（%d 块）" % chunk_progress.done)
     else:
@@ -999,7 +1080,9 @@ def backfill_vectors(collection, provider=None, handle=None):
             "collection": collection.collection_id,
             "embedded": embedded,
             "failed": failed,
-            "result": "ok",
+            "remaining": len(remaining),
+            "vector_status": vector_status.get("status"),
+            "result": result_status,
         }
     )
     _prune_embed_cache(collection)
@@ -1008,4 +1091,7 @@ def backfill_vectors(collection, provider=None, handle=None):
         "docs": total,
         "embedded": embedded,
         "failed": failed,
+        "remaining": len(remaining),
+        "status": result_status,
+        "vector_status": vector_status.get("status"),
     }

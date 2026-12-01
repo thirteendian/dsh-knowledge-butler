@@ -317,6 +317,50 @@ function daemonGet(pathname) {
   });
 }
 
+
+// 直连 daemon 写学习线（session_log 提交需要一条真实学习线）。
+function daemonCall(method, pathname, body) {
+  const rt = readRuntime();
+  if (!rt || !rt.port || !rt.token) return Promise.resolve(null);
+  const payload = body === undefined ? '' : JSON.stringify(body);
+  return new Promise((resolve) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port: rt.port,
+        path: pathname,
+        method,
+        headers: {
+          authorization: `Bearer ${rt.token}`,
+          ...(payload ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(payload) } : {})
+        }
+      },
+      (res) => {
+        let text = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          text += chunk;
+        });
+        res.on('end', () => {
+          try {
+            const envelope = JSON.parse(text);
+            resolve(envelope && envelope.ok ? envelope.data : null);
+          } catch {
+            resolve(null);
+          }
+        });
+      }
+    );
+    req.on('error', () => resolve(null));
+    req.setTimeout(3000, () => {
+      req.destroy();
+      resolve(null);
+    });
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
 /* ------------------------------------------------------------------ main */
 
 const mod = await import(path.join(ROOT, 'index.js'));
@@ -726,7 +770,7 @@ await check('POST /session/{sid}/scope 切到单库后 state 跟着该库走', a
 
 await check('系统提示按会话切库：选了单库就只写这一个库', async () => {
   const sid = 'scope-prompt-session';
-  const section = promptSections[0];
+  const section = promptSections.find((item) => item.name === 'knowledge-butler:library');
   assert(section, '没有注册提示段');
   const before = section.text({ agent: { id: sid } });
   assert(before.includes('**全部资料库**'), `默认应写「全部」：${before.slice(0, 200)}`);
@@ -846,11 +890,32 @@ await check('P1-H4：session/message 的路径穿越段被 400 拒绝', async ()
   return '400 + bad_request（编码的 ../ 未落到文件系统）';
 });
 
-await check('agent 集成注册了系统提示段与 6 个工具', async () => {
-  assert(promptSections.length === 1, `提示段数量 ${promptSections.length}`);
+await check('agent 集成注册了 2 个系统提示段与 9 个工具', async () => {
+  assert(promptSections.length === 2, `提示段数量 ${promptSections.length}`);
   const names = [...hostTools.keys()].sort();
-  const want = ['kb_get', 'kb_jump', 'kb_note_append', 'kb_note_patch', 'kb_note_save', 'kb_search'];
+  const want = [
+    'kb_get',
+    'kb_jump',
+    'kb_learning_bind',
+    'kb_learning_resume',
+    'kb_learning_train',
+    'kb_note_append',
+    'kb_note_patch',
+    'kb_note_save',
+    'kb_search',
+  ];
   assert(names.join(',') === want.join(','), `工具名 ${names.join(',')}`);
+  assert(
+    promptSections.some((item) => item.name === 'knowledge-butler:learning'),
+    '没有注册学习提示段',
+  );
+  const bind = hostTools.get('kb_learning_bind');
+  assert(bind.parameters.properties.line_id && bind.parameters.required.includes('line_id'), 'kb_learning_bind 缺 line_id');
+  const resume = hostTools.get('kb_learning_resume');
+  assert(resume.parameters.properties.line_id && resume.parameters.properties.workspace_id, 'kb_learning_resume 缺参数');
+  const train = hostTools.get('kb_learning_train');
+  assert(train.parameters.properties.evidence && train.parameters.required.includes('evidence'), 'kb_learning_train 缺 evidence');
+  assert(train.parameters.properties.delta && train.parameters.required.includes('delta'), 'kb_learning_train 缺 delta');
   const search = hostTools.get('kb_search');
   assert(typeof search.execute === 'function', 'kb_search 没有 execute');
   assert(search.parameters && search.parameters.properties.query, 'kb_search 缺 query 参数');
@@ -868,7 +933,10 @@ await check('agent 集成注册了系统提示段与 6 个工具', async () => {
   const noPage = agentMod.formatSearch({ results: [{ slug: 'C011', title: '无页码命中' }] });
   assert(noPage.includes('[[C011]]') && !noPage.includes('[[C011#]]'), `无页码引用=${noPage}`);
   const withPage = agentMod.formatSearch({ results: [{ slug: 'C011', page: 49, title: '有页码命中' }] });
-  assert(withPage.includes('[[C011#49]]'), `有页码引用=${withPage}`);
+  // 引用写法统一成 [[slug#pN]]：客户端 markdown（client/src/10-markdown.js）
+  // 与 Reader 都按 #pN 解析，旧的 #49 会被当成「无页码」，点了跳不到原文。
+  assert(withPage.includes('[[C011#p49]]'), `有页码引用=${withPage}`);
+  assert(!withPage.includes('[[C011#49]]'), `旧写法没清干净=${withPage}`);
   const blocks = search.output.render({ query: 'x' }, '结果文本');
   assert(blocks[0].type === 'text' && blocks[0].text === '结果文本', 'render 没返回文本块');
   return names.join(',');
@@ -898,7 +966,7 @@ await check('提示段 text 同步返回 string（DSH 不会 await section.text�
   // 回归用例：曾经写成 `text: async () => ...`，harness 装配 prompt 时拿到 Promise，
   // 在 renderPrompt → interpolate 里执行 text.indexOf('{{') 直接把整轮 step 打挂，
   // 报错只有一句 "text.indexOf is not a function"，离现场极远。
-  const section = promptSections[0];
+  const section = promptSections.find((item) => item.name === 'knowledge-butler:library');
   assert(section, '没有注册提示段');
   const value = typeof section.text === 'function' ? section.text({}) : section.text;
   assert(
@@ -910,6 +978,9 @@ await check('提示段 text 同步返回 string（DSH 不会 await section.text�
   assert(typeof probed === 'string', `注册瞬间取到的 text 也不是 string：${Object.prototype.toString.call(probed)}`);
   assert(value.includes('kb_search') && value.includes('kb_get'), '提示段没有引导使用 kb_search / kb_get');
   assert(value.includes('recommend: true'), '提示段没有引导 kb_jump 带 recommend: true');
+  const learning = promptSections.find((item) => item.name === 'knowledge-butler:learning');
+  const learningValue = typeof learning.text === 'function' ? learning.text({ agent: { id: 'learning-probe-none' } }) : learning.text;
+  assert(typeof learningValue === 'string', `学习提示段必须同步返回 string，实际是 ${Object.prototype.toString.call(learningValue)}`);
   return `string, ${value.length} 字符`;
 });
 
@@ -989,6 +1060,440 @@ await check('daemon 重启丢了内存密钥时，下一次 /ping 自动补推�
   return 'has_key false → true，随后由插件重新拉起';
 });
 
+/* ---- 需求 4：笔记草稿 → /notes/commit（信任边界在 Host，不在模型）---- */
+// 摘要接口 / Agent 工具 / MCP 桥都只能产草稿；正式写入必须由浏览器带上
+// sessionId + messageId + draft_hash 走 /notes/commit，并由 Host 重新核真来源。
+
+function bindingOf(draft) {
+  return { session_id: draft.session_id, message_id: draft.message_id, dedupe_key: draft.dedupe_key };
+}
+
+async function noteTotal() {
+  const res = await request('GET', `${PREFIX}/notes?limit=1`);
+  if (res.status !== 200) return null;
+  const data = res.json.data || {};
+  return typeof data.total === 'number' ? data.total : (data.notes || []).length;
+}
+
+await check('摘要接口只产草稿：带绑定、不落库，重复取用同一 dedupe_key', async () => {
+  const before = await noteTotal();
+  const res = await request('GET', `${PREFIX}/session/${PLAIN_SID}/message/${PLAIN_MID}/summary`);
+  assert(res.status === 200, `HTTP ${res.status}：${res.text.slice(0, 200)}`);
+  const first = res.json.data;
+  assert(first.draft_status === 'draft' && first.status === 'draft', `草稿标记不对：${JSON.stringify({ draft_status: first.draft_status, status: first.status })}`);
+  assert(first.persisted === false && first.requires_ui_confirmation === true, '草稿不该是已保存态');
+  assert(first.draft_id && first.draft_hash, '缺 draft_id / draft_hash');
+  assert(first.session_id === PLAIN_SID && first.message_id === PLAIN_MID, '草稿没绑定到这条回答');
+  assert(/^msg-[0-9a-f]{24}$/.test(first.dedupe_key || ''), `dedupe_key=${first.dedupe_key}`);
+  assert(Array.isArray(first.citations) && Array.isArray(first.tags), '摘要缺 citations/tags');
+
+  const after = await noteTotal();
+  if (before !== null) assert(after === before, `摘要接口把笔记落库了：${before} → ${after}`);
+
+  const second = (await request('GET', `${PREFIX}/session/${PLAIN_SID}/message/${PLAIN_MID}/summary`)).json.data;
+  assert(second.draft_id !== first.draft_id, '每次打开弹窗应是一份新草稿');
+  assert(
+    second.dedupe_key === first.dedupe_key && second.draft_hash === first.draft_hash,
+    '同一条回答的草稿内容与幂等键应稳定'
+  );
+  return `${first.draft_id.slice(0, 11)}… dedupe=${first.dedupe_key}`;
+});
+
+await check('提交笔记：绑定 + hash 对得上才落库，sources 核真后写进笔记（幂等）', async () => {
+  const before = await noteTotal();
+  const draft = (await request('GET', `${PREFIX}/session/${PLAIN_SID}/message/${PLAIN_MID}/summary`)).json.data;
+
+  // 没过 UI 的编辑就改 hash：内容已变化，必须 409。
+  const stale = await request('POST', `${PREFIX}/notes/commit`, {
+    ...bindingOf(draft),
+    draft_id: draft.draft_id,
+    draft_hash: 'f'.repeat(64)
+  });
+  assert(stale.status === 409 && stale.json.error.code === 'draft_hash_mismatch', `旧 hash HTTP ${stale.status}：${stale.text.slice(0, 200)}`);
+
+  // /notes/commit 属于 NATIVE_WRITE_ROUTES：无 Origin 的非 JSON 提交一律 403。
+  const formPost = await request('POST', `${PREFIX}/notes/commit`, '{"draft_id":"x"}', { 'content-type': 'text/plain' });
+  assert(
+    formPost.status === 403 && formPost.json && formPost.json.error.code === 'forbidden_origin',
+    `非 JSON commit HTTP ${formPost.status}：${formPost.text.slice(0, 200)}`
+  );
+
+  // 用户在弹窗里改过正文与来源：先 revise 绑定新内容，再用新 hash 提交。
+  const edited = await request('POST', `${PREFIX}/note-drafts/${encodeURIComponent(draft.draft_id)}`, {
+    ...bindingOf(draft),
+    draft_hash: draft.draft_hash,
+    payload: {
+      title: '终止式的两种写法（Host E2E）',
+      body: '先在低音上找七音，见 [[C099#p49]]。',
+      type: 'concept',
+      tags: ['host-e2e'],
+      sources: ['C099#p49'],
+      status: 'active'
+    }
+  });
+  assert(edited.status === 200, `修订草稿 HTTP ${edited.status}：${edited.text.slice(0, 200)}`);
+  const next = edited.json.data;
+  assert(next.draft_hash !== draft.draft_hash, '修订后 hash 应变化');
+
+  const commit = await request('POST', `${PREFIX}/notes/commit`, {
+    ...bindingOf(draft),
+    draft_id: next.draft_id,
+    draft_hash: next.draft_hash
+  });
+  assert(commit.status === 200, `提交 HTTP ${commit.status}：${commit.text.slice(0, 300)}`);
+  const saved = commit.json.data;
+  assert(saved.ui_confirmed === true, `ui_confirmed=${saved.ui_confirmed}`);
+  assert(saved.note_id, '提交成功却没有 note_id');
+
+  const note = (await request('GET', `${PREFIX}/notes/${encodeURIComponent(saved.note_id)}`)).json.data;
+  assert(note && note.title === '终止式的两种写法（Host E2E）', `笔记标题=${note && note.title}`);
+  assert((note.body || '').includes('[[C099#p49]]'), `正文没保存：${note && note.body}`);
+  assert((note.sources || []).includes('C099#p49'), `sources 没核真写入：${JSON.stringify(note.sources)}`);
+
+  // 幂等：同一份草稿重复提交不会造第二条笔记。
+  const again = await request('POST', `${PREFIX}/notes/commit`, {
+    ...bindingOf(draft),
+    draft_id: next.draft_id,
+    draft_hash: next.draft_hash
+  });
+  assert(again.status === 200 && again.json.data.note_id === saved.note_id, `重复提交 HTTP ${again.status}：${again.text.slice(0, 200)}`);
+  const after = await noteTotal();
+  if (before !== null && after !== null) assert(after === before + 1, `重复提交多写了笔记：${before} → ${after}`);
+  return `note=${saved.note_id} sources 已核真`;
+});
+
+await check('提交笔记：来源核真失败 400，草稿退回可改后重试（不会卡在 committing）', async () => {
+  const base = { session_id: PLAIN_SID, message_id: PLAIN_MID, dedupe_key: 'ui-c099' };
+  const created = await request('POST', `${PREFIX}/note-drafts`, {
+    ...base,
+    payload: { title: '核真反例', body: 'x', sources: ['no-such-book#p1'], status: 'active' }
+  });
+  assert(created.status === 200, `建草稿 HTTP ${created.status}：${created.text.slice(0, 200)}`);
+  const draft = created.json.data;
+
+  const bad = await request('POST', `${PREFIX}/notes/commit`, {
+    ...base,
+    draft_id: draft.draft_id,
+    draft_hash: draft.draft_hash
+  });
+  assert(bad.status === 400 && bad.json.error.code === 'invalid_source', `未知 slug HTTP ${bad.status}：${bad.text.slice(0, 200)}`);
+
+  // 失败后必须 releaseCommit：同一份草稿还能再次尝试，而不是 409 draft_committing。
+  const retry = await request('POST', `${PREFIX}/notes/commit`, {
+    ...base,
+    draft_id: draft.draft_id,
+    draft_hash: draft.draft_hash
+  });
+  assert(retry.status === 400 && retry.json.error.code === 'invalid_source', `失败后草稿卡在 committing：HTTP ${retry.status} ${retry.text.slice(0, 200)}`);
+
+  // 页不存在也要 400 invalid_source_page，不能把越界页写进 sources。
+  const pageBase = { ...base, dedupe_key: 'ui-c099-page' };
+  const pageDraft = (
+    await request('POST', `${PREFIX}/note-drafts`, {
+      ...pageBase,
+      payload: { title: '页反例', body: 'x', sources: ['C099#p999'], status: 'active' }
+    })
+  ).json.data;
+  const badPage = await request('POST', `${PREFIX}/notes/commit`, {
+    ...pageBase,
+    draft_id: pageDraft.draft_id,
+    draft_hash: pageDraft.draft_hash
+  });
+  assert(
+    badPage.status === 400 && badPage.json.error.code === 'invalid_source_page',
+    `越界书页 HTTP ${badPage.status}：${badPage.text.slice(0, 200)}`
+  );
+
+  // 修正来源后正式提交成功（证明失败没有留下半提交状态）。
+  const fixed = await request('POST', `${PREFIX}/note-drafts/${encodeURIComponent(draft.draft_id)}`, {
+    ...base,
+    draft_hash: draft.draft_hash,
+    payload: { title: '核真反例（已修）', body: '见 [[C099#p50]]。', sources: ['C099#p50'], status: 'active' }
+  });
+  assert(fixed.status === 200, `修正草稿 HTTP ${fixed.status}：${fixed.text.slice(0, 200)}`);
+  const ok = await request('POST', `${PREFIX}/notes/commit`, {
+    ...base,
+    draft_id: draft.draft_id,
+    draft_hash: fixed.json.data.draft_hash
+  });
+  assert(ok.status === 200 && ok.json.data.ui_confirmed === true, `修正后提交 HTTP ${ok.status}：${ok.text.slice(0, 300)}`);
+  return 'invalid_source → 可重试 → invalid_source_page → 修正后 200';
+});
+
+await check('提交笔记：跨库同 slug 是 409 歧义，限定资料库后同一草稿可提交', async () => {
+  const cols = ((await request('GET', `${PREFIX}/stores/${encodeURIComponent(storeId)}/collections`)).json.data || {}).collections || [];
+  const ren = cols.find((c) => (c.name || c.collection_id) === 'renaissance');
+  assert(ren, `没有找到 renaissance：${JSON.stringify(cols.map((c) => c.name || c.collection_id))}`);
+  const renId = ren.collection_id || ren.id || ren.name;
+
+  // 同一个 slug 落进第二个库：此后跨库引用必须报歧义，不能静默挑第一本。
+  const up = await request(
+    'POST',
+    `${PREFIX}/collections/${encodeURIComponent(renId)}/upload?store=${encodeURIComponent(storeId)}`,
+    Buffer.from(SAMPLE, 'utf8'),
+    { 'x-kb-filename': 'C099.md' }
+  );
+  assert(up.status === 200, `重名上传 HTTP ${up.status}：${up.text.slice(0, 200)}`);
+
+  const sid = 'ambiguity-session';
+  const base = { session_id: sid, message_id: 'm-amb', dedupe_key: 'amb-1' };
+  const draft = (
+    await request('POST', `${PREFIX}/note-drafts`, {
+      ...base,
+      payload: { title: '歧义反例', body: '见 [[C099#p49]]。', sources: ['C099#p49'], status: 'active' }
+    })
+  ).json.data;
+
+  const ambiguous = await request('POST', `${PREFIX}/notes/commit`, {
+    ...base,
+    draft_id: draft.draft_id,
+    draft_hash: draft.draft_hash
+  });
+  assert(
+    ambiguous.status === 409 && ambiguous.json.error.code === 'ambiguous_slug',
+    `重名提交 HTTP ${ambiguous.status}：${ambiguous.text.slice(0, 200)}`
+  );
+
+  const scoped = await request('POST', `${PREFIX}/session/${sid}/scope`, {
+    mode: 'one',
+    collection: collectionId,
+    collection_name: 'baroque'
+  });
+  assert(scoped.status === 200, `限定资料库 HTTP ${scoped.status}：${scoped.text.slice(0, 200)}`);
+
+  const ok = await request('POST', `${PREFIX}/notes/commit`, {
+    ...base,
+    draft_id: draft.draft_id,
+    draft_hash: draft.draft_hash
+  });
+  assert(ok.status === 200 && ok.json.data.ui_confirmed === true, `限定后提交 HTTP ${ok.status}：${ok.text.slice(0, 300)}`);
+  await request('POST', `${PREFIX}/session/${sid}/scope`, { mode: 'all' });
+  return '409 ambiguous_slug → 限定 baroque → 200';
+});
+
+await check('收件箱持久化：状态带待确认数、跨会话 404、MCP delete 草稿可确认提交并留回执', async () => {
+  // 先建一条笔记，作为 delete 草稿的目标。
+  const base = { session_id: PLAIN_SID, message_id: PLAIN_MID, dedupe_key: 'inbox-create' };
+  const created = (
+    await request('POST', `${PREFIX}/note-drafts`, {
+      ...base,
+      payload: { title: '待在收件箱里删除的笔记', body: '正文', sources: [], status: 'active' }
+    })
+  ).json.data;
+  const commit = await request('POST', `${PREFIX}/notes/commit`, {
+    ...base,
+    draft_id: created.draft_id,
+    draft_hash: created.draft_hash
+  });
+  assert(commit.status === 200 && commit.json.data.note_id, `create 提交 HTTP ${commit.status}：${commit.text.slice(0, 200)}`);
+  const noteId = commit.json.data.note_id;
+  const createReceipt = commit.json.data.receipt;
+  assert(
+    createReceipt && createReceipt.draft_id === created.draft_id && createReceipt.operation === 'create' &&
+      createReceipt.origin === 'ui' && createReceipt.note_id === noteId && createReceipt.ui_confirmed === true,
+    `create 来源回执不对：${JSON.stringify(createReceipt)}`
+  );
+
+  // MCP 侧把 delete 提案原子写进共享队列（和 server/mcp_server.py `_queue_draft` 同形）。
+  const queueDir = path.join(process.env.KB_RUNTIME_DIR, 'note-drafts');
+  fs.mkdirSync(queueDir, { recursive: true });
+  const mcpDraftId = 'draft-e2e-delete';
+  const nowMs = Date.now();
+  fs.writeFileSync(
+    path.join(queueDir, `${mcpDraftId}.json`),
+    JSON.stringify({
+      schema: 1,
+      source: 'mcp',
+      draft_id: mcpDraftId,
+      draft_hash: 'disk-hash-not-trusted',
+      proposal_hash: 'disk-hash-not-trusted',
+      operation: 'note.delete',
+      payload: { note_id: noteId, base_rev: 1 },
+      dedupe_key: 'mcp-e2e-delete',
+      session_id: PLAIN_SID,
+      message_id: PLAIN_MID,
+      note_id: noteId,
+      base_rev: 1,
+      origin: 'mcp',
+      status: 'draft',
+      persisted: false,
+      requires_ui_confirmation: true,
+      created_at: nowMs,
+      expires_at: nowMs + 3600 * 1000
+    })
+  );
+
+  const st = (await request('GET', `${PREFIX}/session/${PLAIN_SID}/state`)).json.data;
+  assert(st.drafts && st.drafts.pending >= 1, `state 没有待确认草稿数：${JSON.stringify(st.drafts)}`);
+
+  const listed = (await request('GET', `${PREFIX}/note-drafts?session_id=${encodeURIComponent(PLAIN_SID)}`)).json.data;
+  const row = (listed.drafts || []).find((item) => item.draft_id === mcpDraftId);
+  assert(row && row.operation === 'delete', `收件箱看不到 delete 提案：${JSON.stringify(listed.drafts)}`);
+  assert(row.draft_hash !== 'disk-hash-not-trusted', '磁盘里的 draft_hash 被直接信任了');
+
+  const foreign = await request('GET', `${PREFIX}/note-drafts/${encodeURIComponent(mcpDraftId)}?session_id=other-session`);
+  assert(foreign.status === 404, `跨会话读草稿 HTTP ${foreign.status}：${foreign.text.slice(0, 200)}`);
+
+  const del = await request('POST', `${PREFIX}/notes/commit`, {
+    session_id: PLAIN_SID,
+    message_id: PLAIN_MID,
+    dedupe_key: 'mcp-e2e-delete',
+    draft_id: mcpDraftId,
+    draft_hash: row.draft_hash
+  });
+  assert(del.status === 200 && del.json.data.deleted === true, `delete 提交 HTTP ${del.status}：${del.text.slice(0, 300)}`);
+  assert(del.json.data.receipt && del.json.data.receipt.operation === 'delete' && del.json.data.receipt.origin === 'mcp', `delete 回执=${JSON.stringify(del.json.data.receipt)}`);
+  const gone = await request('GET', `${PREFIX}/notes/${encodeURIComponent(noteId)}`);
+  assert(gone.status === 404, `笔记没被删除：HTTP ${gone.status}`);
+  assert(!fs.existsSync(path.join(queueDir, `${mcpDraftId}.json`)), '提交后队列文件没清理');
+
+  // 重复点击提交：幂等返回同一结果，不会二次删除或报错。
+  const again = await request('POST', `${PREFIX}/notes/commit`, {
+    session_id: PLAIN_SID,
+    message_id: PLAIN_MID,
+    dedupe_key: 'mcp-e2e-delete',
+    draft_id: mcpDraftId,
+    draft_hash: row.draft_hash
+  });
+  assert(again.status === 200 && again.json.data.ui_confirmed === true, `重复提交 HTTP ${again.status}：${again.text.slice(0, 200)}`);
+  return `create 回执 + delete：${mcpDraftId} 提交一次后清理`;
+});
+
+await check('六类草稿提交：append/patch/capture/session_log 都走真实落库且可重放', async () => {
+  const queueDir = path.join(process.env.KB_RUNTIME_DIR, 'note-drafts');
+  const seen = [];
+  const push = (record) => {
+    fs.writeFileSync(path.join(queueDir, `${record.draft_id}.json`), JSON.stringify(record));
+    seen.push(record.draft_id);
+  };
+  const sha = 'placeholder';
+  const baseRecord = (id, operation, payload, extra = {}) => ({
+    schema: 1,
+    source: 'mcp',
+    draft_id: id,
+    draft_hash: sha,
+    operation,
+    payload,
+    dedupe_key: `e2e-${operation}`,
+    session_id: PLAIN_SID,
+    message_id: PLAIN_MID,
+    origin: 'mcp',
+    status: 'draft',
+    persisted: false,
+    requires_ui_confirmation: true,
+    created_at: Date.now(),
+    expires_at: Date.now() + 3600 * 1000,
+    ...extra
+  });
+
+  // 目标笔记：先走 create 建出来。
+  const createBase = { session_id: PLAIN_SID, message_id: PLAIN_MID, dedupe_key: 'e2e-target' };
+  const targetDraft = (
+    await request('POST', `${PREFIX}/note-drafts`, {
+      ...createBase,
+      payload: { title: '六类目标笔记', body: '原始正文', tags: ['raw'], sources: [], status: 'active' }
+    })
+  ).json.data;
+  const target = (
+    await request('POST', `${PREFIX}/notes/commit`, {
+      ...createBase,
+      draft_id: targetDraft.draft_id,
+      draft_hash: targetDraft.draft_hash
+    })
+  ).json.data;
+  assert(target.note_id, '目标笔记没建成');
+
+  const getNote = async () => (await request('GET', `${PREFIX}/notes/${encodeURIComponent(target.note_id)}`)).json.data;
+
+  // append：整篇正文替换（MCP 提案里已带旧正文+追加段）。
+  push(baseRecord('draft-e2e-append', 'note.append', {
+    note_id: target.note_id, slug: 'C011', base_rev: 1, body: '原始正文\n\n追加段'
+  }, { note_id: target.note_id, base_rev: 1 }));
+  // capture：问答草稿，type 固定 answer。
+  push(baseRecord('draft-e2e-capture', 'note.capture', {
+    query: '什么是终止式？', answer: '先找低音上的七音。', tags: ['qa']
+  }));
+
+  const commitQueued = async (id, dedupeKey, noteId) => {
+    const listed = (await request('GET', `${PREFIX}/note-drafts?session_id=${encodeURIComponent(PLAIN_SID)}`)).json.data;
+    const row = listed.drafts.find((item) => item.draft_id === id);
+    assert(row, `收件箱看不到 ${id}：${JSON.stringify(listed.drafts.map((d) => d.draft_id))}`);
+    const res = await request('POST', `${PREFIX}/notes/commit`, {
+      session_id: PLAIN_SID,
+      message_id: PLAIN_MID,
+      dedupe_key: dedupeKey,
+      draft_id: id,
+      draft_hash: row.draft_hash
+    });
+    return res;
+  };
+
+  const appended = await commitQueued('draft-e2e-append', 'e2e-note.append', target.note_id);
+  assert(appended.status === 200, `append 提交 HTTP ${appended.status}：${appended.text.slice(0, 200)}`);
+  const afterAppend = await getNote();
+  assert(afterAppend.body.includes('追加段'), 'append 没落库');
+
+  // patch：只改 tags，不该带 body；base_rev 用 append 之后的最新版本。
+  push(baseRecord('draft-e2e-patch', 'note.patch', {
+    note_id: target.note_id, slug: 'C011', base_rev: afterAppend.rev, tags: ['queued']
+  }, { note_id: target.note_id, base_rev: afterAppend.rev }));
+
+  const patched = await commitQueued('draft-e2e-patch', 'e2e-note.patch', target.note_id);
+  assert(patched.status === 200, `patch 提交 HTTP ${patched.status}：${patched.text.slice(0, 200)}`);
+  const patchedNote = await getNote();
+  assert((patchedNote.tags || []).includes('queued'), `patch 没落库：${JSON.stringify(patchedNote.tags)}`);
+  assert(patchedNote.body.includes('追加段'), 'patch 把正文清掉了');
+
+  const notesBefore = await noteTotal();
+  const captured = await commitQueued('draft-e2e-capture', 'e2e-note.capture');
+  assert(captured.status === 200 && captured.json.data.note_id, `capture 提交 HTTP ${captured.status}：${captured.text.slice(0, 300)}`);
+  assert(captured.json.data.ui_confirmed === true, 'capture 没返回 ui_confirmed');
+  const capturedNote = (await request('GET', `${PREFIX}/notes/${encodeURIComponent(captured.json.data.note_id)}`)).json.data;
+  assert(capturedNote.type === 'answer' && String(capturedNote.body).trim() === '先找低音上的七音。', `capture 没落成语义笔记：${JSON.stringify(capturedNote)}`);
+  if (notesBefore !== null) assert((await noteTotal()) === notesBefore + 1, 'capture 没新增笔记');
+
+  // session_log：先建一条真实学习线，再让草稿同时追加会话记录与笔记。
+  const line = await daemonCall(
+    'POST',
+    `/collections/${encodeURIComponent(collectionId)}/lines?store=${encodeURIComponent(storeId)}`,
+    { line_id: 'line-inbox-e2e', title: '收件箱 E2E 学习线', status: 'active' }
+  );
+  assert(line && line.rev, `学习线没建成：${JSON.stringify(line)}`);
+  push(baseRecord('draft-e2e-session', 'session.log', {
+    note: { title: '学习会话 · 2026-12-01', body: '本次摘要', type: 'session', tags: ['sess'] },
+    progress: {
+      line_id: 'line-inbox-e2e',
+      store: storeId,
+      collection: collectionId,
+      rev: line.rev,
+      patch: { sessions: [{ date: '2026-12-01', summary: '本次摘要' }] }
+    }
+  }, { line_id: 'line-inbox-e2e', progress_target: { line_id: 'line-inbox-e2e' } }));
+
+
+  const logged = await commitQueued('draft-e2e-session', 'e2e-session.log');
+  assert(logged.status === 200, `session_log 提交 HTTP ${logged.status}：${logged.text.slice(0, 300)}`);
+  assert(logged.json.data.line_id === 'line-inbox-e2e' && logged.json.data.progress_updated === true, `session_log 结果=${JSON.stringify(logged.json.data)}`);
+  assert(logged.json.data.note_id, 'session_log 没建会话笔记');
+  const lineAfter = await daemonCall('GET', `/lines/line-inbox-e2e?store=${encodeURIComponent(storeId)}&collection=${encodeURIComponent(collectionId)}`);
+  assert(
+    lineAfter && Array.isArray(lineAfter.sessions) && lineAfter.sessions.some((item) => item.summary === '本次摘要'),
+    `学习线没写入会话：${JSON.stringify(lineAfter && lineAfter.sessions)}`
+  );
+  const committedRow = (await request('GET', `${PREFIX}/note-drafts/draft-e2e-session?session_id=${encodeURIComponent(PLAIN_SID)}`)).json.data;
+  const replay = await request('POST', `${PREFIX}/notes/commit`, {
+    session_id: PLAIN_SID,
+    message_id: PLAIN_MID,
+    dedupe_key: 'e2e-session.log',
+    draft_id: 'draft-e2e-session',
+    draft_hash: committedRow.draft_hash
+  });
+  assert(replay.status === 200 && replay.json.data.note_id === logged.json.data.note_id, 'session_log 重放不幂等');
+  const lineAgain = await daemonCall('GET', `/lines/line-inbox-e2e?store=${encodeURIComponent(storeId)}&collection=${encodeURIComponent(collectionId)}`);
+  assert((lineAgain.sessions || []).filter((item) => item.summary === '本次摘要').length === 1, '重放重复追加了会话');
+  return 'append/patch/capture/session_log：4 提交 + session_log 重放幂等';
+});
+
 // ---- dispose ----
 await check('dispose() 移除路由并停掉自己拉起的 daemon', async () => {
   const rt = readRuntime();
@@ -1016,6 +1521,10 @@ await check('dispose() 移除路由并停掉自己拉起的 daemon', async () =>
 await check('P1-M1：kb_search 透传 mode/debug，k 夹到 1..12；kb_get 无页返回整段', async () => {
   const calls = [];
   const tools = new Map();
+  // kb_jump 的持久化回调由 Host 注入（src/host/jumps.js 的 recordJump）；
+  // 这里记录调用与返回值，验证「没真的写盘就不能说已记入」。
+  const jumps = [];
+  let jumpOk = true;
   const fakeCtx = {
     get(name) {
       if (name === 'tools') {
@@ -1065,7 +1574,11 @@ await check('P1-M1：kb_search 透传 mode/debug，k 夹到 1..12；kb_get 无�
     ctx: fakeCtx,
     callDaemon: fakeCallDaemon,
     settings: { read: () => ({ agentTools: true, agentPrompt: true }) },
-    log: () => {}
+    log: () => {},
+    recordJump: async (input) => {
+      jumps.push(input);
+      return jumpOk;
+    }
   });
   const exec = { agent: { id: 'sess-1' } };
   try {
@@ -1090,34 +1603,48 @@ await check('P1-M1：kb_search 透传 mode/debug，k 夹到 1..12；kb_get 无�
     const withPage = await get.execute({ slug: 'C011', page: 3 }, exec);
     const pageCall = calls.filter((c) => /^\/docs\/d1\?/.test(c.sub)).pop();
     assert(/[?&]page=3(&|$)/.test(pageCall.sub), `有 page 时应透传：${pageCall.sub}`);
-    assert(withPage.includes('[[C011#3]]'), `有页引用=${withPage}`);
+    assert(withPage.includes('[[C011#p3]]'), `有页引用=${withPage}`);
 
-    // 回归：recommend:true 会写「已记入…」；不带 recommend 不写。
+    // 回归：recommend:true + 回调真的持久化成功才写「已记入…」；没写成就不能这么说。
     // 这条同时防「recommendedBook 只在别的工具里声明」的 ReferenceError。
     const jump = tools.get('kb_jump');
     assert(jump, '没有注册 kb_jump');
     const recommended = await jump.execute({ slug: 'C011', page: 49, recommend: true }, exec);
     assert(recommended.includes('书 p.49 → PDF 第 49 页'), `kb_jump 换算=${recommended}`);
-    assert(recommended.includes('已记入本对话'), `recommend:true 没写标记=${recommended}`);
+    assert(recommended.includes('已记入本对话'), `recordJump 返回 true 时没写已记入=${recommended}`);
+    assert(jumps.length === 1, `recordJump 调用次数=${jumps.length}`);
+    assert(jumps[0].sessionId === 'sess-1' && jumps[0].bookPage === 49, `recordJump 入参=${JSON.stringify(jumps[0])}`);
+    assert(jumps[0].doc && jumps[0].doc.slug === 'C011', `recordJump 没带资料：${JSON.stringify(jumps[0].doc)}`);
+    jumpOk = false;
+    const unpersisted = await jump.execute({ slug: 'C011', page: 49, recommend: true }, exec);
+    assert(!unpersisted.includes('已记入本对话'), `没写盘却写了已记入=${unpersisted}`);
+    assert(unpersisted.includes('尚未确认写入'), `没写盘时没提示=${unpersisted}`);
+    jumpOk = true;
     const plain = await jump.execute({ slug: 'C011', page: 49 }, exec);
     assert(!plain.includes('已记入本对话'), `没带 recommend 也写了标记=${plain}`);
+    assert(jumps.length === 2, `不带 recommend 不该触发回调，次数=${jumps.length}`);
 
+    // 写工具只产草稿：内存里 propose，绝不 POST /notes，也不能自己说已落库。
     const note = tools.get('kb_note_save');
-    await note.execute(
+    const draftText = await note.execute(
       { title: '测试笔记', body: '正文', sources: ['C011#p49'], dedupe_key: 'k1' },
       exec
     );
-    const noteCall = calls.find((c) => c.method === 'POST' && /\/notes$/.test(c.sub));
-    assert(noteCall, 'kb_note_save 没有 POST /notes');
-    assert(noteCall.body && noteCall.body.dedupe_key === 'k1', `dedupe_key 没透传：${JSON.stringify(noteCall.body)}`);
+    assert(!calls.some((c) => c.method === 'POST' && /\/notes$/.test(c.sub)), '草稿阶段不能 POST /notes');
+    assert(!calls.some((c) => /note-drafts/.test(c.sub)), 'Host 草稿在内存里，不该发 /note-drafts');
+    const draft = JSON.parse(draftText.split('\n')[0]);
+    assert(draft.tool === 'kb_note_save' && draft.status === 'draft', `草稿头=${draftText.split('\n')[0]}`);
+    assert(draft.persisted === false && draft.requires_ui_confirmation === true, `草稿状态=${JSON.stringify(draft)}`);
+    assert(draft.session_id === 'sess-1', `草稿没绑定会话：${draft.session_id}`);
+    assert(draft.dedupe_key === 'k1', `dedupe_key 没透传：${draft.dedupe_key}`);
     assert(
-      noteCall.body &&
-        Array.isArray(noteCall.body.sources) &&
-        noteCall.body.sources.includes('C011#p49') &&
-        !/## 引用/.test(noteCall.body.body || ''),
-      `sources 没有结构化透传：${JSON.stringify(noteCall.body)}`
+      Array.isArray(draft.payload.sources) &&
+        draft.payload.sources.includes('C011#p49') &&
+        !/## 引用/.test(draft.payload.body || ''),
+      `sources 没有结构化进草稿：${JSON.stringify(draft.payload)}`
     );
-    return 'mode/debug/k/store 透传 + 无页整段 + 结构化 sources/dedupe_key';
+    assert(draftText.includes('草稿未保存'), `草稿回执缺提醒：${draftText}`);
+    return 'mode/debug/k/store 透传 + 无页整段 + recordJump 持久化判定 + 只出草稿';
   } finally {
     layer.dispose();
   }
@@ -1170,6 +1697,8 @@ await check('scope=one 时 kb_* 只碰这一个库；scope=all 时跨库合并',
       const slug = /\/docs\/d(1[12])/.exec(sub)[1] === '11' ? 'C011' : 'C012';
       return { slug, title: `${slug} 资料`, page: 1, span: 1, body: `${slug} 正文`, pages: 10 };
     }
+    // 越界 doc_id 会退到「这也许是个笔记 id」的查询：源资料缺失时这里必须是 404。
+    if (method === 'GET' && /^\/notes\//.test(sub)) throw new Error('404 not_found');
     if (method === 'POST' && /\/notes$/.test(sub)) return { note_id: 'n-scope' };
     return {};
   }
@@ -1186,6 +1715,7 @@ await check('scope=one 时 kb_* 只碰这一个库；scope=all 时跨库合并',
   try {
     const search = tools.get('kb_search');
     const get = tools.get('kb_get');
+    const jump = tools.get('kb_jump');
     const note = tools.get('kb_note_save');
 
     // 单库：模型点名 C011 也必须落到 C012，并且输出里写明范围。
@@ -1201,6 +1731,30 @@ await check('scope=one 时 kb_* 只碰这一个库；scope=all 时跨库合并',
     assert(calls.some((c) => /\/collections\/C012\/docs\?/.test(c.sub)), 'kb_get 没在 C012 里找');
     assert(!calls.some((c) => /\/collections\/C011\/docs\?/.test(c.sub)), 'kb_get 越界去 C011 找了');
 
+    // 单库：显式 doc_id 也只能在本库清单里解析，不能拿别的库的 id 直接取正文。
+    calls.length = 0;
+    const outside = await get.execute({ doc_id: 'd11' }, one);
+    assert(outside.includes('本会话限定在这个库'), `越界 doc_id 没提示限定：${outside.slice(0, 160)}`);
+    assert(!calls.some((c) => /^\/docs\/d11\?/.test(c.sub)), '越界 doc_id 仍然取了正文');
+
+    // 单库：kb_jump 的 slug 也只能在本库清单里解析，不能越界跳页。
+    calls.length = 0;
+    const jumpOutside = await jump.execute({ slug: 'C011' }, one);
+    assert(!calls.some((c) => /\/collections\/C011\/docs\?/.test(c.sub)), 'kb_jump 越界去 C011 找了');
+    assert(
+      jumpOutside.includes('没有') || jumpOutside.includes('本会话限定'),
+      `kb_jump 越界没有拒绝：${jumpOutside.slice(0, 160)}`
+    );
+
+    // 全部：doc_id 在本库清单里解析到后仍按库标记取正文。
+    calls.length = 0;
+    const inScope = await get.execute({ doc_id: 'd12' }, all);
+    assert(inScope.includes('C012 正文'), `全部模式 doc_id 取正文失败：${inScope.slice(0, 160)}`);
+    assert(
+      calls.some((c) => /^\/docs\/d12\?/.test(c.sub) && /collection=C012(&|$)/.test(c.sub)),
+      `doc_id 没把资料库一起带给 /docs：${calls.map((c) => c.sub).join(' , ')}`
+    );
+
     // 全部：不给 collection 时默认跨库合并，输出写「全部 N 个资料库」。
     calls.length = 0;
     const merged = await search.execute({ query: '终止式' }, all);
@@ -1215,17 +1769,179 @@ await check('scope=one 时 kb_* 只碰这一个库；scope=all 时跨库合并',
     assert(calls.some((c) => /\/collections\/C011\/search\?/.test(c.sub)), '点名 C011 没查 C011');
     assert(!calls.some((c) => /\/collections\/C012\/search\?/.test(c.sub)), '点名 C011 不该再跨到 C012');
 
-    // 全部 + 没点名：笔记是全局的，写到 /notes，不再按引用落到某个资料库。
+    // 全部 + 没点名：笔记工具只产草稿（绑定会话、留在 Host 内存），绝不直接写 /notes。
     calls.length = 0;
-    await note.execute({ title: '跨库笔记', body: '正文', sources: ['C011#p49'] }, all);
-    const wrote = calls.find((c) => c.method === 'POST' && /\/notes$/.test(c.sub));
-    assert(wrote, 'kb_note_save 没有落盘');
-    assert(!/\/collections\//.test(wrote.sub), `笔记不应再落到资料库：${wrote.sub}`);
-    return '限定 C012 忽略 C011 参数 + 全部跨 2 库合并 + 点名单库 + 笔记写全局库';
+    const draftText = await note.execute({ title: '跨库笔记', body: '正文', sources: ['C011#p49'] }, all);
+    const draft = JSON.parse(draftText.split('\n')[0]);
+    assert(draft.status === 'draft' && draft.persisted === false, `草稿状态=${draftText.split('\n')[0]}`);
+    assert(draft.session_id === 'sess-all', `草稿没绑定会话：${draft.session_id}`);
+    assert(!calls.some((c) => c.method === 'POST' && /\/notes$/.test(c.sub)), 'kb_note_save 草稿阶段不能落盘');
+    assert(!calls.some((c) => /\/collections\/[^/]+\/docs\?/.test(c.sub)), '草稿阶段不该核真来源（留给 /notes/commit）');
+    return '限定 C012 忽略 C011 参数 + doc_id 越界不给正文 + 全部跨 2 库合并 + 只出草稿';
   } finally {
     layer.dispose();
   }
 });
+
+// 跨库部分成功：空库/失败库各自报状态，不污染成功库的降级条；
+// 跨库统一排序用 RRF（不能直接混排各库局部 rerank score）。
+await check('跨库部分成功：分库状态 + 并行 + 同 slug 歧义', async () => {
+  const calls = [];
+  const tools = new Map();
+  const fakeCtx = {
+    get(name) {
+      if (name === 'tools') {
+        return {
+          register(definition) {
+            tools.set(definition.name, definition);
+            return () => tools.delete(definition.name);
+          }
+        };
+      }
+      if (name === 'systemPrompt') return { section: () => () => {} };
+      return undefined;
+    }
+  };
+  const healthPayload = {
+    default_store: 'S1',
+    stores: [
+      {
+        store_id: 'S1',
+        name: '本地库',
+        collections: [
+          { collection_id: 'C011', name: 'C011' },
+          { collection_id: 'C012', name: 'C012' },
+          { collection_id: 'C013', name: 'C013' }
+        ]
+      }
+    ]
+  };
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  async function fakeCallDaemon(method, sub) {
+    calls.push({ method, sub });
+    if (sub === '/health') return healthPayload;
+    const search = /\/collections\/([^/]+)\/search\?/.exec(sub);
+    if (search) {
+      const cid = search[1];
+      await sleep(120);
+      if (cid === 'C011') {
+        return {
+          results: [
+            { doc_id: 'd11', slug: 'C011', page: 1, title: '和声学导论', score: 0.97 },
+            { doc_id: 'd14', slug: 'C014', page: 7, title: '赋格的艺术', score: 0.96 }
+          ],
+          degraded: ['no-embedding']
+        };
+      }
+      if (cid === 'C012') return { results: [], degraded: ['no_match'] };
+      throw new Error('503 provider_error');
+    }
+    if (/^\/notes\/search\?/.test(sub)) return { results: [], degraded: ['no_match'] };
+    const listing = /\/collections\/([^/]+)\/docs\?/.exec(sub);
+    if (listing) {
+      return { docs: [{ doc_id: `d-${listing[1]}`, slug: '同名', title: '同名资料' }] };
+    }
+    return {};
+  }
+  const bound = { read: () => ({ mode: 'all' }) };
+  const layer = agentMod.installAgentLayer({
+    ctx: fakeCtx,
+    callDaemon: fakeCallDaemon,
+    settings: { read: () => ({ agentTools: true, agentPrompt: false }) },
+    log: () => {},
+    scope: bound
+  });
+  const exec = { agent: { id: 'sess-cross' } };
+  async function expectErr(promise, code) {
+    try {
+      await promise;
+    } catch (err) {
+      assert(err.code === code, `期望 ${code}，实际 ${err.code}：${err.message}`);
+      return;
+    }
+    throw new Error(`期望抛 ${code}，但没有抛`);
+  }
+  try {
+    const search = tools.get('kb_search');
+    const get = tools.get('kb_get');
+    const started = Date.now();
+    const out = await search.execute({ query: '终止式' }, exec);
+    const elapsed = Date.now() - started;
+    assert(elapsed < 340, `3 个库各 sleep 120ms 仍在串行：${elapsed}ms`);
+    assert(out.includes('全部 3 个资料库'), `没写跨库范围：${out.slice(0, 160)}`);
+    assert(out.includes('C012 无命中'), `空库没报 no_match：${out.slice(-220)}`);
+    assert(out.includes('C013 检索失败'), `失败库没报错：${out.slice(-220)}`);
+    assert(/降级：[^\n]*no-embedding/.test(out), `真实降级被吞：${out.slice(-220)}`);
+    assert(/降级：[^\n]*partial_errors/.test(out), `部分失败没标 partial_errors：${out.slice(-220)}`);
+    assert(!/降级：[^\n]*no_match/.test(out), `空库 no_match 污染了成功库：${out.slice(-220)}`);
+    // 跨库同 slug：必须报歧义，不能静默取第一个。
+    await expectErr(get.execute({ slug: '同名' }, exec), 'ambiguous_slug');
+    return '并行 3 库 + 分库状态 + 真实降级保留 + 同 slug 歧义';
+  } finally {
+    layer.dispose();
+  }
+});
+
+// 纯函数层：RRF 分数与总预算超时是跨库统一排序的地基。
+await check('跨库 RRF 与超时预算', async () => {
+  const { assembleCrossSearch, withTimeout } = await import(
+    path.join(ROOT, 'src/host/retrieval.js')
+  );
+  const assembled = assembleCrossSearch({
+    groups: [
+      {
+        id: 'A',
+        name: 'baroque',
+        hits: [
+          { slug: 'x', score: 0.9 },
+          { slug: 'y', score: 0.89 }
+        ],
+        degraded: ['no-embedding']
+      },
+      { id: 'B', name: 'latin', hits: [{ slug: 'z', score: 0.95 }], degraded: [] },
+      { id: 'C', name: 'empty', hits: [], degraded: ['no_match'] }
+    ],
+    notes: { hits: [], degraded: ['no_match'] },
+    k: 6
+  });
+  const rows = assembled.results;
+  assert(rows.map((row) => row.slug).join(',') === 'x,z,y', `RRF 顺序=${rows.map((row) => row.slug)}`);
+  assert(rows.every((row) => row.score_kind === 'rrf'), '有行没用 RRF 分数');
+  assert(
+    rows.every((row) => Math.abs(row.score - 1 / (60 + row.local_rank)) < 1e-9),
+    'RRF 分数不是 1/(60+rank)'
+  );
+  assert(
+    rows[1].score < 0.02 && rows[1].score !== rows[1].local_score && rows[1].local_score === 0.95,
+    '局部分数没保留，或直接把局部 rerank 分数当全局分'
+  );
+  assert(!assembled.degraded.includes('no_match'), `空库 no_match 污染：${assembled.degraded}`);
+  assert(assembled.degraded.includes('no-embedding'), '真实降级丢了');
+  assert(
+    assembled.collections.find((row) => row.collection === 'latin').state === 'ok',
+    '有命中的库状态不是 ok'
+  );
+  assert(
+    assembled.collections.find((row) => row.collection === 'empty').state === 'no_match',
+    '空库状态不是 no_match'
+  );
+  // 没有失败库时 sources 仍是 ok（空库只记 no_match:1，不算实时故障）。
+  assert(
+    assembled.section_status.sources.state === 'ok' &&
+      assembled.section_status.sources.no_match === 1 &&
+      assembled.section_status.sources.ok === 2,
+    `sources 状态=${JSON.stringify(assembled.section_status.sources)}`
+  );
+  let code = '';
+  try {
+    await withTimeout(new Promise(() => {}), 30);
+  } catch (err) {
+    code = err.code;
+  }
+  assert(code === 'timeout', `withTimeout 没按时超时：${code}`);
+  return 'RRF 顺序 x,z,y + 局部分数保留 + 分区状态 + withTimeout';
+});
+
 
 server.close();
 await new Promise((r) => setTimeout(r, 200));

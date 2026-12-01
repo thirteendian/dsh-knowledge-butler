@@ -490,24 +490,47 @@ var KBAgentUI = (function () {
   }
 
   // ---------- 存笔记弹窗 ----------
+  // 两种入口共用：① 一条回答后的「存成笔记」（先取摘要草稿）；
+  // ② 状态条「草稿 N」收件箱里点进来（Host agent / MCP 的待确认提案）。
+  var DRAFT_OPERATION_LABEL = {
+    create: '新建笔记',
+    append: '追加到笔记',
+    patch: '修改笔记',
+    delete: '删除笔记',
+    capture: '记录问答',
+    session_log: '记录学习会话'
+  };
+  var DRAFT_ORIGIN_LABEL = { mcp: 'MCP', 'host-agent': 'Agent', summary: '摘要', ui: '界面' };
+
   function NoteDialog(props) {
-    var sessionId = props.sessionId;
-    var messageId = props.messageId;
+    var inboxDraft = props.draft || null;
+    var draftPayload = (inboxDraft && inboxDraft.payload) || {};
+    var operation = (inboxDraft && inboxDraft.operation) || 'create';
+    var isDelete = operation === 'delete';
+    var sessionId = props.sessionId || (inboxDraft && inboxDraft.session_id) || '';
+    var messageId = props.messageId || (inboxDraft && inboxDraft.message_id) || '';
     var state = useSessionState(sessionId);
     var collections = (state && state.collections) || [];
     var initial = currentCollection(state, props.collection);
 
-    var text = React.useState('');
-    var title = React.useState(props.title || '');
-    var type = React.useState('concept');
+    var text = React.useState(draftPayload.body || (draftPayload.note && draftPayload.note.body) || '');
+    var title = React.useState(props.title || draftPayload.title || '');
+    var type = React.useState(draftPayload.type || (operation === 'capture' ? 'answer' : operation === 'session_log' ? 'session' : 'concept'));
     var collection = React.useState(initial);
-    var tags = React.useState('');
+    var tags = React.useState(Array.isArray(draftPayload.tags) ? draftPayload.tags.join(', ') : '');
     var busy = React.useState(false);
     var error = React.useState(null);
     // 「这条回答」的原文：摘要不满意时可以一键换回整段原文再手动改。
     var rawHook = React.useState('');
     var loadingRaw = React.useState(false);
     var summaryHook = React.useState(null);
+    var sourcesHook = React.useState(
+      Array.isArray(draftPayload.sources)
+        ? draftPayload.sources.slice()
+        : Array.isArray(draftPayload.citations)
+          ? draftPayload.citations.slice()
+          : []
+    );
 
     React.useEffect(
       function () {
@@ -516,17 +539,42 @@ var KBAgentUI = (function () {
       [initial]
     );
 
+    // 收件箱里可能连续打开不同的草稿：同一位置复用时要把表单换成新提案的内容，
+    // 否则上一条的用户输入会被带到下一条（真 React 里 key 会重建，这里也显式同步）。
+    React.useEffect(
+      function () {
+        if (!inboxDraft) return;
+        var next = inboxDraft.payload || {};
+        text[1](next.body || (next.note && next.note.body) || '');
+        title[1](next.title || inboxDraft.title || '');
+        type[1](next.type || (inboxDraft.operation === 'capture' ? 'answer' : inboxDraft.operation === 'session_log' ? 'session' : 'concept'));
+        tags[1](Array.isArray(next.tags) ? next.tags.join(', ') : '');
+        sourcesHook[1](
+          Array.isArray(next.sources)
+            ? next.sources.slice()
+            : Array.isArray(next.citations)
+              ? next.citations.slice()
+              : []
+        );
+        error[1](null);
+        busy[1](false);
+      },
+      [inboxDraft && inboxDraft.draft_id]
+    );
+
     // 取笔记草稿：宿主把这条回答整理成「结论 + 要点 + 引用」（src/host/summary.js）。
     // 之前这里直接把整条回答原样塞进正文，存进去的是对话抄本而不是笔记。
     React.useEffect(
       function () {
-        if (!messageId || !sessionId) return undefined;
+        // 收件箱里的草稿已经带全内容，不再重新生成摘要（避免覆盖用户/Agent 的提案）。
+        if (inboxDraft || !messageId || !sessionId) return undefined;
         var stopped = false;
         API.req('GET', '/session/' + encodeURIComponent(sessionId) + '/message/' + encodeURIComponent(messageId) + '/summary')
           .then(function (data) {
             if (stopped) return;
             summaryHook[1](data || null);
             text[1]((data && data.body) || '');
+            if (data && data.payload && Array.isArray(data.payload.sources)) sourcesHook[1](data.payload.sources.slice());
             if (!title[0] && data && data.title) title[1](data.title);
             else if (!title[0] && data && data.body) title[1](firstLine(data.body, 60));
             if (data && data.type) type[1](data.type);
@@ -580,31 +628,143 @@ var KBAgentUI = (function () {
     }
 
     function submit() {
+      if (!sessionId || (!messageId && !inboxDraft)) {
+        error[1]('请从一条具体回答后的「存成笔记」进入，才能绑定并确认草稿');
+        return;
+      }
       var cid = collection[0] || initial;
-      if (!cid) {
+      if (!cid && operation === 'create') {
         error[1]('还没有可用的资料库');
         return;
       }
       var body = String(text[0] || '').trim();
-      if (!body) {
+      if (!isDelete && operation !== 'patch' && !body) {
         error[1]('正文不能为空');
         return;
       }
+      var tagsList = String(tags[0] || '')
+        .split(',')
+        .map(function (s) {
+          return s.trim();
+        })
+        .filter(Boolean);
       busy[1](true);
       error[1](null);
+
+      if (inboxDraft) {
+        var binding = {
+          session_id: inboxDraft.session_id || sessionId,
+          message_id: inboxDraft.message_id || messageId || '',
+          dedupe_key: inboxDraft.dedupe_key
+        };
+        var commitBody = Object.assign({}, binding, {
+          draft_id: inboxDraft.draft_id,
+          draft_hash: inboxDraft.draft_hash
+        });
+        var prepared;
+        if (isDelete) {
+          // 删除不需要先改内容：用户点「确认删除」就是最终决定。
+          prepared = Promise.resolve(inboxDraft);
+        } else {
+          var payload;
+          if (operation === 'append' || operation === 'patch') {
+            payload = Object.assign({}, draftPayload);
+            if (operation === 'append') {
+              payload.body = body;
+            } else {
+              if (draftPayload.body !== undefined || body) payload.body = body;
+              var nextTitle = String(title[0] || '').trim();
+              if (nextTitle) payload.title = nextTitle;
+              payload.type = type[0] || payload.type;
+              payload.tags = tagsList;
+              if (Array.isArray(draftPayload.sources)) payload.sources = sourcesHook[0];
+            }
+          } else if (operation === 'session_log') {
+            payload = Object.assign({}, draftPayload, {
+              note: Object.assign({}, draftPayload.note || {}, {
+                title: String(title[0] || '').trim(),
+                body: body,
+                type: type[0] || 'session',
+                tags: tagsList
+              })
+            });
+            payload.sources = sourcesHook[0];
+          } else {
+            payload = {
+              title: String(title[0] || '').trim() || firstLine(body, 60) || '未命名笔记',
+              body: body,
+              type: type[0] || (operation === 'capture' ? 'answer' : 'concept'),
+              tags: tagsList,
+              sources: sourcesHook[0],
+              status: 'active'
+            };
+          }
+          prepared = API.req('POST', '/note-drafts/' + encodeURIComponent(inboxDraft.draft_id), {
+            ...binding,
+            draft_hash: inboxDraft.draft_hash,
+            payload: payload
+          });
+        }
+        prepared
+          .then(function (draft) {
+            var current = draft || inboxDraft;
+            return API.req(
+              'POST',
+              '/notes/commit',
+              Object.assign({}, binding, { draft_id: current.draft_id, draft_hash: current.draft_hash })
+            );
+          })
+          .then(function (data) {
+            busy[1](false);
+            var mid = inboxDraft.message_id || messageId;
+            if (mid && data && data.note_id) {
+              savedByMessage[String(sessionId) + '|' + String(mid)] = data.note_id;
+              capKeys(savedByMessage, SAVED_MAX);
+            }
+            UI.notify(
+              'ok',
+              isDelete
+                ? UI.t('agent.drafts.deleted', '已删除这条笔记')
+                : data && data.duplicate_of
+                  ? '这条已经存过了'
+                  : UI.t('agent.drafts.committed', '草稿已确认保存')
+            );
+            emit();
+            if (props.onDone) props.onDone(data);
+          })
+          .catch(function (err) {
+            busy[1](false);
+            error[1]((err && err.message) || '保存失败');
+          });
+        return;
+      }
+
       var payload = {
         title: String(title[0] || '').trim() || firstLine(body, 60) || '未命名笔记',
         body: body,
         type: type[0] || 'concept',
-        tags: String(tags[0] || '')
-          .split(',')
-          .map(function (s) {
-            return s.trim();
-          })
-          .filter(Boolean)
+        tags: tagsList,
+        sources: sourcesHook[0],
+        status: 'active'
       };
-      if (messageId) payload.dedupe_key = dedupeKey(sessionId, messageId);
-      API.req('POST', '/notes', payload)
+      var existingDraft = summaryHook[0] && summaryHook[0].draft_id ? summaryHook[0] : null;
+      var key = (existingDraft && existingDraft.dedupe_key) || dedupeKey(sessionId, messageId);
+      var binding = { session_id: sessionId, message_id: messageId, dedupe_key: key };
+      var draftRequest = existingDraft
+        ? API.req('POST', '/note-drafts/' + encodeURIComponent(existingDraft.draft_id), {
+            ...binding,
+            draft_hash: existingDraft.draft_hash,
+            payload: payload
+          })
+        : API.req('POST', '/note-drafts', { ...binding, payload: payload });
+      draftRequest
+        .then(function (draft) {
+          return API.req('POST', '/notes/commit', {
+            ...binding,
+            draft_id: draft.draft_id,
+            draft_hash: draft.draft_hash
+          });
+        })
         .then(function (data) {
           busy[1](false);
           if (messageId && data && data.note_id) {
@@ -626,28 +786,48 @@ var KBAgentUI = (function () {
     });
 
     var summaryInfo = summaryHook[0] || null;
-    var bodyHint = summaryInfo
+    var draftLabel = inboxDraft ? DRAFT_OPERATION_LABEL[operation] || operation : '';
+    var originLabel = inboxDraft ? DRAFT_ORIGIN_LABEL[inboxDraft.origin] || inboxDraft.origin || '' : '';
+    var sourceCount = (sourcesHook[0] || []).length;
+    var bodyHint = inboxDraft
       ? UI.tmpl(
-          UI.t('agent.summaryHint', '已按「结论 + 要点 + 引用」整理（{cites} 处引用）；保存前可以随便改。'),
-          { cites: (summaryInfo.citations || []).length }
+          UI.t('agent.drafts.dialogHint', '这份草稿来自 {origin} · {op}，带 {cites} 处引用；只有你点确认后才会写入正式库。'),
+          { origin: originLabel || '未知来源', op: draftLabel, cites: sourceCount }
         )
-      : messageId
-        ? UI.t('agent.summaryLoading', '正在整理这条回答…')
-        : UI.t('agent.bodyHint', '引用写成 slug p.N，点开可跳到原文对应页');
+      : summaryInfo
+        ? UI.tmpl(
+            UI.t('agent.summaryHint', '草稿（尚未保存）：已按「结论 + 要点 + 引用」整理（{cites} 处引用）；请检查后再点击保存。'),
+            { cites: (summaryInfo.citations || []).length }
+          )
+        : messageId
+          ? UI.t('agent.summaryLoading', '正在整理这条回答…')
+          : UI.t('agent.bodyHint', '引用写成 slug p.N，点开可跳到原文对应页');
+
+    var lineId = inboxDraft && (inboxDraft.line_id || (draftPayload.progress && draftPayload.progress.line_id));
+    var metaBits = [];
+    if (inboxDraft && originLabel) metaBits.push('来源 ' + originLabel);
+    if (inboxDraft && draftLabel) metaBits.push(draftLabel);
+    if (inboxDraft && operation !== 'create' && (inboxDraft.note_id || draftPayload.note_id)) {
+      metaBits.push('笔记 ' + (inboxDraft.note_id || draftPayload.note_id) + (inboxDraft.base_rev ? ' @' + inboxDraft.base_rev : ''));
+    }
+    if (lineId) metaBits.push('学习线 ' + lineId);
+    if (inboxDraft && inboxDraft.expires_at) metaBits.push('草稿到期 ' + new Date(inboxDraft.expires_at).toLocaleString());
+    var deleteTarget = draftPayload.slug || (inboxDraft && inboxDraft.note_id) || (inboxDraft && inboxDraft.payload && inboxDraft.payload.note_id) || '';
+    var noteIdLabel = (inboxDraft && (inboxDraft.note_id || draftPayload.note_id)) || '';
 
     // UI.Modal 自己会 portal 到 body 并带上 .kb-portal（--kb-* 变量随之外移），
     // 这里再包一层 .kb-root 只会留下一个空壳 div。
     return h(
       UI.Modal,
       {
-        title: '存进知识管家',
+        title: isDelete ? UI.t('agent.drafts.deleteTitle', '确认删除笔记') : inboxDraft ? UI.t('agent.drafts.dialogTitle', '待确认草稿') : '存进知识管家',
         width: 620,
         onClose: busy[0] ? noop : props.onClose,
         footer: h(
           'div',
           { className: 'kb-modal-actions' },
           // 摘要是「重新组织」过的草稿；不满意就一键换成整段原文。
-          messageId && props.showUseRaw !== false
+          !inboxDraft && messageId && props.showUseRaw !== false
             ? h(
                 UI.Btn,
                 { size: 'sm', kind: 'ghost', loading: loadingRaw[0], onClick: useRawText },
@@ -658,52 +838,74 @@ var KBAgentUI = (function () {
           h(UI.Btn, { onClick: props.onClose, disabled: busy[0] }, UI.t('action.cancel', '取消')),
           h(
             UI.Btn,
-            { kind: 'primary', icon: 'check', loading: busy[0], onClick: submit },
-            UI.t('agent.saveConfirm', '保存笔记')
+            { kind: isDelete ? 'danger' : 'primary', icon: isDelete ? 'trash' : 'check', loading: busy[0], onClick: submit },
+            isDelete ? UI.t('agent.drafts.deleteConfirm', '确认删除') : UI.t('agent.saveConfirm', '保存笔记')
           )
         )
       },
       h(
         'div',
-        { className: 'kba-form' },
-        h(
-          UI.Field,
-          { label: '标题' },
-          h(UI.Input, { value: title[0], onChange: title[1], placeholder: '一句话说清这条笔记在讲什么' })
-        ),
-        h(
-          'div',
-          { className: 'kba-form-row' },
-          h(
-            UI.Field,
-            { label: '类型' },
-            h(UI.Select, {
-              value: type[0],
-              onChange: type[1],
-              options: [
-                { value: 'concept', label: '概念' },
-                { value: 'answer', label: '问答' },
-                { value: 'plan', label: '计划' },
-                { value: 'speculation', label: '推测' }
-              ]
-            })
-          ),
-          h(
-            UI.Field,
-            { label: '资料库' },
-            h(UI.Select, { value: collection[0] || '', onChange: collection[1], options: collOptions })
-          )
-        ),
-        h(
-          UI.Field,
-          { label: '标签', hint: '逗号分隔，最多 4 个' },
-          h(UI.Input, { value: tags[0], onChange: tags[1], placeholder: 'partimento, cadence' })
-        ),
-        h(
-          UI.Field,
-          { label: '正文', hint: bodyHint },
-          h(UI.Textarea, { value: text[0], onChange: text[1], rows: 12, placeholder: '把结论写清楚：现象、依据、可复核的引用' })
-        ),
+        { className: 'kba-form' + (inboxDraft ? ' kba-draft-form' : '') },
+        metaBits.length
+          ? h('div', { className: 'kba-draft-meta', style: { fontSize: 12, opacity: 0.72, marginBottom: 10 } }, metaBits.join(' · '))
+          : null,
+        isDelete
+          ? h(
+              'div',
+              { className: 'kba-draft-delete' },
+              h('p', null, UI.t('agent.drafts.deleteWarn', '删除会从知识库里移除这条笔记；这是草稿提案，只有你点「确认删除」后才会生效。')),
+              deleteTarget
+                ? h('p', { className: 'kba-draft-target', style: { fontFamily: 'monospace', fontSize: 13 } }, '目标：' + deleteTarget)
+                : null
+            )
+          : null,
+        isDelete
+          ? null
+          : h(
+              UI.Field,
+              { label: operation === 'append' ? '追加内容（整篇正文）' : '标题' },
+              h(UI.Input, { value: title[0], onChange: title[1], placeholder: operation === 'append' ? (noteIdLabel || '') : '一句话说清这条笔记在讲什么' })
+            ),
+        isDelete
+          ? null
+          : h(
+              'div',
+              { className: 'kba-form-row' },
+              h(
+                UI.Field,
+                { label: '类型' },
+                h(UI.Select, {
+                  value: type[0],
+                  onChange: type[1],
+                  options: [
+                    { value: 'concept', label: '概念' },
+                    { value: 'answer', label: '问答' },
+                    { value: 'plan', label: '计划' },
+                    { value: 'speculation', label: '推测' },
+                    { value: 'session', label: '会话记录' }
+                  ]
+                })
+              ),
+              h(
+                UI.Field,
+                { label: '资料库' },
+                h(UI.Select, { value: collection[0] || '', onChange: collection[1], options: collOptions })
+              )
+            ),
+        isDelete
+          ? null
+          : h(
+              UI.Field,
+              { label: '标签', hint: '逗号分隔，最多 4 个' },
+              h(UI.Input, { value: tags[0], onChange: tags[1], placeholder: 'partimento, cadence' })
+            ),
+        isDelete
+          ? null
+          : h(
+              UI.Field,
+              { label: operation === 'patch' ? '正文（不需要修改可留空）' : '正文', hint: bodyHint },
+              h(UI.Textarea, { value: text[0], onChange: text[1], rows: operation === 'delete' ? 2 : 12, placeholder: '把结论写清楚：现象、依据、可复核的引用' })
+            ),
         error[0] ? h(UI.ErrorBox, { error: { message: error[0] } }) : null
       )
     );
@@ -753,12 +955,452 @@ var KBAgentUI = (function () {
     );
   }
 
+  /** dock 右侧的「草稿 N」：Host agent / MCP 的待确认提案都收在这里。 */
+  function DraftButton(props) {
+    var p = props || {};
+    var total = Number(p.total) || 0;
+    var label = UI.t('agent.drafts.button', '草稿');
+    var aria = UI.tmpl(UI.t('agent.drafts.buttonAria', '本对话待确认草稿 {n} 份'), { n: total });
+    return h(
+      'button',
+      {
+        type: 'button',
+        className: 'kba-bar-act kba-draft-btn' + (p.active ? ' is-active' : '') + (total ? '' : ' is-empty'),
+        title: aria,
+        'aria-label': aria,
+        'aria-haspopup': 'dialog',
+        'aria-expanded': p.active ? 'true' : 'false',
+        onClick: p.onClick
+      },
+      h(UI.Icon, { name: 'note', size: 13 }),
+      h('span', { className: 'kba-bar-act-label' }, label),
+      h('b', { className: 'kba-jump-n' }, String(total))
+    );
+  }
+
+  /** dock 右侧的「学习」：显示 Host 学习绑定状态，点开可绑定/解除并跳学习面板。 */
+  function LearnButton(props) {
+    var p = props || {};
+    var bound = !!p.bound;
+    var label = UI.t('agent.learn.button', '学习');
+    var aria = bound
+      ? UI.t('agent.learn.boundAria', '已绑定学习线，查看学习状态')
+      : UI.t('agent.learn.unboundAria', '尚未绑定学习线');
+    return h(
+      'button',
+      {
+        type: 'button',
+        className: 'kba-bar-act kba-learn-btn' + (p.active ? ' is-active' : '') + (bound ? '' : ' is-empty'),
+        title: aria,
+        'aria-label': aria,
+        'aria-haspopup': 'dialog',
+        'aria-expanded': p.active ? 'true' : 'false',
+        onClick: p.onClick
+      },
+      h(UI.Icon, { name: 'line', size: 13 }),
+      h('span', { className: 'kba-bar-act-label' }, label),
+      h('b', { className: 'kba-jump-n' }, bound ? '●' : '—')
+    );
+  }
+
+  /** 学习绑定浮层：绑定/解除走 Host /learning/bind|unbind，状态复用 /session state 的 learning 字段。 */
+  function LearnPopover(props) {
+    var sessionId = props.sessionId;
+    var anchorEl = props.anchorEl;
+    var onClose = props.onClose;
+    var learning = props.learning || null;
+    var boxRef = React.useRef(null);
+    var lineRef = React.useState('');
+    var busyRef = React.useState(false);
+    var errorRef = React.useState(null);
+    var lineId = lineRef[0];
+    var busy = busyRef[0];
+    var error = errorRef[0];
+    useDismiss(boxRef, { current: anchorEl }, onClose);
+
+    var binding = null;
+    if (learning) {
+      var boundLine = learning.line_id || (learning.line && learning.line.line_id) || '';
+      if (boundLine) {
+        binding = {
+          lineId: boundLine,
+          source: learning.source || '',
+          status: learning.status || '',
+          currentConcept: learning.current_concept || null,
+          currentDomain: learning.current_domain || null,
+          progress: Array.isArray(learning.progress) ? learning.progress : [],
+          candidates: Array.isArray(learning.candidates) ? learning.candidates : []
+        };
+      } else if (learning.status === 'needs_choice' && Array.isArray(learning.candidates)) {
+        binding = { lineId: '', source: '', status: 'needs_choice', candidates: learning.candidates, progress: [] };
+      }
+    }
+
+    function bind(line) {
+      if (!line || busy) return;
+      busyRef[1](true);
+      errorRef[1](null);
+      API.req('POST', '/learning/bind', { session_id: sessionId, line_id: line }).then(
+        function () {
+          busyRef[1](false);
+          lineRef[1]('');
+          UI.notify('ok', '已绑定学习线：' + line);
+          loadState(sessionId);
+        },
+        function (err) {
+          busyRef[1](false);
+          errorRef[1]((err && err.message) || '绑定学习线失败');
+        }
+      );
+    }
+
+    function unbind() {
+      if (busy) return;
+      busyRef[1](true);
+      errorRef[1](null);
+      API.req('POST', '/learning/unbind', { session_id: sessionId }).then(
+        function () {
+          busyRef[1](false);
+          UI.notify('ok', '已解除学习线绑定');
+          loadState(sessionId);
+        },
+        function (err) {
+          busyRef[1](false);
+          errorRef[1]((err && err.message) || '解除绑定失败');
+        }
+      );
+    }
+
+    var body;
+    if (!binding) {
+      body = h(
+        'div',
+        { className: 'kba-pop-state is-empty' },
+        h(UI.Icon, { name: 'line', size: 18 }),
+        h(
+          'span',
+          null,
+          UI.t(
+            'agent.learn.empty',
+            '本会话还没有绑定学习线。输入学习线 ID 绑定后，面板与训练事件会续到同一条线。'
+          )
+        )
+      );
+    } else if (binding.lineId) {
+      body = h(
+        'div',
+        { className: 'kba-learn-body' },
+        h(
+          'div',
+          { className: 'kba-learn-row' },
+          h('span', { className: 'kba-learn-k' }, '学习线'),
+          h('code', null, binding.lineId)
+        ),
+        binding.status ? h('div', { className: 'kba-learn-row' }, h('span', { className: 'kba-learn-k' }, '状态'), h('span', null, binding.status)) : null,
+        binding.source ? h('div', { className: 'kba-learn-row' }, h('span', { className: 'kba-learn-k' }, '来源'), h('span', null, binding.source)) : null,
+        binding.currentDomain
+          ? h(
+              'div',
+              { className: 'kba-learn-row' },
+              h('span', { className: 'kba-learn-k' }, '当前域'),
+              h('span', null, binding.currentDomain.title || binding.currentDomain.domain_id || '')
+            )
+          : null,
+        binding.currentConcept
+          ? h(
+              'div',
+              { className: 'kba-learn-row' },
+              h('span', { className: 'kba-learn-k' }, '当前知识点'),
+              h('span', null, binding.currentConcept.title || binding.currentConcept.concept_id || '')
+            )
+          : null,
+        binding.progress.length
+          ? h(
+              'div',
+              { className: 'kba-learn-progress' },
+              binding.progress.slice(0, 3).map(function (row, i) {
+                return h(
+                  'div',
+                  { key: 'p-' + i, className: 'kba-learn-row' },
+                  h('span', { className: 'kba-learn-k' }, row.scope_key || row.scope_type || '进度'),
+                  h('span', null, String(Math.round(Number(row.effective_score || 0) * 100)) + '%')
+                );
+              })
+            )
+          : null,
+        h(
+          UI.Btn,
+          { size: 'sm', kind: 'ghost', loading: busy, onClick: unbind },
+          UI.t('agent.learn.unbind', '解除绑定')
+        )
+      );
+    } else {
+      body = h(
+        'div',
+        { className: 'kba-learn-body' },
+        h(
+          'div',
+          { className: 'kba-pop-state is-empty' },
+          h(UI.Icon, { name: 'line', size: 18 }),
+          h('span', null, '这条会话有多个候选学习线，请明确选一条（平台不替你挑）。')
+        ),
+        (binding.candidates || []).map(function (candidate, i) {
+          var id = candidate.line_id || (candidate.line && candidate.line.line_id) || '';
+          return h(
+            UI.Btn,
+            {
+              key: 'lc-' + i,
+              size: 'sm',
+              loading: busy,
+              disabled: !id,
+              onClick: function () {
+                bind(id);
+              }
+            },
+            id || '未知学习线'
+          );
+        })
+      );
+    }
+
+    return h(
+      'div',
+      {
+        className: 'kb-root kba-learn-pop',
+        ref: boxRef,
+        role: 'dialog',
+        'aria-label': UI.t('agent.learn.title', '学习绑定'),
+        style: overlayPosition(anchorEl, 380, 440)
+      },
+      h(
+        'div',
+        { className: 'kba-pop-head' },
+        h(
+          'div',
+          { className: 'kba-pop-title' },
+          h(UI.Icon, { name: 'line', size: 14 }),
+          h('span', null, UI.t('agent.learn.title', '学习绑定'))
+        ),
+        h(
+          UI.Btn,
+          { size: 'sm', kind: 'ghost', icon: 'refresh', onClick: function () { loadState(sessionId); } },
+          UI.t('agent.learn.refresh', '刷新')
+        )
+      ),
+      h('div', { className: 'kba-pop-body' }, body),
+      error ? h('div', { className: 'kba-pop-state is-error', role: 'alert' }, error) : null,
+      h(
+        'div',
+        { className: 'kba-learn-bind' },
+        h(UI.Input, {
+          value: lineId,
+          onChange: function (value) {
+            lineRef[1](value);
+          },
+          placeholder: '学习线 ID（line_…）'
+        }),
+        h(UI.Btn, { size: 'sm', kind: 'primary', loading: busy, disabled: !lineId, onClick: function () { bind(lineId); } }, '绑定')
+      ),
+      h(
+        'div',
+        { className: 'kba-pop-foot' },
+        h(
+          UI.Btn,
+          {
+            size: 'sm',
+            onClick: function () {
+              openPanel('learning');
+              onClose();
+            }
+          },
+          UI.t('agent.learn.open', '打开学习面板')
+        )
+      )
+    );
+  }
+
+  /** 待确认草稿列表：点一份 → 打开同一个 NoteDialog 预览/修改/确认。 */
+  function DraftPopover(props) {
+    var sessionId = props.sessionId;
+    var anchorEl = props.anchorEl;
+    var onClose = props.onClose;
+    var onPick = props.onPick;
+    var boxRef = React.useRef(null);
+    var aliveRef = React.useRef(true);
+    var rowsHook = React.useState([]);
+    var loadingHook = React.useState(true);
+    var errorHook = React.useState(null);
+    var openingHook = React.useState('');
+    var rows = rowsHook[0];
+    var loading = loadingHook[0];
+    var error = errorHook[0];
+    var opening = openingHook[0];
+
+    useDismiss(boxRef, { current: anchorEl }, onClose);
+
+    function load() {
+      if (!sessionId) return Promise.resolve(null);
+      return API.req('GET', '/note-drafts?session_id=' + encodeURIComponent(sessionId) + '&limit=50')
+        .then(function (res) {
+          if (!aliveRef.current) return null;
+          rowsHook[1]((res && res.drafts) || []);
+          loadingHook[1](false);
+          errorHook[1](null);
+          return res;
+        })
+        .catch(function (err) {
+          if (!aliveRef.current) return null;
+          loadingHook[1](false);
+          errorHook[1](err && err.message ? String(err.message) : String(err || ''));
+          return null;
+        });
+    }
+
+    React.useEffect(
+      function () {
+        aliveRef.current = true;
+        load();
+        return function () {
+          aliveRef.current = false;
+        };
+      },
+      [sessionId]
+    );
+
+    function open(row) {
+      if (!row || opening) return;
+      openingHook[1](row.draft_id);
+      errorHook[1](null);
+      API.req('GET', '/note-drafts/' + encodeURIComponent(row.draft_id) + '?session_id=' + encodeURIComponent(sessionId))
+        .then(function (draft) {
+          if (!aliveRef.current) return null;
+          if (!draft || !draft.draft_id) throw new Error('草稿已过期或被移除');
+          openingHook[1]('');
+          onPick(draft);
+          return null;
+        })
+        .catch(function (err) {
+          if (!aliveRef.current) return;
+          openingHook[1]('');
+          errorHook[1]((err && err.message) || '读取草稿失败');
+        });
+    }
+
+    var body = null;
+    if (loading && !rows.length) {
+      body = h('div', { className: 'kba-pop-state' }, h(UI.Loading, { text: UI.t('agent.drafts.loading', '正在读取待确认草稿…') }));
+    } else if (error && !rows.length) {
+      body = h(
+        'div',
+        { className: 'kba-pop-state is-error', role: 'alert' },
+        h(UI.Icon, { name: 'warn', size: 14 }),
+        h('span', null, UI.t('agent.drafts.loadFail', '草稿列表没能加载')),
+        h(
+          UI.Btn,
+          {
+            size: 'sm',
+            onClick: function () {
+              loadingHook[1](true);
+              errorHook[1](null);
+              load();
+            }
+          },
+          UI.t('reader.retry', '重试')
+        )
+      );
+    } else if (!rows.length) {
+      body = h(
+        'div',
+        { className: 'kba-pop-state is-empty' },
+        h(UI.Icon, { name: 'note', size: 18 }),
+        h(
+          'span',
+          null,
+          UI.t(
+            'agent.drafts.empty',
+            '本对话没有待确认草稿。Agent / MCP 想存笔记时会先放到这里，只有你点确认才会落库。'
+          )
+        )
+      );
+    } else {
+      body = h(
+        'div',
+        { className: 'kba-draft-list', style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+        rows.map(function (row) {
+          var op = DRAFT_OPERATION_LABEL[row.operation] || row.operation || '';
+          var origin = DRAFT_ORIGIN_LABEL[row.origin] || row.origin || '';
+          var preview = (row.payload && (row.payload.body_preview || row.payload.title)) || '';
+          var isDelete = row.operation === 'delete';
+          return h(
+            'div',
+            {
+              className: 'kba-draft-row',
+              key: row.draft_id,
+              'data-draft-id': row.draft_id,
+              style: { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid rgba(127,127,127,0.18)' }
+            },
+            h(
+              'div',
+              { className: 'kba-draft-row-main' },
+              h(
+                'div',
+                { className: 'kba-draft-row-head' },
+                h('b', null, op),
+                origin ? h('span', { className: 'kba-draft-origin' }, origin) : null,
+                isDelete ? h('span', { className: 'kba-draft-op is-danger' }, '删除') : null
+              ),
+              h('div', { className: 'kba-draft-row-preview', style: { fontSize: 12, opacity: 0.75, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 300 } }, preview || '（无标题预览）')
+            ),
+            h(
+              UI.Btn,
+              { size: 'sm', kind: isDelete ? 'danger' : 'default', loading: opening === row.draft_id, onClick: function () { open(row); } },
+              isDelete ? UI.t('agent.drafts.viewDelete', '确认删除') : UI.t('agent.drafts.view', '查看')
+            )
+          );
+        })
+      );
+    }
+
+    return h(
+      'div',
+      {
+        className: 'kb-root kba-draft-pop',
+        ref: boxRef,
+        role: 'dialog',
+        'aria-label': UI.tmpl(UI.t('agent.drafts.title', '待确认草稿 {n} 份'), { n: rows.length }),
+        style: overlayPosition(anchorEl, 440, 480)
+      },
+      h(
+        'div',
+        { className: 'kba-pop-head' },
+        h(
+          'div',
+          { className: 'kba-pop-title' },
+          h(UI.Icon, { name: 'note', size: 14 }),
+          h('span', null, UI.tmpl(UI.t('agent.drafts.title', '待确认草稿 {n} 份'), { n: rows.length }))
+        ),
+        h(
+          UI.Btn,
+          { size: 'sm', kind: 'ghost', icon: 'refresh', loading: loading, onClick: load, style: { marginLeft: 'auto' } },
+          UI.t('agent.drafts.refresh', '刷新')
+        )
+      ),
+      h('div', { className: 'kba-pop-body' }, body),
+      h(
+        'div',
+        { className: 'kba-pop-foot' },
+        h('span', { className: 'kba-draft-foot-hint' }, UI.t('agent.drafts.footHint', '只有点开并确认的那一份会写进正式库'))
+      )
+    );
+  }
+
   function DockBar(props) {
     var sessionId = props && props.sessionId;
     var state = useSessionState(sessionId);
     var dialog = React.useState(false);
+    var picked = React.useState(null);
     var scopeBusy = React.useState(false);
-    // 两个浮层互斥：同一时刻只开一个（null | 'search' | 'jumps'）。
+    // 四个浮层互斥：同一时刻只开一个（null | 'search' | 'jumps' | 'drafts' | 'learning'）。
     var panel = React.useState(null);
     var barRef = React.useRef(null);
     if (!sessionId) return null;
@@ -788,6 +1430,10 @@ var KBAgentUI = (function () {
     var dot = indexDot({ collection: col });
     var jumpsInfo = (state && state.jumps) || {};
     var jumpTotal = Number(jumpsInfo.total) || 0;
+    var draftsInfo = (state && state.drafts) || {};
+    var draftPending = Number(draftsInfo.pending) || 0;
+    var learning = (state && state.learning) || null;
+    var learningBound = !!(learning && (learning.line_id || (learning.line && learning.line.line_id)));
 
     function togglePanel(name) {
       panel[1](panel[0] === name ? null : name);
@@ -893,7 +1539,22 @@ var KBAgentUI = (function () {
             title: UI.t('agent.noteTitle', '把这次结论写成一条笔记'),
             onClick: function () {
               panel[1](null);
+              picked[1](null);
               dialog[1](true);
+            }
+          }),
+          h(DraftButton, {
+            total: draftPending,
+            active: panel[0] === 'drafts',
+            onClick: function () {
+              togglePanel('drafts');
+            }
+          }),
+          h(LearnButton, {
+            bound: learningBound,
+            active: panel[0] === 'learning',
+            onClick: function () {
+              togglePanel('learning');
             }
           })
         )
@@ -922,15 +1583,49 @@ var KBAgentUI = (function () {
             })
           )
         : null,
+      panel[0] === 'drafts'
+        ? portal(
+            h(DraftPopover, {
+              key: 'kba-draft-popover',
+              sessionId: sessionId,
+              anchorEl: barRef.current,
+              onClose: function () {
+                panel[1](null);
+              },
+              onPick: function (draft) {
+                panel[1](null);
+                picked[1](draft);
+                dialog[1](true);
+              }
+            })
+          )
+        : null,
+      panel[0] === 'learning'
+        ? portal(
+            h(LearnPopover, {
+              key: 'kba-learn-popover',
+              sessionId: sessionId,
+              anchorEl: barRef.current,
+              learning: learning,
+              onClose: function () {
+                panel[1](null);
+              }
+            })
+          )
+        : null,
       dialog[0]
         ? h(NoteDialog, {
+            key: picked[0] ? picked[0].draft_id : 'kba-note-new',
+            draft: picked[0],
             sessionId: sessionId,
             collection: cid,
             onClose: function () {
               dialog[1](false);
+              picked[1](null);
             },
             onDone: function () {
               dialog[1](false);
+              picked[1](null);
               loadState(sessionId);
             }
           })
@@ -1727,6 +2422,7 @@ var KBAgentUI = (function () {
       dialog[0]
         ? h(NoteDialog, {
             sessionId: sessionId,
+            messageId: props.messageId || props.message_id || props.assistantMessageId || '',
             onClose: function () {
               dialog[1](false);
             },
@@ -1745,7 +2441,10 @@ var KBAgentUI = (function () {
   function slotInject(value) {
     if (typeof value === 'string' && value) return { sessionId: value };
     if (value && typeof value === 'object' && typeof value.sessionId === 'string' && value.sessionId) {
-      return { sessionId: value.sessionId };
+      return {
+        sessionId: value.sessionId,
+        messageId: value.messageId || value.message_id || value.assistantMessageId || ''
+      };
     }
     return {};
   }

@@ -10,6 +10,7 @@ numpy 不可用或矩阵异常时自动退回本文件里的纯 Python 逐行点
 """
 
 import os
+import math
 import re
 import time
 
@@ -21,6 +22,9 @@ RECALL_LIMIT = 40
 RERANK_POOL = 24
 RERANK_TOPN = 8
 SNIPPET_LIMIT = 1200
+# bge 类归一化 embedding 的保守下限：只挡掉零/负和很弱的近邻，
+# 不把它当“相关/不相关”的语义真值。debug 中同时暴露原始最大值。
+VECTOR_MIN_SIMILARITY = 0.2
 
 # title/heading 加权：只放大 RRF 分数，rerank 成功时最终分数仍以 rerank 为准
 TITLE_BOOST = 1.25
@@ -227,7 +231,12 @@ def _channels(terms, trigram_ok):
     return fts, trgm, like
 
 
-def _filter_sql(alias, target, line):
+def _notes_in_scope(target, line):
+    """这次检索是否可能返回笔记（决定要不要 JOIN note 做生命周期过滤）。"""
+    return target in ("all", "notes") or line is not None
+
+
+def _filter_sql(alias, target, line, note_alias=None):
     where = []
     params = []
     if target in ("sources", "notes"):
@@ -237,6 +246,13 @@ def _filter_sql(alias, target, line):
         # line 只过滤 notes，sources 始终保留（plan §6.3）
         where.append("(%s.kind!='note' OR %s.line_id=?)" % (alias, alias))
         params.append(line)
+    if note_alias and _notes_in_scope(target, line):
+        # refuted/superseded/archived 的笔记默认不召回；note 表缺行按 active 处理。
+        where.append(
+            "(%s.kind!='note' OR COALESCE(%s.status,'active')"
+            " NOT IN ('refuted','superseded','archived'))"
+            % (alias, note_alias)
+        )
     return where, params
 
 
@@ -244,14 +260,19 @@ def _run_match(collection, table, terms, target, line, extra_where=None):
     if not terms:
         return []
     match = " OR ".join(_quote_match(term) for term in terms)
-    where, params = _filter_sql("d", target, line)
+    where, params = _filter_sql("d", target, line, note_alias="n")
     if extra_where:
         where.extend(extra_where)
+    note_join = (
+        " LEFT JOIN note n ON n.note_id=d.doc_id"
+        if _notes_in_scope(target, line)
+        else ""
+    )
     sql = (
         "SELECT c.id AS chunk_id, c.doc_id, c.page, c.heading, c.char_start,"
         " c.char_end, c.text, d.kind, d.slug, d.title, d.line_id, d.note_type"
         " FROM %s JOIN chunk c ON c.id = %s.rowid JOIN doc d ON d.doc_id = c.doc_id"
-        " WHERE %s MATCH ?" % (table, table, table)
+        "%s WHERE %s MATCH ?" % (table, table, note_join, table)
     )
     if where:
         sql += " AND " + " AND ".join(where)
@@ -268,17 +289,23 @@ def _run_match(collection, table, terms, target, line, extra_where=None):
 def _run_like(collection, terms, target, line):
     if not terms:
         return []
-    where, where_params = _filter_sql("d", target, line)
+    where, where_params = _filter_sql("d", target, line, note_alias="n")
     like_params = []
     clauses = []
     for term in terms:
         clauses.append("c.text LIKE ? ESCAPE '\\'")
         like_params.append(_like_pattern(term))
+    note_join = (
+        " LEFT JOIN note n ON n.note_id=d.doc_id"
+        if _notes_in_scope(target, line)
+        else ""
+    )
     sql = (
         "SELECT c.id AS chunk_id, c.doc_id, c.page, c.heading, c.char_start,"
         " c.char_end, c.text, d.kind, d.slug, d.title, d.line_id, d.note_type"
         " FROM chunk c JOIN doc d ON d.doc_id = c.doc_id"
-        " WHERE (" + " OR ".join(clauses) + ")"
+        + note_join
+        + " WHERE (" + " OR ".join(clauses) + ")"
     )
     if where:
         sql += " AND " + " AND ".join(where)
@@ -294,9 +321,14 @@ def _run_like(collection, terms, target, line):
     return [dict(row) for row in rows]
 
 
-def _vector_hits_python(collection, query_vector, dim):
-    """旧的逐行实现（numpy 不可用/矩阵异常时兜底）。返回 [(chunk_id, rank)]。"""
-    rows = collection.db.vec_rows(dim=dim)
+def _vector_hits_python(collection, query_vector, dim, target="all", line=None):
+    """逐行实现；带 scope 时也在 Top-N 前过滤。返回 (chunk_id, rank, dot)。"""
+    rows = collection.db.vec_rows(
+        dim=dim,
+        target=target,
+        line=line,
+        active_notes_only=_notes_in_scope(target, line),
+    )
     if not rows:
         return []
     scored = []
@@ -307,13 +339,29 @@ def _vector_hits_python(collection, query_vector, dim):
         dot = 0.0
         for left, right in zip(query_vector, vector):
             dot += left * right
-        scored.append((dot, chunk_id))
+        if math.isfinite(dot):
+            scored.append((dot, chunk_id))
     scored.sort(reverse=True)
-    return [(chunk_id, rank + 1) for rank, (_, chunk_id) in enumerate(scored[:RECALL_LIMIT])]
+    return [
+        (chunk_id, rank + 1, float(dot))
+        for rank, (dot, chunk_id) in enumerate(scored[:RECALL_LIMIT])
+    ]
 
 
-def _vector_hits(collection, query, provider, stats=None):
-    """返回 [(chunk_id, rank)]；无法计算时抛异常由调用方降级。"""
+def _vector_scope_ids(collection, target, line):
+    """scope 允许的 chunk_id；None 表示不用过滤（可直接用全表矩阵）。
+
+    库里没有笔记且只查资料时无需过滤，保持「一次矩阵点积」的快路径；
+    一旦涉及笔记或学习线，就必须先算出 allowed 集合，让 numpy 掩码和
+    Python 兜底都在 Top-N 之前完成过滤。
+    """
+    if line is None and target in ("all", "sources") and not collection.db.has_notes():
+        return None
+    return collection.db.chunk_ids_for_scope(target=target, line=line)
+
+
+def _vector_hits(collection, query, provider, stats=None, target="all", line=None):
+    """返回 [(chunk_id, rank, dot)]；无法计算时抛异常由调用方降级。"""
     emb = collection.embedding or {}
     model = emb.get("model") or embed_mod.DEFAULT_EMBED_MODEL
     dim = int(emb.get("dim") or embed_mod.DEFAULT_EMBED_DIM)
@@ -324,10 +372,20 @@ def _vector_hits(collection, query, provider, stats=None):
     if stats is not None:
         stats["embed_ms"] = round((time.perf_counter() - started) * 1000, 1)
     started = time.perf_counter()
+    # vector_math 的矩阵是全表的，缓存键不含 target/line；scope 过滤通过
+    # allowed_ids 掩码在打分后、Top-N 之前完成，既不泄露其它资料/学习线，
+    # 也不会让库外的高分向量挤掉真正的候选。
+    allowed = _vector_scope_ids(collection, target, line)
     if vector_math.available():
         try:
             hits = vector_math.top_hits(
-                collection, query_vector, dim, RECALL_LIMIT, stats=stats
+                collection,
+                query_vector,
+                dim,
+                RECALL_LIMIT,
+                stats=stats,
+                allowed_ids=allowed,
+                with_scores=True,
             )
         except Exception:
             # numpy 路径的任何问题都不影响检索：记录后走旧实现
@@ -336,9 +394,10 @@ def _vector_hits(collection, query, provider, stats=None):
         else:
             if stats is not None:
                 stats["numpy"] = "ok"
+                stats["scope"] = "filtered" if allowed is not None else "all"
                 stats["vector_ms"] = round((time.perf_counter() - started) * 1000, 1)
             return hits
-    hits = _vector_hits_python(collection, query_vector, dim)
+    hits = _vector_hits_python(collection, query_vector, dim, target=target, line=line)
     if stats is not None:
         if stats.get("numpy") != "fallback":
             stats["numpy"] = "off"
@@ -451,7 +510,7 @@ def search(
     status = collection.index_status()
     if status != "ok":
         degraded.append("stale_index")
-    if status == "missing" or not terms:
+    if status == "missing" or (not terms and mode == "keyword"):
         degraded.append("no_match")
         return _envelope(query, collection, degraded, started, [], debug, debug_info)
 
@@ -466,11 +525,12 @@ def search(
     }
 
     pools = []
-    pools.append(_run_match(collection, "chunk_fts", fts_terms, target, line))
-    pools.append(_run_match(collection, "chunk_trgm", trgm_terms, target, line))
-    if not trigram_ok:
-        like_terms = list({*like_terms, *trgm_terms, *fts_terms})
-    pools.append(_run_like(collection, like_terms, target, line))
+    if mode != "vector" and terms:
+        pools.append(_run_match(collection, "chunk_fts", fts_terms, target, line))
+        pools.append(_run_match(collection, "chunk_trgm", trgm_terms, target, line))
+        if not trigram_ok:
+            like_terms = list({*like_terms, *trgm_terms, *fts_terms})
+        pools.append(_run_like(collection, like_terms, target, line))
 
     scores = {}
     rows = {}
@@ -490,15 +550,31 @@ def search(
         else:
             try:
                 vector_stats = {} if debug else None
-                hits = _vector_hits(collection, query, provider, stats=vector_stats)
+                hits = _vector_hits(
+                    collection, query, provider, stats=vector_stats, target=target, line=line
+                )
             except Exception:
                 degraded.append("no-embedding")
             else:
                 if debug:
                     debug_info["vector"] = vector_stats
+                raw_count = len(hits)
+                max_similarity = max((item[2] for item in hits), default=None)
+                hits = [item for item in hits if item[2] >= VECTOR_MIN_SIMILARITY]
+                if debug:
+                    vector_stats.update(
+                        {
+                            "candidates": raw_count,
+                            "eligible": len(hits),
+                            "min_similarity": VECTOR_MIN_SIMILARITY,
+                            "max_similarity": max_similarity,
+                        }
+                    )
                 if not hits:
-                    degraded.append("no-embedding")
-                for rank, (chunk_id, _position) in enumerate(hits, start=1):
+                    degraded.append(
+                        "vector_below_threshold" if raw_count else "vector_no_match"
+                    )
+                for rank, (chunk_id, _position, _similarity) in enumerate(hits, start=1):
                     scores[chunk_id] = scores.get(chunk_id, 0.0) + 1.0 / (RRF_K + rank)
                     if chunk_id not in rows:
                         fetched = collection.db.chunk(chunk_id)
@@ -547,7 +623,15 @@ def search(
     top = None
     reranked_count = 0
     pool_truncated = len(deduped) >= RERANK_POOL
-    if mode != "keyword" and provider is not None and provider.has_key and status == "ok":
+    rerank_config = collection.rerank or {}
+    rerank_enabled = bool(rerank_config.get("enabled", True))
+    if (
+        mode != "keyword"
+        and rerank_enabled
+        and provider is not None
+        and provider.has_key
+        and status == "ok"
+    ):
         documents = []
         for _chunk_id, _score, row in deduped:
             text = (row.get("heading") or "") + "\n" + (row.get("text") or "")
@@ -560,7 +644,8 @@ def search(
                 query,
                 documents,
                 top_n=top_n,
-                base_url=(collection.rerank or {}).get("base_url"),
+                model=rerank_config.get("model") or embed_mod.DEFAULT_RERANK_MODEL,
+                base_url=rerank_config.get("base_url"),
             )
             if reranked:
                 top = [

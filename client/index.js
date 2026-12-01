@@ -1,12 +1,12 @@
 /* 由 scripts/build-client.mjs 生成，请勿直接编辑。
  * 源文件：client/src/*.js + client/src/*.css + locale/*.json
- * 生成时间：2026-11-30 14:41:35
+ * 生成时间：2026-12-01 21:56:18
  */
 window.__ModuleLoader__.load({
   id: '@local/dsh-knowledge-butler',
   factory: function (require) {
     var React = require('react');
-    var __KB_CSS__ = "/* ---- 20-common.css ---- */\n/* 知识管家 · 共享样式\n * 颜色一律走 DSH 设计变量（--dsw-alias-*），第二个参数是浅色兜底；\n * 深色模式由宿主替换变量值，插件内不写 prefers-color-scheme。\n */\n\n/* 变量定义在 .kb-root 与 .kb-portal 上：弹窗/toast 会被 portal 到 document.body，\n * 落在 .kb-root 之外，不共用这一份就会「白底白字」（P16 面 B 保存按钮事故）。 */\n.kb-root,\n.kb-portal {\n  --kb-fg: var(--dsw-alias-label-primary, #1a1a1a);\n  --kb-fg-2: var(--dsw-alias-label-secondary, #4d4d4d);\n  --kb-fg-3: var(--dsw-alias-label-tertiary, #808080);\n  --kb-bg: var(--dsw-alias-bg-base, #ffffff);\n  --kb-bg-1: var(--dsw-alias-bg-layer-1, #ffffff);\n  --kb-bg-2: var(--dsw-alias-bg-layer-2, #f5f5f5);\n  --kb-bg-3: var(--dsw-alias-bg-layer-3, #f0f0f0);\n  --kb-border: var(--dsw-alias-border-l1, #e6e6e6);\n  --kb-border-2: var(--dsw-alias-border-l2, #d9d9d9);\n  --kb-brand: var(--dsw-alias-brand-primary, #1476ff);\n  --kb-hover: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04));\n  --kb-danger: var(--dsw-alias-state-error-primary, #e02128);\n  --kb-success: var(--dsw-alias-state-success-primary, #0d9458);\n  --kb-warn: var(--dsw-alias-state-warn-primary, #ff7500);\n  --kb-code-bg: var(--dsw-alias-markdown-code-block, var(--kb-bg-2));\n  --kb-inline-code: var(--dsw-alias-markdown-inline-code, var(--kb-bg-2));\n  --kb-radius: 12px;\n  --kb-radius-sm: 8px;\n  --kb-gap: 16px;\n}\n.kb-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  color: var(--kb-fg);\n  background: var(--kb-bg);\n  font-size: 13px;\n  line-height: 1.6;\n  box-sizing: border-box;\n}\n.kb-portal {\n  color: var(--kb-fg);\n  font-size: 13px;\n  line-height: 1.6;\n  box-sizing: border-box;\n}\n.kb-root *,\n.kb-root *::before,\n.kb-root *::after,\n.kb-portal *,\n.kb-portal *::before,\n.kb-portal *::after {\n  box-sizing: border-box;\n}\n\n/* ---------- 按钮 ---------- */\n.kb-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 30px;\n  padding: 0 12px;\n  border-radius: var(--kb-radius-sm);\n  border: 1px solid var(--kb-border-2);\n  background: transparent;\n  color: var(--kb-fg);\n  font-size: 13px;\n  font-family: inherit;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;\n}\n.kb-btn:hover:not(:disabled) {\n  background: var(--kb-hover);\n}\n.kb-btn:disabled {\n  opacity: 0.5;\n  cursor: not-allowed;\n}\n.kb-btn-primary {\n  background: var(--kb-brand);\n  border-color: var(--kb-brand);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n}\n.kb-btn-primary:hover:not(:disabled) {\n  filter: brightness(1.06);\n  background: var(--kb-brand);\n}\n.kb-btn-danger {\n  border-color: var(--kb-danger);\n  color: var(--kb-danger);\n}\n.kb-btn-ghost {\n  border-color: transparent;\n  padding: 0 8px;\n}\n.kb-btn-sm {\n  height: 24px;\n  padding: 0 8px;\n  font-size: 12px;\n}\n.kb-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 26px;\n  height: 26px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--kb-fg-2);\n  cursor: pointer;\n  padding: 0;\n}\n.kb-icon-btn:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kb-icon {\n  flex: none;\n  display: block;\n}\n\n/* ---------- 表单 ---------- */\n.kb-input,\n.kb-textarea,\n.kb-select {\n  width: 100%;\n  border: 1px solid var(--kb-border-2);\n  border-radius: var(--kb-radius-sm);\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  font-family: inherit;\n  font-size: 13px;\n  padding: 0 10px;\n  height: 30px;\n  outline: none;\n  transition: border-color 0.12s ease;\n}\n.kb-textarea {\n  height: auto;\n  padding: 8px 10px;\n  line-height: 1.65;\n  resize: vertical;\n  font-family: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);\n  font-size: 12.5px;\n}\n.kb-input:focus,\n.kb-textarea:focus,\n.kb-select:focus {\n  border-color: var(--kb-brand);\n}\n.kb-input::placeholder,\n.kb-textarea::placeholder {\n  color: var(--kb-fg-3);\n}\n.kb-select {\n  cursor: pointer;\n}\n.kb-field {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  margin-bottom: 14px;\n}\n.kb-field-label {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  font-size: 12.5px;\n  color: var(--kb-fg-2);\n  font-weight: 500;\n}\n.kb-field-hint {\n  color: var(--kb-fg-3);\n  font-weight: 400;\n  font-size: 12px;\n}\n.kb-req {\n  color: var(--kb-danger);\n}\n.kb-field-error {\n  color: var(--kb-danger);\n  font-size: 12px;\n}\n.kb-switch {\n  width: 34px;\n  height: 20px;\n  border-radius: 10px;\n  border: 1px solid var(--kb-border-2);\n  background: var(--kb-bg-3);\n  padding: 0;\n  position: relative;\n  cursor: pointer;\n}\n.kb-switch-on {\n  background: var(--kb-brand);\n  border-color: var(--kb-brand);\n}\n.kb-switch-dot {\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 14px;\n  height: 14px;\n  border-radius: 50%;\n  background: var(--kb-bg-1);\n  transition: transform 0.15s ease;\n}\n.kb-switch-on .kb-switch-dot {\n  transform: translateX(14px);\n}\n\n/* ---------- 容器 ---------- */\n.kb-card {\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  background: var(--kb-bg-1);\n  margin-bottom: var(--kb-gap);\n  overflow: hidden;\n}\n.kb-card-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kb-border);\n  flex-wrap: wrap;\n}\n.kb-card-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  color: var(--kb-fg);\n}\n.kb-card-desc {\n  color: var(--kb-fg-3);\n  font-size: 12px;\n}\n.kb-card-extra {\n  margin-left: auto;\n  display: flex;\n  gap: 8px;\n  align-items: center;\n}\n.kb-card-body {\n  padding: 16px;\n}\n.kb-card-dense .kb-card-body {\n  padding: 0;\n}\n.kb-section {\n  margin-bottom: 22px;\n}\n.kb-section-head {\n  display: flex;\n  align-items: flex-end;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 12px;\n}\n.kb-section-title {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 600;\n}\n.kb-section-desc {\n  margin: 2px 0 0;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n}\n.kb-section-actions {\n  display: flex;\n  gap: 8px;\n}\n\n/* ---------- 状态 ---------- */\n.kb-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  padding: 44px 24px;\n  color: var(--kb-fg-3);\n  text-align: center;\n}\n.kb-empty-title {\n  font-size: 13px;\n  color: var(--kb-fg-2);\n}\n.kb-empty-desc {\n  font-size: 12px;\n  max-width: 420px;\n}\n.kb-loading {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  color: var(--kb-fg-3);\n  padding: 18px 4px;\n  font-size: 12.5px;\n}\n.kb-spin {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  border: 1.6px solid var(--kb-border-2);\n  border-top-color: var(--kb-brand);\n  display: inline-block;\n  animation: kb-spin 0.7s linear infinite;\n  flex: none;\n}\n@keyframes kb-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n.kb-error {\n  display: flex;\n  align-items: flex-start;\n  gap: 10px;\n  border: 1px solid var(--kb-danger);\n  border-radius: var(--kb-radius-sm);\n  padding: 10px 12px;\n  color: var(--kb-fg);\n  background: var(--kb-bg-1);\n  margin-bottom: 12px;\n}\n.kb-error .kb-icon {\n  color: var(--kb-danger);\n  margin-top: 2px;\n}\n.kb-error-body {\n  flex: 1;\n  min-width: 0;\n}\n.kb-error-msg {\n  font-size: 12.5px;\n}\n.kb-error-code {\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n  margin-top: 2px;\n}\n.kb-dot-wrap {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kb-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: var(--kb-fg-3);\n}\n.kb-dot-ready {\n  background: var(--kb-success);\n}\n.kb-dot-degraded,\n.kb-dot-stale {\n  background: var(--kb-warn);\n}\n.kb-dot-down,\n.kb-dot-error {\n  background: var(--kb-danger);\n}\n\n/* ---------- 标签 / 键值 / 页签 ---------- */\n.kb-tag {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border-radius: 4px;\n  background: var(--kb-bg-3);\n  color: var(--kb-fg-2);\n  font-size: 11.5px;\n  white-space: nowrap;\n}\n.kb-tag-brand {\n  background: transparent;\n  color: var(--kb-brand);\n  border: 1px solid var(--kb-brand);\n}\n.kb-tag-warn {\n  color: var(--kb-warn);\n  border: 1px solid var(--kb-warn);\n  background: transparent;\n}\n.kb-tag-err {\n  color: var(--kb-danger);\n  border: 1px solid var(--kb-danger);\n  background: transparent;\n}\n.kb-kv {\n  margin: 0;\n  display: grid;\n  grid-template-columns: minmax(88px, max-content) 1fr;\n  gap: 6px 14px;\n  font-size: 12.5px;\n}\n.kb-kv-row {\n  display: contents;\n}\n.kb-kv dt {\n  color: var(--kb-fg-3);\n  white-space: nowrap;\n}\n.kb-kv dd {\n  margin: 0;\n  color: var(--kb-fg);\n  min-width: 0;\n  word-break: break-word;\n}\n.kb-tabs {\n  display: flex;\n  gap: 2px;\n  border-bottom: 1px solid var(--kb-border);\n  margin-bottom: 14px;\n  overflow-x: auto;\n}\n.kb-tab {\n  border: none;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-family: inherit;\n  font-size: 13px;\n  padding: 8px 12px;\n  cursor: pointer;\n  border-bottom: 2px solid transparent;\n  white-space: nowrap;\n}\n.kb-tab:hover {\n  color: var(--kb-fg);\n}\n.kb-tab-active {\n  color: var(--kb-brand);\n  border-bottom-color: var(--kb-brand);\n}\n.kb-tab-count {\n  margin-left: 5px;\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 弹层 ---------- */\n.kb-modal-mask {\n  position: fixed;\n  inset: 0;\n  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.4));\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 9000;\n  padding: 24px;\n}\n.kb-modal {\n  max-width: 92vw;\n  max-height: 86vh;\n  display: flex;\n  flex-direction: column;\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);\n}\n.kb-modal-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-modal-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  flex: 1;\n}\n.kb-modal-body {\n  padding: 16px;\n  overflow: auto;\n}\n.kb-modal-foot {\n  padding: 12px 16px;\n  border-top: 1px solid var(--kb-border);\n}\n.kb-modal-actions {\n  display: flex;\n  justify-content: flex-end;\n  gap: 8px;\n}\n.kb-confirm-desc {\n  color: var(--kb-fg-2);\n  font-size: 13px;\n  line-height: 1.7;\n}\n\n/* ---------- toast ---------- */\n.kb-toast-host {\n  position: fixed;\n  right: 20px;\n  bottom: 20px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  z-index: 9500;\n  pointer-events: none;\n}\n.kb-toast {\n  max-width: 380px;\n  padding: 9px 14px;\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--dsw-alias-bg-elevated, #2b2b2b);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n  font-size: 12.5px;\n  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);\n  opacity: 1;\n  transform: translateY(0);\n  transition: opacity 0.22s ease, transform 0.22s ease;\n}\n.kb-toast-err {\n  background: var(--dsw-alias-state-error-primary, #e02128);\n}\n.kb-toast-out {\n  opacity: 0;\n  transform: translateY(6px);\n}\n\n/* ---------- Markdown 阅读区（对齐 GitHub 排版） ---------- */\n.kb-md {\n  color: var(--kb-fg);\n  font-size: 14px;\n  line-height: 1.75;\n  word-wrap: break-word;\n  max-width: 100%;\n  overflow-wrap: break-word;\n}\n.kb-md > *:first-child {\n  margin-top: 0;\n}\n.kb-md > *:last-child {\n  margin-bottom: 0;\n}\n.kb-md h1,\n.kb-md h2,\n.kb-md h3,\n.kb-md h4,\n.kb-md h5,\n.kb-md h6 {\n  margin: 1.4em 0 0.6em;\n  font-weight: 600;\n  line-height: 1.35;\n  scroll-margin-top: 60px;\n}\n.kb-md h1 {\n  font-size: 1.7em;\n  padding-bottom: 0.25em;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-md h2 {\n  font-size: 1.4em;\n  padding-bottom: 0.22em;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-md h3 {\n  font-size: 1.18em;\n}\n.kb-md h4 {\n  font-size: 1.02em;\n}\n.kb-md h5,\n.kb-md h6 {\n  font-size: 0.95em;\n  color: var(--kb-fg-2);\n}\n.kb-md p {\n  margin: 0.75em 0;\n}\n.kb-md a {\n  color: var(--dsw-alias-link, var(--kb-brand));\n  text-decoration: none;\n}\n.kb-md a:hover {\n  text-decoration: underline;\n}\n.kb-md strong {\n  font-weight: 600;\n}\n.kb-md ul,\n.kb-md ol {\n  margin: 0.7em 0;\n  padding-left: 1.6em;\n}\n.kb-md li {\n  margin: 0.24em 0;\n}\n.kb-md li > ul,\n.kb-md li > ol {\n  margin: 0.2em 0;\n}\n.kb-md li.task-list-item {\n  list-style: none;\n  margin-left: -1.35em;\n}\n.kb-md li.task-list-item input {\n  margin-right: 6px;\n  vertical-align: middle;\n  accent-color: var(--kb-brand);\n  width: 13px;\n  height: 13px;\n}\n.kb-md ul.contains-task-list,\n.kb-md ol.contains-task-list {\n  list-style: none;\n  padding-left: 1.1em;\n}\n.kb-md blockquote {\n  margin: 0.8em 0;\n  padding: 0.1em 1em;\n  color: var(--kb-fg-2);\n  border-left: 3px solid var(--kb-border-2);\n  background: transparent;\n}\n.kb-md code {\n  font-family: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);\n  font-size: 0.86em;\n  background: var(--kb-inline-code);\n  padding: 0.15em 0.36em;\n  border-radius: 4px;\n}\n.kb-md pre {\n  margin: 0.9em 0;\n  padding: 12px 14px;\n  background: var(--kb-code-bg);\n  border-radius: var(--kb-radius-sm);\n  overflow-x: auto;\n  line-height: 1.55;\n}\n.kb-md pre code {\n  background: transparent;\n  padding: 0;\n  font-size: 12.5px;\n  border-radius: 0;\n}\n.kb-md table {\n  display: block;\n  width: max-content;\n  max-width: 100%;\n  overflow: auto;\n  border-collapse: collapse;\n  margin: 0.9em 0;\n  font-size: 13px;\n}\n.kb-md th,\n.kb-md td {\n  border: 1px solid var(--kb-border-2);\n  padding: 6px 11px;\n}\n.kb-md th {\n  background: var(--kb-bg-2);\n  font-weight: 600;\n}\n.kb-md tr:nth-child(2n) td {\n  background: var(--kb-bg-2);\n}\n.kb-md hr {\n  height: 1px;\n  border: 0;\n  background: var(--kb-border);\n  margin: 1.6em 0;\n}\n.kb-md img {\n  max-width: 100%;\n  border-radius: 6px;\n}\n.kb-md .kb-cite {\n  display: inline-flex;\n  align-items: center;\n  height: 18px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--kb-border-2);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 11.5px;\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  vertical-align: 1px;\n  text-decoration: none;\n  cursor: pointer;\n}\n.kb-md .kb-cite:hover {\n  color: var(--kb-brand);\n  border-color: var(--kb-brand);\n  text-decoration: none;\n}\n.kb-md .kb-pagemark {\n  display: inline-block;\n  font-size: 10.5px;\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  color: var(--kb-fg-3);\n  border: 1px dashed var(--kb-border-2);\n  border-radius: 4px;\n  padding: 0 4px;\n  margin: 0 2px;\n  vertical-align: 1px;\n  user-select: none;\n}\n.kb-md .kb-footnote {\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n\n/* ---- 30-data.css ---- */\n/* 30-data.css —— 资料 / 笔记 / 学习线 / 搜索 视图布局\n * 只负责布局与卡片样式；Markdown 排版由 20-common.css 的 .kb-md 提供。\n * 所有颜色都走 CSS 变量并带 fallback，深色模式随 DSH 变量自动切换。\n */\n\n.kbx {\n  --kbx-fg: var(--kb-fg, var(--dsw-alias-label-primary, #1a1a1a));\n  --kbx-fg-2: var(--kb-fg-2, var(--dsw-alias-label-secondary, #4d4d4d));\n  --kbx-fg-3: var(--kb-fg-3, var(--dsw-alias-label-tertiary, #808080));\n  --kbx-bg-1: var(--kb-bg-1, var(--dsw-alias-bg-layer-1, #ffffff));\n  --kbx-bg-2: var(--kb-bg-2, var(--dsw-alias-bg-layer-2, #f5f5f5));\n  --kbx-bg-3: var(--kb-bg-3, var(--dsw-alias-bg-layer-3, #ededed));\n  --kbx-border: var(--kb-border, var(--dsw-alias-border-l1, #e6e6e6));\n  --kbx-border-2: var(--kb-border-2, var(--dsw-alias-border-l2, #d9d9d9));\n  --kbx-brand: var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n  --kbx-danger: var(--kb-danger, var(--dsw-alias-state-error-primary, #e02128));\n  --kbx-success: var(--kb-success, var(--dsw-alias-state-success-primary, #0d9458));\n  --kbx-warn: var(--kb-warn, var(--dsw-alias-state-warn-primary, #ff7500));\n  --kbx-hover: var(--kb-hover, rgba(0, 0, 0, 0.045));\n  --kbx-mono: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace);\n\n  min-width: 0;\n  font-size: 13px;\n  line-height: 1.6;\n  color: var(--kbx-fg);\n  overflow-x: hidden;\n}\n\n.kbx *,\n.kbx *::before,\n.kbx *::after {\n  box-sizing: border-box;\n}\n\n/* 四个视图的根容器，统一允许收缩，避免窄屏把父级撑宽 */\n.kbx-sources,\n.kbx-notes,\n.kbx-lines,\n.kbx-search,\n.kbx-pending {\n  min-width: 0;\n}\n\n/* ---------- 工具条 ---------- */\n\n.kbx-toolbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 12px;\n}\n\n.kbx-tool {\n  flex: 1 1 170px;\n  min-width: 140px;\n}\n\n.kbx-tool-narrow {\n  flex: 0 0 136px;\n}\n\n.kbx-toolbar-plain {\n  align-items: flex-start;\n}\n\n.kbx-toolbar-title {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n.kbx-title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n  line-height: 1.4;\n}\n\n.kbx-toolbar-title .kbx-muted {\n  font-size: 12px;\n}\n\n.kbx-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-toolbar .kb-input,\n.kbx-toolbar .kb-select {\n  height: 30px;\n}\n\n.kbx-spacer {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n.kbx-muted {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-mono {\n  font-family: var(--kbx-mono);\n  font-size: 11.5px;\n}\n\n.kbx-pad {\n  padding: 12px 4px;\n}\n\n.kbx-hint {\n  margin: 8px 0 0;\n  padding: 8px 10px;\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n  line-height: 1.6;\n}\n\n.kbx-hint-list {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  margin: 0 0 10px;\n  padding: 0;\n  font-size: 12px;\n}\n\n/* ---------- 上传 ---------- */\n\n.kbx-drop {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  margin-bottom: 12px;\n  padding: 12px 14px;\n  border: 1px dashed var(--kbx-border-2);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-drop-active {\n  border-color: var(--kbx-brand);\n  background: var(--kbx-hover);\n}\n\n.kbx-drop-icon {\n  display: flex;\n  flex: none;\n  color: var(--kbx-brand);\n}\n\n.kbx-drop-text {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-size: 12.5px;\n  line-height: 1.5;\n}\n\n.kbx-drop-text .kbx-muted {\n  font-size: 11.5px;\n}\n\n.kbx-uploads {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-bottom: 12px;\n}\n\n.kbx-upload {\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-upload-main {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  font-size: 12.5px;\n}\n\n.kbx-upload-name {\n  min-width: 0;\n  max-width: 100%;\n  overflow: hidden;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-upload-state {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-upload-state.is-err {\n  color: var(--kbx-danger);\n}\n\n.kbx-upload-state.is-warn {\n  color: var(--kbx-warn);\n}\n\n.kbx-upload-error {\n  margin-top: 4px;\n  color: var(--kbx-danger);\n  font-size: 12px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-upload-actions {\n  display: flex;\n  gap: 8px;\n  margin-top: 6px;\n}\n\n.kbx-progress {\n  height: 5px;\n  margin-top: 8px;\n  overflow: hidden;\n  border-radius: 3px;\n  background: var(--kbx-bg-3);\n}\n\n.kbx-progress-bar {\n  height: 100%;\n  border-radius: 3px;\n  background: var(--kbx-brand);\n  transition: width 0.2s ease;\n}\n\n.kbx-progress-bar.is-done {\n  background: var(--kbx-success);\n}\n\n.kbx-progress-bar.is-warn {\n  background: var(--kbx-warn);\n}\n\n.kbx-progress-bar-indet {\n  width: 35%;\n  animation: kbx-indet 1.1s ease-in-out infinite;\n}\n\n@keyframes kbx-indet {\n  0% {\n    transform: translateX(-100%);\n  }\n  100% {\n    transform: translateX(300%);\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .kbx-progress-bar-indet {\n    width: 100%;\n    opacity: 0.5;\n    animation: none;\n  }\n}\n\n/* ---------- 左右分栏 ---------- */\n\n.kbx-split {\n  display: grid;\n  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);\n  gap: 16px;\n  align-items: start;\n}\n\n.kbx-notes .kbx-split {\n  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);\n}\n\n.kbx-pane {\n  min-width: 0;\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-listpane {\n  display: flex;\n  flex-direction: column;\n}\n\n.kbx-list {\n  max-height: 62vh;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.kbx-reader {\n  min-height: 240px;\n}\n\n.kbx-reader-inner,\n.kbx-note,\n.kbx-note-edit,\n.kbx-line-detail {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kbx-line-detail {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n/* ---------- 列表行 ---------- */\n\n.kbx-row {\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-row:last-child {\n  border-bottom: none;\n}\n\n.kbx-row:hover {\n  background: var(--kbx-hover);\n}\n\n.kbx-row:focus-visible {\n  box-shadow: inset 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-row-active {\n  background: var(--kbx-hover);\n  box-shadow: inset 3px 0 0 var(--kbx-brand);\n}\n\n.kbx-row-top {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n}\n\n.kbx-row-title {\n  display: -webkit-box;\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  font-weight: 600;\n  font-size: 13px;\n  line-height: 1.45;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n}\n\n.kbx-row-actions {\n  flex: none;\n  opacity: 0;\n  transition: opacity 0.12s ease;\n}\n\n.kbx-row:hover .kbx-row-actions,\n.kbx-row:focus-within .kbx-row-actions,\n.kbx-row-active .kbx-row-actions {\n  opacity: 1;\n}\n\n.kbx-row-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 8px;\n  margin-top: 4px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-row-time {\n  margin-left: auto;\n}\n\n.kbx-row-tags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  margin-top: 6px;\n}\n\n/* ---------- 阅读器 ---------- */\n\n.kbx-reader-head {\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kbx-border);\n  background: var(--kbx-bg-1);\n}\n\n.kbx-reader-top {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n.kbx-reader-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 15px;\n  line-height: 1.45;\n  overflow-wrap: anywhere;\n}\n\n.kbx-meta-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 10px;\n  margin-top: 8px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-meta-chip {\n  display: inline-flex;\n  align-items: center;\n  height: 20px;\n  padding: 0 6px;\n  overflow: hidden;\n  border-radius: 4px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-page-jump {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  margin-left: auto;\n}\n\n.kbx-page-jump .kb-input {\n  width: 72px;\n  height: 24px;\n  padding: 0 6px;\n  font-size: 12px;\n}\n\n.kbx-page-jump .kbx-page-input {\n  width: 72px;\n  height: 24px;\n}\n\n.kbx-page-jump .kb-btn {\n  height: 24px;\n}\n\n.kbx-page-jump .kbx-muted {\n  font-size: 11.5px;\n  white-space: nowrap;\n}\n\n.kbx-reader-body {\n  min-width: 0;\n  max-height: 62vh;\n  padding: 16px 20px 24px;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n/* 阅读行宽：GitHub 风格正文最大宽度，但不改 .kb-md 自身排版 */\n.kbx-reader-body .kb-md {\n  max-width: 860px;\n}\n\n.kbx-reader-body .kb-md > :first-child {\n  margin-top: 0;\n}\n\n.kbx-reader-body .kb-md > :last-child {\n  margin-bottom: 0;\n}\n\n/* ---------- 引用 chip ---------- */\n\n.kbx-chip-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n  font-size: 12px;\n}\n\n.kbx-cite-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  max-width: 100%;\n  height: 22px;\n  padding: 0 7px;\n  overflow: hidden;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 4px;\n  background: transparent;\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.kbx-cite-chip:hover {\n  border-color: var(--kbx-brand);\n  color: var(--kbx-brand);\n}\n\n/* ---------- 笔记编辑 ---------- */\n\n.kbx-note-edit .kb-tabs {\n  padding: 0 16px;\n  border-bottom: 1px solid var(--kbx-border);\n}\n\n.kbx-editor {\n  min-height: 46vh;\n}\n\n.kbx-preview {\n  padding: 4px 0 12px;\n}\n\n.kbx-form-row {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 0 12px;\n}\n\n.kbx-form-actions {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  margin-top: 8px;\n}\n\n.kbx-new-note {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kbx-alert {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  margin: 10px 0;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 8px;\n  background: var(--kbx-bg-1);\n  font-size: 12.5px;\n  line-height: 1.6;\n}\n\n.kbx-alert-danger {\n  border-color: var(--kbx-danger);\n}\n\n.kbx-alert-body {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.kbx-line-detail > .kbx-alert,\n.kbx-reader-inner > .kbx-alert {\n  margin: 12px 16px 0;\n}\n\n/* ---------- 学习线 ---------- */\n\n.kbx-line-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}\n\n.kbx-line-card {\n  min-width: 0;\n  padding: 14px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-line-card:hover {\n  border-color: var(--kbx-border-2);\n}\n\n.kbx-line-card:focus-visible {\n  box-shadow: 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-line-card-active {\n  border-color: var(--kbx-brand);\n}\n\n.kbx-line-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.kbx-line-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 14px;\n  line-height: 1.4;\n  overflow-wrap: anywhere;\n}\n\n.kbx-line-current {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n  font-size: 12px;\n}\n\n.kbx-line-counts {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  margin-top: 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-line-foot {\n  margin-top: 8px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-block {\n  padding: 12px 0 4px;\n  border-top: 1px solid var(--kbx-border);\n}\n\n.kbx-block:first-child {\n  padding-top: 0;\n  border-top: none;\n}\n\n.kbx-block-title {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 8px;\n  margin: 0 0 8px;\n  font-weight: 600;\n  font-size: 13px;\n}\n\n.kbx-block-note {\n  color: var(--kbx-fg-3);\n  font-weight: 400;\n  font-size: 11.5px;\n}\n\n.kbx-text {\n  margin: 0;\n  font-size: 13px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n  white-space: pre-wrap;\n}\n\n.kbx-items {\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.kbx-item {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 0;\n  border-bottom: 1px dashed var(--kbx-border);\n}\n\n.kbx-item:last-child {\n  border-bottom: none;\n}\n\n.kbx-item-main {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-size: 12.5px;\n  line-height: 1.6;\n  overflow-wrap: anywhere;\n}\n\n.kbx-item-sub {\n  flex: none;\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n.kbx-current {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n}\n\n.kbx-current-main {\n  min-width: 0;\n}\n\n.kbx-milestones {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kbx-milestone {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n}\n\n.kbx-milestone .kb-icon {\n  flex: none;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-milestone-done {\n  color: var(--kbx-fg);\n}\n\n.kbx-milestone-done .kb-icon {\n  color: var(--kbx-success);\n}\n\n.kbx-session {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n/* ---------- 学习线追加 ---------- */\n\n.kbx-append {\n  margin-top: 4px;\n}\n\n.kbx-append .kb-tabs {\n  margin-bottom: 10px;\n}\n\n.kbx-append-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-append-text {\n  flex: 1 1 240px;\n  min-width: 160px;\n}\n\n.kbx-append-date {\n  flex: 0 0 154px;\n}\n\n.kbx-append-date .kb-input {\n  height: 30px;\n}\n\n.kbx-append-hint {\n  margin-top: 6px;\n  font-size: 11.5px;\n}\n\n/* ---------- 搜索 ---------- */\n\n.kbx-search-head {\n  margin-bottom: 14px;\n}\n\n.kbx-search-form {\n  display: flex;\n  gap: 8px;\n  margin-bottom: 10px;\n}\n\n.kbx-search-form .kb-input {\n  flex: 1 1 auto;\n  height: 34px;\n}\n\n.kbx-search-form .kb-btn {\n  height: 34px;\n}\n\n.kbx-search-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-results {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.kbx-result {\n  min-width: 0;\n  padding: 12px 14px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-result:hover {\n  border-color: var(--kbx-border-2);\n}\n\n.kbx-result:focus-visible {\n  box-shadow: 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-result-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-result-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 13.5px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-result-sub {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  margin-top: 4px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-snippet {\n  margin: 8px 0 0;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n  white-space: pre-wrap;\n}\n\n.kbx-result-foot {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px 12px;\n  margin-top: 10px;\n}\n\n.kbx-cite-badge {\n  display: inline-flex;\n  align-items: center;\n  height: 22px;\n  padding: 0 8px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 4px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.kbx-cite-badge:hover {\n  border-color: var(--kbx-brand);\n  color: var(--kbx-brand);\n}\n\n.kbx-pagemark {\n  display: inline-block;\n  padding: 0 4px;\n  margin: 0 2px;\n  border: 1px dashed var(--kbx-border-2);\n  border-radius: 4px;\n  color: var(--kbx-fg-3);\n  font-family: var(--kbx-mono);\n  font-size: 10.5px;\n  vertical-align: 1px;\n}\n\n.kb-md .kb-pagemark.kbx-pagemark-hit {\n  border-style: solid;\n  border-color: var(--kbx-brand);\n  background: var(--kbx-hover);\n  color: var(--kbx-brand);\n}\n\n.kb-md h1.kbx-heading-hit,\n.kb-md h2.kbx-heading-hit,\n.kb-md h3.kbx-heading-hit,\n.kb-md h4.kbx-heading-hit,\n.kb-md h5.kbx-heading-hit,\n.kb-md h6.kbx-heading-hit {\n  background: var(--kbx-hover);\n  border-radius: var(--kbx-radius-sm, 4px);\n  box-shadow: 0 0 0 4px var(--kbx-hover);\n}\n\n.kbx-score {\n  display: flex;\n  flex: 1 1 200px;\n  align-items: center;\n  gap: 8px;\n  min-width: 180px;\n  max-width: 320px;\n}\n\n.kbx-score-track {\n  flex: 1 1 auto;\n  height: 4px;\n  overflow: hidden;\n  border-radius: 2px;\n  background: var(--kbx-bg-3);\n}\n\n.kbx-score-bar {\n  height: 100%;\n  border-radius: 2px;\n  background: var(--kbx-brand);\n}\n\n.kbx-score-num {\n  flex: none;\n  color: var(--kbx-fg-3);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n}\n\n.kbx-preview {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-preview .kbx-reader-body {\n  max-height: 58vh;\n}\n\n/* ---------- 资料管理列表 ---------- */\n\n.kbx-doc-stats {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin: -2px 0 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-doc-stat-dot {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-doc-stat-failed {\n  color: var(--kbx-danger);\n}\n\n.kbx-doc-table {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-doc-thead,\n.kbx-doc-row {\n  display: grid;\n  grid-template-columns:\n    28px\n    minmax(0, 2.4fr)\n    minmax(0, 1.3fr)\n    64px\n    70px\n    86px\n    132px\n    118px\n    minmax(44px, auto);\n  align-items: center;\n  gap: 10px;\n}\n\n.kbx-doc-check {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0;\n}\n\n.kbx-doc-check input {\n  margin: 0;\n  cursor: pointer;\n}\n\n.kbx-batchbar {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin: 10px 0;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-batchrow {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kbx-batchrow + .kbx-batchrow {\n  margin-top: 10px;\n  padding-top: 10px;\n  border-top: 1px dashed var(--kbx-border);\n}\n\n.kbx-batchmain {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  min-width: 0;\n}\n\n.kbx-batchhead {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  min-width: 0;\n}\n\n.kbx-batchtitle {\n  font-weight: 600;\n  color: var(--kbx-fg);\n}\n\n.kbx-batchspacer {\n  flex: 1 1 auto;\n}\n\n.kbx-batchpct {\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbx-batchid {\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n}\n\n.kbx-batchsub {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  min-width: 0;\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-batchnow {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-progress--batch {\n  height: 6px;\n  margin-top: 2px;\n  border-radius: 999px;\n}\n\n.kbx-batchmeta {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-batchactions {\n  flex: 0 0 auto;\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n.kbx-doc-thead {\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n  font-weight: 600;\n  white-space: nowrap;\n}\n\n.kbx-doc-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  outline: none;\n  cursor: pointer;\n}\n\n.kbx-doc-row:last-child {\n  border-bottom: none;\n}\n\n.kbx-doc-row:hover {\n  background: var(--kbx-hover);\n}\n\n.kbx-doc-row:focus-visible {\n  box-shadow: inset 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-doc-row-active {\n  background: var(--kbx-bg-2);\n  box-shadow: inset 3px 0 0 var(--kbx-brand);\n}\n\n.kbx-doc-cell {\n  min-width: 0;\n  overflow: hidden;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-doc-titlecell {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n.kbx-doc-title {\n  overflow: hidden;\n  color: var(--kbx-fg);\n  font-size: 13px;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-doc-subtags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n/* 状态列：第一行「已索引 / 需 OCR」+ 正文来源（PDF 文本层 / OCR），\n * 第二行才是向量覆盖（需补算 / 向量待重建）。两件事分开，才不会互相盖住。 */\n.kbx-doc-status {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 3px;\n  white-space: normal;\n}\n\n.kbx-doc-status-line {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  flex-wrap: wrap;\n}\n\n.kbx-doc-src {\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n/* 来源不可信（扫描件自带的 OCR 叠层）用 warn 色，别和「真文本层」长一样。 */\n.kbx-doc-src.is-warn {\n  color: var(--kbx-warn);\n}\n\n/* 文本质量：OCR 质检分 + 引用解析率；有未通过项时走 warn 色。 */\n.kbx-doc-quality {\n  width: 100%;\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n  line-height: 1.35;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kbx-doc-quality.is-warn {\n  color: var(--kbx-warn);\n}\n\n.kbx-doc-vec {\n  display: inline-flex;\n}\n\n.kbx-vectorbar {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n  margin: 0 0 10px;\n  padding: 9px 12px;\n  border: 1px solid var(--kbx-border);\n  border-left: 3px solid var(--kbx-warn);\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n  font-size: 12.5px;\n}\n\n.kbx-vectorbar-text {\n  flex: 1 1 220px;\n  min-width: 0;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-vectorbar-text strong {\n  color: var(--kbx-fg);\n  font-weight: 600;\n}\n\n.kbx-vectorbar-hint {\n  margin-left: 6px;\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-doc-time {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-doc-actions {\n  display: flex;\n  justify-content: flex-end;\n  align-items: center;\n  gap: 6px;\n}\n\n/* OCR 进行中：只占一行文字 + 转圈，避免按钮区跳动 */\n.kbx-doc-ocr-run {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 0 6px;\n  height: 22px;\n  border-radius: 6px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.kbx-doc-ocr-run svg {\n  animation: kbx-spin 1.1s linear infinite;\n}\n\n@keyframes kbx-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n.kbx-selected {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  margin: 0 0 10px;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-2);\n}\n\n.kbx-selected-icon {\n  display: inline-flex;\n  flex: none;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-selected-main {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.kbx-selected-title {\n  overflow: hidden;\n  color: var(--kbx-fg);\n  font-size: 13px;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-selected-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 10px;\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n/* ---------- 原文预览弹层 ---------- */\n\n.kbx-doc-preview {\n  min-width: 0;\n}\n\n.kbx-preview-body {\n  max-height: 60vh;\n  margin-top: 8px;\n  padding: 2px 2px 12px;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.kbx-preview-body .kb-md {\n  max-width: 860px;\n  margin: 0 auto;\n}\n\n.kbx-preview-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n}\n\n/* ---------- 窄屏 ---------- */\n\n@media (max-width: 900px) {\n  .kbx-split,\n  .kbx-notes .kbx-split {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-list {\n    max-height: none;\n  }\n\n  .kbx-reader-body {\n    max-height: none;\n  }\n\n  .kbx-line-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-row-actions {\n    opacity: 1;\n  }\n\n  .kbx-form-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-page-jump {\n    margin-left: 0;\n  }\n\n  .kbx-doc-thead {\n    display: none;\n  }\n\n  .kbx-doc-row {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n    gap: 6px 12px;\n    padding: 12px;\n  }\n\n  .kbx-doc-titlecell {\n    grid-column: 1 / -1;\n  }\n\n  .kbx-doc-cell {\n    overflow: visible;\n    white-space: normal;\n  }\n\n  .kbx-doc-cell::before {\n    content: attr(data-label) \"：\";\n    margin-right: 4px;\n    color: var(--kbx-fg-3);\n    font-size: 11.5px;\n  }\n\n  .kbx-doc-titlecell::before,\n  .kbx-doc-actions::before {\n    display: none;\n  }\n\n  .kbx-doc-actions {\n    justify-content: flex-start;\n  }\n}\n\n@media (max-width: 640px) {\n  .kbx-tool {\n    flex: 1 1 100%;\n  }\n\n  .kbx-tool-narrow {\n    flex: 1 1 calc(50% - 4px);\n  }\n\n  .kbx-toolbar .kbx-actions {\n    width: 100%;\n    justify-content: flex-end;\n  }\n\n  .kbx-search-form {\n    flex-wrap: wrap;\n  }\n\n  .kbx-search-form .kb-btn {\n    flex: 1 1 100%;\n  }\n\n  .kbx-upload-name {\n    width: 100%;\n  }\n\n  .kbx-append-date {\n    flex: 1 1 100%;\n  }\n\n  .kbx-reader-body {\n    padding: 12px 14px 20px;\n  }\n\n  .kbx-reader-head {\n    padding: 10px 12px;\n  }\n\n  .kbx-doc-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-doc-titlecell {\n    grid-column: auto;\n  }\n\n  .kbx-selected {\n    align-items: flex-start;\n  }\n\n  .kbx-preview-body {\n    max-height: none;\n  }\n\n  .kbx-preview-foot {\n    flex-wrap: wrap;\n  }\n}\n\n/* P2-06：列表窗口的「加载更多」条 —— 明说还剩多少条，不做静默截断 */\n.kbx-loadmore {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  padding: 10px 12px 14px;\n}\n\n/* 删除确认框里的「顺带重建总索引」开关：和说明文案分行，不挤成一行 */\n.kb-delete-option {\n  margin-top: 12px;\n  align-items: flex-start;\n}\n\n.kb-delete-option > div {\n  min-width: 0;\n  line-height: 1.6;\n}\n\n/* ---------- 待处理：阶段 2 搁置 / 待归档 ---------- */\n.kbx-pending {\n  padding: 0 2px 24px;\n}\n\n.kbx-pending-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  margin-bottom: 12px;\n}\n\n.kbx-pending-heading {\n  min-width: 0;\n  flex: 1 1 260px;\n}\n\n.kbx-pending-title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n  line-height: 1.4;\n  color: var(--kbx-fg);\n}\n\n.kbx-pending-sub {\n  margin: 2px 0 0;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n}\n\n.kbx-pending-headmeta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  font-size: 12px;\n}\n\n.kbx-pending-batch {\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  padding: 10px 12px 4px;\n  margin-bottom: 12px;\n}\n\n.kbx-pending-batchhead {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  padding-bottom: 8px;\n  border-bottom: 1px solid var(--kbx-border);\n  margin-bottom: 8px;\n}\n\n.kbx-pending-batchtitle {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--kbx-fg);\n}\n\n.kbx-pending-batchmeta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  font-size: 12px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-batchpill {\n  padding: 0 6px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 999px;\n  font-size: 11.5px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-batchid {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-pending-loading {\n  padding: 6px 2px 10px;\n  font-size: 12.5px;\n}\n\n.kbx-pending-book {\n  border: 1px solid var(--kbx-border);\n  border-radius: 8px;\n  padding: 8px 10px;\n  margin: 0 0 8px;\n}\n\n.kbx-pending-book.is-archived {\n  border-style: dashed;\n}\n\n.kbx-pending-bookhead {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n}\n\n.kbx-pending-booktitle {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--kbx-fg);\n  min-width: 0;\n  max-width: 100%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-pending-bookid {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-pending-park,\n.kbx-pending-blocking {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 6px;\n  margin-top: 6px;\n  font-size: 12.5px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-blocking {\n  align-items: center;\n  color: var(--kbx-danger);\n}\n\n.kbx-pending-parktext,\n.kbx-pending-blockingtext {\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.kbx-pending-label {\n  flex: 0 0 auto;\n  font-size: 12px;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-pending-bookactions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n}\n\n.kbx-pending-evidence,\n.kbx-pending-form {\n  margin-top: 8px;\n  padding: 8px 10px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 8px;\n}\n\n.kbx-pending-evidencebar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 6px;\n}\n\n.kbx-pending-evidencehead {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 6px;\n  font-size: 12px;\n}\n\n.kbx-pending-evidencegroup {\n  margin-top: 6px;\n}\n\n.kbx-pending-grouptitle {\n  margin: 4px 0 2px;\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-findings {\n  margin: 0;\n  padding-left: 18px;\n  font-size: 12.5px;\n}\n\n.kbx-pending-finding {\n  margin: 2px 0;\n}\n\n.kbx-pending-findingtitle {\n  font-weight: 600;\n}\n\n.kbx-pending-findingreason {\n  display: block;\n  font-size: 12px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-allgood {\n  font-size: 12.5px;\n  color: var(--kbx-success);\n}\n\n.kbx-pending-formtitle {\n  margin-bottom: 2px;\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kbx-pending-hint {\n  margin: 0 0 8px;\n  font-size: 12px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-checks {\n  margin: 8px 0;\n}\n\n.kbx-pending-override {\n  margin: 10px 0;\n  padding: 10px 12px;\n  border: 1px dashed var(--kbx-warn);\n  border-radius: 8px;\n}\n\n.kbx-pending-formerr {\n  margin: 8px 0;\n  color: var(--kbx-danger);\n  font-size: 12px;\n}\n\n.kbx-pending-check {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  min-width: 0;\n  font-size: 12.5px;\n}\n\n.kbx-pending-check input[type=\"checkbox\"] {\n  flex: 0 0 auto;\n  margin: 0;\n  accent-color: var(--kbx-brand);\n}\n\n.kbx-pending-check.is-disabled {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-pending-checktext {\n  flex: 0 0 auto;\n  font-weight: 600;\n}\n\n.kbx-pending-checkreason {\n  min-width: 0;\n  font-size: 12px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-pending-archivednote {\n  padding: 2px 2px 10px;\n  font-size: 12px;\n}\n\n.kbx-pending-history {\n  margin-top: 16px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  overflow: hidden;\n}\n\n.kbx-pending-historyhead {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 8px 12px;\n  border: 0;\n  border-bottom: 1px solid var(--kbx-border);\n  font: inherit;\n  font-size: 12.5px;\n  text-align: left;\n  color: var(--kbx-fg-2);\n  cursor: pointer;\n}\n\n.kbx-pending-historytitle {\n  font-weight: 600;\n  color: var(--kbx-fg);\n}\n\n.kbx-pending-historyrow {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 10px;\n  padding: 6px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  font-size: 12.5px;\n}\n\n.kbx-pending-historyrow:last-child {\n  border-bottom: 0;\n}\n\n/* 导航徽标：nav 在 .kb-shell 作用域里，只能用 --sh-* 变量；badge 只描边，不铺底色 */\n.kb-nav-badge {\n  flex: 0 0 auto;\n  min-width: 18px;\n  height: 18px;\n  padding: 0 5px;\n  border: 1px solid var(--sh-warn, #d97706);\n  border-radius: 999px;\n  color: var(--sh-warn, #d97706);\n  font-size: 11px;\n  font-weight: 600;\n  line-height: 16px;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n}\n\n/* ---- 40-shell.css ---- */\n/* 知识管家 · 面板外壳布局\n * 依赖 20-common.css 在 .kb-root 上定义的 --kb-* 变量；这里只做结构、间距与响应式。\n * 颜色一律经 var()（fallback 也走设计 token），深色模式由 DSH 变量自动切换。\n */\n\n.kb-shell {\n  --sh-fg: var(--kb-fg, var(--dsw-alias-label-primary, #1a1a1a));\n  --sh-fg2: var(--kb-fg-2, var(--dsw-alias-label-secondary, #4d4d4d));\n  --sh-fg3: var(--kb-fg-3, var(--dsw-alias-label-tertiary, #808080));\n  --sh-bg: var(--kb-bg, var(--dsw-alias-bg-base, #ffffff));\n  --sh-bg1: var(--kb-bg-1, var(--dsw-alias-bg-layer-1, #ffffff));\n  --sh-bg2: var(--kb-bg-2, var(--dsw-alias-bg-layer-2, #f5f5f5));\n  --sh-bg3: var(--kb-bg-3, var(--dsw-alias-bg-layer-3, #f0f0f0));\n  --sh-border: var(--kb-border, var(--dsw-alias-border-l1, #e6e6e6));\n  --sh-border2: var(--kb-border-2, var(--dsw-alias-border-l2, #d9d9d9));\n  --sh-brand: var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n  --sh-danger: var(--kb-danger, var(--dsw-alias-state-error-primary, #e02128));\n  --sh-success: var(--kb-success, var(--dsw-alias-state-success-primary, #0d9458));\n  --sh-warn: var(--kb-warn, var(--dsw-alias-state-warn-primary, #d97706));\n  --sh-hover: var(--kb-hover, var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04)));\n  --sh-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n  overflow: hidden;\n}\n\n/* ---------- 顶部条 ---------- */\n\n.kb-topbar {\n  position: sticky;\n  top: 0;\n  z-index: 20;\n  flex: 0 0 52px;\n  height: 52px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 0 12px;\n  border-bottom: 1px solid var(--sh-border);\n  background: var(--sh-bg);\n}\n\n.kb-topbar-title {\n  font-size: 14px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  max-width: 180px;\n}\n\n.kb-topbar-spacer {\n  flex: 1 1 auto;\n  min-width: 8px;\n}\n\n/* 后台批量 OCR 的顶栏入口：一条细进度 + 百分比，点开回资料页。 */\n.kb-batchpill {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  height: 28px;\n  padding: 0 10px;\n  border: 1px solid var(--kb-border-2);\n  border-radius: 999px;\n  background: transparent;\n  color: var(--kb-fg);\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kb-batchpill:hover {\n  background: var(--kb-hover);\n}\n\n.kb-batchpill-label {\n  flex: 0 0 auto;\n  color: var(--kb-fg-2);\n}\n\n.kb-batchpill-track {\n  position: relative;\n  display: inline-block;\n  width: 64px;\n  height: 5px;\n  border-radius: 999px;\n  background: var(--kb-bg-3);\n  overflow: hidden;\n}\n\n.kb-batchpill-fill {\n  position: absolute;\n  inset: 0 auto 0 0;\n  height: 100%;\n  border-radius: 999px;\n  background: var(--kb-brand);\n  transition: width 0.4s ease;\n}\n\n.kb-batchpill-pct {\n  flex: 0 0 auto;\n  color: var(--kb-fg-2);\n  font-variant-numeric: tabular-nums;\n}\n\n@media (max-width: 900px) {\n  .kb-batchpill-track {\n    width: 40px;\n  }\n}\n\n.kb-topbar-field {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n  flex: 0 1 auto;\n}\n\n.kb-topbar-field .kb-select {\n  width: auto;\n  min-width: 118px;\n  max-width: 176px;\n}\n\n.kb-topbar-field-coll .kb-select {\n  min-width: 136px;\n  max-width: 220px;\n}\n\n.kb-nav-toggle {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex: 0 0 auto;\n  width: 28px;\n  height: 28px;\n  padding: 0;\n  border: 0;\n  border-radius: 7px;\n  background: transparent;\n  color: var(--sh-fg2);\n  cursor: pointer;\n}\n\n.kb-nav-toggle:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg);\n}\n\n.kb-nav-toggle:focus-visible,\n.kb-search-trigger:focus-visible,\n.kb-nav-item:focus-visible,\n.kb-quick:focus-visible {\n  outline: 2px solid var(--sh-brand);\n  outline-offset: 1px;\n}\n\n.kb-search-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex: 0 0 auto;\n  height: 28px;\n  padding: 0 9px;\n  border: 1px solid var(--sh-border2);\n  border-radius: 7px;\n  background: var(--sh-bg1);\n  color: var(--sh-fg3);\n  font: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kb-search-trigger:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg2);\n}\n\n.kb-kbd {\n  font-family: var(--sh-mono);\n  font-size: 10.5px;\n  line-height: 1.5;\n  padding: 0 4px;\n  border: 1px solid var(--sh-border2);\n  border-radius: 4px;\n  color: var(--sh-fg3);\n  background: var(--sh-bg2);\n}\n\n.kb-vh {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n/* ---------- 主体 / 导航 ---------- */\n\n.kb-shell-body {\n  position: relative;\n  display: flex;\n  flex: 1 1 auto;\n  min-height: 0;\n}\n\n.kb-nav {\n  flex: 0 0 188px;\n  width: 188px;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  padding: 8px 8px 10px;\n  border-right: 1px solid var(--sh-border);\n  background: var(--sh-bg);\n  overflow-y: auto;\n}\n\n.kb-nav-item {\n  display: flex;\n  align-items: center;\n  gap: 9px;\n  width: 100%;\n  height: 32px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: var(--kb-radius-sm, 8px);\n  background: transparent;\n  color: var(--sh-fg2);\n  font: inherit;\n  font-size: 13px;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-nav-item:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg);\n}\n\n.kb-nav-active {\n  background: var(--sh-hover);\n  color: var(--sh-brand);\n  font-weight: 600;\n}\n\n.kb-nav-label {\n  flex: 1 1 auto;\n  min-width: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kb-nav-foot {\n  margin-top: auto;\n  padding: 10px 10px 0;\n  border-top: 1px solid var(--sh-border);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-nav-foot-text {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kb-nav-ver {\n  font-family: var(--sh-mono);\n  font-size: 10.5px;\n  opacity: 0.85;\n}\n\n.kb-content {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  background: var(--sh-bg);\n}\n\n.kb-content-inner {\n  max-width: 1040px;\n  margin: 0 auto;\n  padding: 20px 24px 40px;\n}\n\n/* ---------- 屏头 / 通用行 ---------- */\n\n.kb-screen {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kb-screen-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 14px;\n}\n\n.kb-screen-title {\n  margin: 0;\n  font-size: 17px;\n  font-weight: 600;\n  line-height: 1.4;\n  color: var(--sh-fg);\n}\n\n.kb-screen-sub {\n  margin: 3px 0 0;\n  font-size: 12.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-row {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n}\n\n.kb-row-gap {\n  gap: 8px;\n}\n\n.kb-row-wrap {\n  flex-wrap: wrap;\n}\n\n.kb-row-between {\n  justify-content: space-between;\n}\n\n.kb-row-end {\n  justify-content: flex-end;\n}\n\n.kb-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n}\n\n.kb-muted {\n  margin: 6px 0;\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg3);\n}\n\n.kb-inline-block {\n  display: inline-block;\n  margin-left: 6px;\n}\n\n.kb-mono {\n  font-family: var(--sh-mono);\n  font-size: 11.5px;\n  line-height: 1.6;\n  color: var(--sh-fg2);\n  word-break: break-all;\n}\n\n.kb-code {\n  font-family: var(--sh-mono);\n  font-size: 12px;\n  padding: 2px 6px;\n  border-radius: 6px;\n  background: var(--kb-inline-code, var(--sh-bg2));\n  color: var(--sh-fg2);\n  word-break: break-all;\n}\n\n/* ---------- 概览：统计 ---------- */\n\n.kb-stats {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 12px;\n  margin-bottom: 16px;\n}\n\n.kb-stat {\n  min-width: 0;\n  padding: 12px 14px;\n  border: 1px solid var(--sh-border);\n  border-radius: var(--kb-radius, 12px);\n  background: var(--sh-bg1);\n}\n\n.kb-stat-label {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n  color: var(--sh-fg3);\n}\n\n.kb-stat-num {\n  margin-top: 4px;\n  font-size: 22px;\n  font-weight: 600;\n  line-height: 1.3;\n  color: var(--sh-fg);\n  font-variant-numeric: tabular-nums;\n}\n\n.kb-stat-note {\n  margin-top: 2px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* ---------- 概览：collection 行 / 快捷卡片 ---------- */\n\n.kb-coll-row,\n.kb-store-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 12px 0;\n  border-top: 1px solid var(--sh-border);\n}\n\n.kb-coll-row:first-child,\n.kb-store-row:first-child {\n  padding-top: 0;\n  border-top: 0;\n}\n\n.kb-store-list {\n  display: flex;\n  flex-direction: column;\n}\n\n.kb-coll-main,\n.kb-store-main,\n.kb-index-main {\n  flex: 1 1 auto;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.kb-coll-name,\n.kb-store-name {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  word-break: break-all;\n}\n\n.kb-coll-desc {\n  font-size: 12.5px;\n  line-height: 1.6;\n  color: var(--sh-fg2);\n}\n\n.kb-coll-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-quick-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 10px;\n}\n\n.kb-quick {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  padding: 12px 14px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n  color: var(--sh-fg);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-quick:hover {\n  background: var(--sh-hover);\n  border-color: var(--sh-border2);\n}\n\n.kb-quick-title {\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kb-quick-desc {\n  font-size: 11.5px;\n  line-height: 1.55;\n  color: var(--sh-fg3);\n}\n\n/* ---------- 设置：表单 / 校验结果 ---------- */\n\n.kb-subform {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 14px;\n  padding: 14px;\n  border: 1px dashed var(--sh-border2);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-subform-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n}\n\n.kb-form-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}\n\n.kb-form-actions {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n/* 路径输入 + 「选择目录…」按钮；选择框不可用时的提示挂在该行下方 */\n.kb-path-row {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n}\n\n.kb-path-row .kb-path-input {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n.kb-path-row > .kb-btn {\n  flex: 0 0 auto;\n  white-space: nowrap;\n}\n\n.kb-pick-err {\n  margin-top: 6px;\n  font-size: 12px;\n  line-height: 1.6;\n  color: var(--sh-danger);\n}\n\n.kb-coll-list {\n  display: flex;\n  flex-direction: column;\n}\n\n.kb-inspect {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n}\n\n.kb-note {\n  padding: 10px 12px;\n  border: 1px solid var(--sh-border2);\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--sh-bg2);\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg2);\n}\n\n.kb-secret-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.kb-secret-row .kb-input {\n  flex: 1 1 auto;\n  width: auto;\n  min-width: 0;\n}\n\n.kb-test-result {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-model-block {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kb-model-label {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--sh-fg3);\n}\n\n.kb-model-select {\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n/* 换模型后的「索引已过期」提示：左侧色条强调，不新造颜色 */\n.kb-note-warn {\n  border-color: var(--kb-warn, var(--dsw-alias-state-warn-primary, #d97706));\n  border-left-width: 3px;\n}\n\n/* 概览里的「任务进行中」提示条：跟警告条区分开，用品牌色左边线。 */\n.kb-run-note {\n  border-left: 3px solid var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n}\n\n.kb-run-note .kb-form-actions {\n  margin-top: 2px;\n}\n.kb-switch-row {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  cursor: pointer;\n  user-select: none;\n}\n\n/* 概览的「还有资料库没有向量」提示：整块可点，键盘可达 */\n.kb-note-link {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  width: 100%;\n  font-family: inherit;\n  font-size: 12.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-note-link:hover {\n  border-color: var(--sh-warn);\n}\n\n.kb-note-link-strong {\n  font-weight: 600;\n  color: var(--sh-warn);\n}\n\n/* ---------- 设置：索引维护 ---------- */\n\n.kb-index-list {\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  overflow: hidden;\n}\n\n.kb-index-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 12px;\n  border-top: 1px solid var(--sh-border);\n}\n\n.kb-index-row:first-child {\n  border-top: 0;\n}\n\n.kb-index-actions {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n/* 向量覆盖率：缺向量时用 warn 色提示（颜色只走变量） */\n.kb-vector-meta {\n  color: var(--sh-fg3);\n}\n\n.kb-vector-meta-warn {\n  color: var(--sh-warn);\n}\n\n.kb-job {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-job-state {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--sh-fg);\n}\n\n.kb-progress {\n  height: 6px;\n  border-radius: 999px;\n  background: var(--sh-bg3);\n  overflow: hidden;\n}\n\n.kb-progress-bar {\n  height: 100%;\n  min-width: 2px;\n  border-radius: 999px;\n  background: var(--sh-brand);\n  transition: width 0.25s ease;\n}\n\n.kb-progress-bar-err {\n  background: var(--sh-danger);\n}\n\n/* ---------- 搜索 ---------- */\n\n.kb-search-box {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.kb-search-icon {\n  display: inline-flex;\n  flex: 0 0 auto;\n  color: var(--sh-fg3);\n}\n\n.kb-search-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 34px;\n}\n\n.kb-search-result {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n}\n\n.kb-result-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  word-break: break-word;\n}\n\n.kb-snippet {\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg2);\n  word-break: break-word;\n}\n\n/* ---------- 响应式 ---------- */\n\n/* 桌面：手动折叠为图标条 */\n@media (min-width: 900px) {\n  .kb-shell--collapsed .kb-nav {\n    flex-basis: 56px;\n    width: 56px;\n    padding: 8px 6px;\n  }\n\n  .kb-shell--collapsed .kb-nav-item {\n    justify-content: center;\n    padding: 0;\n  }\n\n  .kb-shell--collapsed .kb-nav-label,\n  .kb-shell--collapsed .kb-nav-foot-text {\n    display: none;\n  }\n}\n\n/* 窄屏：导航固定为图标条；kb-shell--drawer 时以抽屉形式覆盖展开 */\n@media (max-width: 899px) {\n  .kb-nav {\n    flex: 0 0 56px;\n    width: 56px;\n    padding: 8px 6px;\n  }\n\n  .kb-nav-item {\n    justify-content: center;\n    padding: 0;\n  }\n\n  .kb-nav-label {\n    display: none;\n  }\n\n  .kb-nav-foot {\n    display: none;\n  }\n\n  .kb-shell--drawer .kb-nav {\n    position: absolute;\n    top: 0;\n    bottom: 0;\n    left: 0;\n    z-index: 30;\n    width: 188px;\n    flex-basis: 188px;\n    padding: 8px;\n    border-right: 1px solid var(--sh-border);\n    background: var(--sh-bg1);\n    box-shadow: 6px 0 20px var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.18));\n    overflow-y: auto;\n  }\n\n  .kb-shell--drawer .kb-nav-item {\n    justify-content: flex-start;\n    padding: 0 10px;\n  }\n\n  .kb-shell--drawer .kb-nav-label {\n    display: inline;\n  }\n\n  .kb-shell--drawer .kb-nav-foot {\n    display: flex;\n  }\n\n  .kb-content-inner {\n    padding: 16px 14px 32px;\n  }\n\n  .kb-topbar-title {\n    max-width: 120px;\n  }\n}\n\n@media (max-width: 720px) {\n  .kb-stats {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n\n  .kb-quick-grid,\n  .kb-form-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n/* 更窄：顶栏换行成两行 */\n@media (max-width: 640px) {\n  .kb-topbar {\n    flex-wrap: wrap;\n    flex-basis: auto;\n    height: auto;\n    min-height: 52px;\n    padding: 6px 10px;\n    row-gap: 6px;\n  }\n\n  .kb-topbar-title {\n    max-width: 100px;\n  }\n\n  .kb-topbar-field:not(.kb-topbar-field-coll) {\n    display: none;\n  }\n\n  .kb-topbar-field-coll .kb-select {\n    min-width: 108px;\n    max-width: 150px;\n  }\n\n  .kb-search-trigger-label,\n  .kb-kbd {\n    display: none;\n  }\n\n  .kb-search-trigger {\n    padding: 0 7px;\n  }\n\n  .kb-screen-title {\n    font-size: 16px;\n  }\n}\n\n/* ---------- Agent 集成 ---------- */\n.kb-agent-rows {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n.kb-agent-rows .kb-switch-row {\n  align-items: flex-start;\n  gap: 10px;\n}\n.kb-agent-label {\n  font-weight: 500;\n  color: var(--kb-fg);\n}\n.kb-agent-foot {\n  margin: 12px 0 0;\n  line-height: 1.6;\n}\n\n/* 资料库删除的就地确认条：不用系统对话框，也不整屏遮罩 */\n.kb-coll-confirm {\n  margin-top: 8px;\n  padding: 10px 12px;\n  border: 1px solid var(--kb-danger-border, var(--dsw-alias-state-error-primary, #d93026));\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--kb-danger-bg, rgba(217, 48, 38, 0.06));\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  font-size: 12.5px;\n  line-height: 1.5;\n  color: var(--kb-fg, var(--dsw-alias-label-primary, #1f2328));\n}\n\n/* ---- 45-reader.css ---- */\n/* 知识管家 · 内嵌阅读器（P12）\n * 颜色一律走 .kb-root 提供的 --kb-* / 宿主 --dsw-alias-*，只有 PDF 纸面用 #fff；\n * 类名前缀 kbr-，避免和外壳、30-data 的样式互串。\n */\n\n/* ---------- 遮罩与面板 ---------- */\n.kbr-overlay {\n  position: fixed;\n  inset: 0;\n  z-index: 2147483000;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  justify-content: center;\n  padding: 24px;\n  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.45));\n}\n\n.kbr-panel {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  max-width: 1180px;\n  height: 100%;\n  max-height: 92vh;\n  min-height: 0;\n  overflow: hidden;\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.24);\n}\n\n/* ---------- 顶部工具条 ---------- */\n.kbr-bar {\n  flex: none;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--kb-border);\n  background: var(--kb-bg-1);\n}\n\n.kbr-bar-title {\n  flex: 1 1 320px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  color: var(--kb-fg-2);\n}\n\n.kbr-bar-name {\n  max-width: 46vw;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--kb-fg);\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kbr-bar-page {\n  flex: none;\n  padding: 1px 8px;\n  border: 1px solid var(--kb-border);\n  border-radius: 999px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbr-bar-tools {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n/* ---------- 页码输入 ---------- */\n.kbr-page-jump {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n  white-space: nowrap;\n}\n\n.kbr-page-jump > .kbr-page-input.kb-input {\n  width: 56px;\n  height: 24px;\n  padding: 0 4px;\n  text-align: center;\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbr-total {\n  font-variant-numeric: tabular-nums;\n}\n\n/* ---------- 阅读模式切换 ---------- */\n.kbr-seg {\n  flex: none;\n  display: inline-flex;\n  overflow: hidden;\n  border: 1px solid var(--kb-border-2);\n  border-radius: var(--kb-radius-sm);\n  background: var(--kb-bg-2);\n}\n\n.kbr-seg-btn {\n  height: 24px;\n  padding: 0 9px;\n  border: 0;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-family: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kbr-seg-btn:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n.kbr-seg-on,\n.kbr-seg-on:hover {\n  background: var(--kb-brand);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n}\n\n.kbr-close {\n  flex: none;\n}\n\n/* ---------- 标签栏 ---------- */\n.kbr-tabs {\n  flex: none;\n  display: flex;\n  align-items: flex-end;\n  gap: 2px;\n  padding: 6px 8px 0;\n  overflow-x: auto;\n  overflow-y: hidden;\n  background: var(--kb-bg-2);\n  border-bottom: 1px solid var(--kb-border);\n  scrollbar-width: thin;\n}\n\n.kbr-tab {\n  position: relative;\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  max-width: 230px;\n  padding: 5px 6px 5px 10px;\n  border: 1px solid transparent;\n  border-bottom: 0;\n  border-radius: 8px 8px 0 0;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  cursor: pointer;\n  user-select: none;\n}\n\n.kbr-tab:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n.kbr-tab-active {\n  background: var(--kb-bg-1);\n  border-color: var(--kb-border);\n  color: var(--kb-fg);\n}\n\n.kbr-tab-active::after {\n  content: '';\n  position: absolute;\n  top: -1px;\n  left: 8px;\n  right: 8px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--kb-brand);\n}\n\n.kbr-tab-title {\n  max-width: 160px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbr-tab-chip {\n  flex: none;\n  padding: 0 4px;\n  border-radius: 4px;\n  background: var(--kb-bg-3);\n  color: var(--kb-fg-3);\n  font-size: 10px;\n  line-height: 16px;\n}\n\n.kbr-tab-close {\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  padding: 0;\n  border: 0;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--kb-fg-3);\n  cursor: pointer;\n}\n\n.kbr-tab-close:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n/* ---------- 阅读区 ---------- */\n.kbr-view {\n  position: relative;\n  flex: 1 1 auto;\n  min-height: 0;\n  background: var(--kb-bg-3);\n}\n\n.kbr-view-pdf {\n  display: flex;\n}\n\n.kbr-frame {\n  display: block;\n  width: 100%;\n  height: 100%;\n  border: 0;\n  background: #fff;\n}\n\n.kbr-view-page {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  overflow: auto;\n  padding: 16px;\n}\n\n.kbr-page-img {\n  display: block;\n  max-width: 100%;\n  height: auto;\n  border: 1px solid var(--kb-border);\n  border-radius: 2px;\n  background: #fff;\n  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);\n}\n\n.kbr-page-wrap {\n  position: relative;\n  display: inline-block;\n  max-width: 100%;\n}\n\n.kbr-anno-layer {\n  position: absolute;\n  inset: 0;\n  pointer-events: none;\n}\n\n.kbr-anno {\n  position: absolute;\n  display: block;\n  border: 1px solid rgba(236, 111, 26, 0.62);\n  background: rgba(236, 111, 26, 0.08);\n  border-radius: 2px;\n  box-sizing: border-box;\n}\n\n.kbr-anno-header,\n.kbr-anno-footer {\n  border-color: rgba(64, 128, 255, 0.5);\n  background: rgba(64, 128, 255, 0.07);\n}\n\n.kbr-anno-caption {\n  border-color: rgba(24, 160, 88, 0.55);\n  background: rgba(24, 160, 88, 0.07);\n}\n\n.kbr-anno-score {\n  border-color: rgba(215, 55, 95, 0.58);\n  background: rgba(215, 55, 95, 0.06);\n}\n\n/* ---------- 加载与失败 ---------- */\n.kbr-loading {\n  position: absolute;\n  inset: 0;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  padding: 24px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  text-align: center;\n}\n\n.kbr-loading-hint {\n  font-size: 12px;\n  color: var(--kb-fg-3);\n}\n\n.kbr-fail {\n  max-width: 440px;\n  margin: auto;\n  padding: 20px;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 10px;\n  color: var(--kb-fg-2);\n  text-align: center;\n}\n\n.kbr-fail-text {\n  line-height: 1.7;\n}\n\n/* ---------- 焦点与窄屏 ---------- */\n.kbr-tab:focus-visible,\n.kbr-tab-close:focus-visible,\n.kbr-seg-btn:focus-visible {\n  outline: 2px solid var(--kb-brand);\n  outline-offset: -2px;\n}\n\n@media (max-width: 900px) {\n  .kbr-bar-name {\n    max-width: 30vw;\n  }\n}\n\n@media (max-width: 720px) {\n  .kbr-overlay {\n    padding: 0;\n  }\n\n  .kbr-panel {\n    height: 100%;\n    max-height: none;\n    border: 0;\n    border-radius: 0;\n    box-shadow: none;\n  }\n\n  .kbr-bar {\n    gap: 6px;\n    padding: 6px 8px;\n  }\n\n  .kbr-bar-title {\n    flex-basis: 100%;\n  }\n\n  .kbr-bar-name {\n    max-width: 62vw;\n  }\n\n  .kbr-bar-tools {\n    width: 100%;\n    justify-content: flex-start;\n  }\n}\n\n@media (max-width: 640px) {\n  .kbr-bar-page {\n    display: none;\n  }\n\n  .kbr-nav-btn,\n  .kbr-skim-btn {\n    padding: 0 6px;\n  }\n\n  /* 只留图标，给页码输入和省空间让位 */\n  .kbr-nav-btn > span:last-child,\n  .kbr-skim-btn > span:last-child {\n    display: none;\n  }\n\n  .kbr-tab-title {\n    max-width: 110px;\n  }\n\n  .kbr-view-page {\n    padding: 8px;\n  }\n}\n\n/* ---- 46-agent.css ---- */\n/* 知识管家 · 对话页集成（P16-UI）\n * 三个面的样式都在 .kb-root 之内，因此 --kb-* 变量可用；\n * 尺寸都按「一行 / 一条」控制，避免挤压输入框与消息流。 */\n\n/* ---------- 面 A：输入框上方的一行状态条 ----------\n * 版式参照 dsh-bottom-info-bar：占对话内容宽度、居中、小字号、次要色、\n * `·` 分隔、数字加粗；常态一行，窄屏逐级收起次要字段（lg → md → sm），\n * 只在按钮区保留图标。刻意不加边框/底色，避免与底部插件叠成两层卡片。 */\n.kba-bar {\n  /* .kb-root 默认是「整屏面板」：这里必须抹平，否则会在输入框上方刷一块底色 */\n  display: block;\n  height: auto;\n  min-height: 0;\n  background: transparent;\n  width: var(--dsh-chat-content-width, 100%);\n  max-width: 100%;\n  margin: 0 auto;\n  padding: 0;\n  font-size: var(--dsh-content-font-size-secondary, 12px);\n  line-height: 18px;\n  color: var(--kb-fg-3);\n  font-variant-numeric: tabular-nums;\n  user-select: none;\n  -webkit-user-select: none;\n}\n.kba-bar-inner {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-wrap: wrap;\n  column-gap: 8px;\n  row-gap: 2px;\n  min-width: 0;\n  padding: 4px 2px 2px;\n}\n.kba-bar-lead {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex: 0 0 auto;\n  height: 20px;\n  margin-left: 0;\n  padding: 0 4px 0 2px;\n  border: 0;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-2);\n  font: inherit;\n  cursor: pointer;\n}\n.kba-bar-lead:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kba-bar-name {\n  font-weight: 600;\n}\n.kba-bar-dot {\n  display: inline-flex;\n  align-items: center;\n}\n.kba-bar-body {\n  display: inline-flex;\n  align-items: center;\n  /* 整行居中：body 不抢占剩余宽度，三组按内容宽度并排后整体居中 */\n  flex: 0 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  white-space: nowrap;\n}\n.kba-bar-chip {\n  padding: 0 6px;\n  border-radius: 999px;\n  border: 1px solid var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  max-width: 150px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  flex: 0 0 auto;\n}\n\n/* 资料库选择：状态条里的一枚「小下拉」，保留 chip 的外观，\n * 但把原生 select 的箭头/内边距压到和旁边文字一样高。 */\n.kba-scope {\n  height: 20px;\n  max-width: 180px;\n  padding: 0 18px 0 8px;\n  border: 1px solid var(--kb-border);\n  border-radius: 999px;\n  background-color: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font: inherit;\n  font-size: inherit;\n  line-height: 18px;\n  cursor: pointer;\n  flex: 0 0 auto;\n  appearance: none;\n  -webkit-appearance: none;\n  /* 自绘箭头：不要依赖 --kb-bg-2 做底色，选中项菜单由系统画 */\n  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),\n    linear-gradient(135deg, currentColor 50%, transparent 50%);\n  background-position: right 8px center, right 5px center;\n  background-size: 4px 4px, 4px 4px;\n  background-repeat: no-repeat;\n  text-overflow: ellipsis;\n}\n.kba-scope:hover {\n  color: var(--kb-fg);\n  border-color: var(--kb-border-2);\n}\n.kba-scope:disabled {\n  opacity: 0.55;\n  cursor: default;\n}\n.kba-bar-chip[data-empty='true'] {\n  color: var(--kb-fg-3);\n}\n.kba-bar-meta {\n  white-space: nowrap;\n  flex: 0 0 auto;\n}\n.kba-bar-meta::before {\n  /* 分隔符跟着字段一起隐藏：窄屏收起某段时不会留下悬空的 `·` */\n  content: '·';\n  margin: 0 6px;\n  opacity: 0.7;\n}\n.kba-bar-meta b {\n  color: var(--kb-fg-2);\n  font-weight: 600;\n}\n.kba-bar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex: 0 0 auto;\n  /* 居中版式下不再把按钮推到最右侧，只留一点比 column-gap 更大的间隔 */\n  margin-left: 6px;\n}\n.kba-bar-act {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 6px;\n  border: 1px solid transparent;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-3);\n  font: inherit;\n  cursor: pointer;\n}\n.kba-bar-act:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n}\n.kba-bar-act-label {\n  display: inline;\n}\n@media (max-width: 1080px) {\n  .kba-bar-hide-lg {\n    display: none;\n  }\n}\n@media (max-width: 860px) {\n  .kba-bar-hide-md {\n    display: none;\n  }\n}\n@media (max-width: 680px) {\n  .kba-bar-act-label {\n    display: none;\n  }\n  .kba-bar-act {\n    padding: 0 4px;\n  }\n}\n@media (max-width: 560px) {\n  .kba-bar-hide-sm {\n    display: none;\n  }\n}\n\n/* ---------- 面 B：每条回答后的按钮 ---------- */\n.kba-msg-action {\n  display: inline-flex;\n  align-items: center;\n}\n.kba-msg-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 24px;\n  padding: 0 8px;\n  border-radius: 8px;\n  border: 1px solid transparent;\n  background: none;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n  line-height: 1;\n  cursor: pointer;\n}\n.kba-msg-btn:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n.kba-msg-btn.is-saved {\n  color: var(--kb-success);\n}\n\n/* ---------- 面 C：turn 尾提示条 ---------- */\n.kba-turn {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  margin: 6px 0 2px;\n  padding: 6px 10px;\n  border: 1px solid var(--kb-border);\n  border-left: 3px solid var(--kb-brand);\n  border-radius: 10px;\n  background: var(--kb-bg-1);\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kba-turn-text {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n/* ---------- 存笔记弹窗 ---------- */\n.kba-form {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n.kba-form-row {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 12px;\n}\n/* 底栏：「改用原文」靠左，「取消 / 保存笔记」靠右。 */\n.kba-foot-spacer {\n  flex: 1 1 auto;\n}\n@media (max-width: 560px) {\n  .kba-form-row {\n    grid-template-columns: 1fr;\n  }\n}\n\n/* ---------- Dock 右侧：搜索 / PDF 跳转 / 存成笔记 ---------- */\n.kba-bar-act.is-active,\n.kba-bar-act[aria-expanded='true'] {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n.kba-jump-btn .kba-jump-n {\n  font-variant-numeric: tabular-nums;\n  font-weight: 600;\n  color: var(--kb-brand);\n}\n/* 0 条时仍然是可点的按钮（用来打开浮层看空态），只是弱化。 */\n.kba-jump-btn.is-empty {\n  opacity: 0.6;\n}\n.kba-jump-btn.is-empty .kba-jump-n {\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 内联搜索（§3.2） ---------- */\n.kba-inline-search {\n  position: fixed;\n  z-index: 80;\n  display: flex;\n  flex-direction: column;\n  max-height: 60vh;\n  border: 1px solid var(--kb-border);\n  border-radius: 12px;\n  background: var(--kb-bg-1);\n  overflow: hidden;\n}\n.kba-search-head {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--kb-border);\n  color: var(--kb-fg-3);\n}\n.kba-search-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 26px;\n  padding: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--kb-fg);\n  font: inherit;\n  font-size: 13px;\n}\n.kba-search-close {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  padding: 0;\n  border: 1px solid transparent;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-3);\n  cursor: pointer;\n}\n.kba-search-close:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n.kba-search-body {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow: auto;\n}\n.kba-search-list {\n  display: flex;\n  flex-direction: column;\n  padding: 4px;\n}\n.kba-search-hit {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  padding: 7px 8px;\n  border: none;\n  border-radius: 8px;\n  background: none;\n  color: var(--kb-fg-2);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n.kba-search-hit.is-active,\n.kba-search-hit:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kba-search-hit-top {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  min-width: 0;\n}\n.kba-search-hit .kba-cite {\n  flex: none;\n  font-family: var(--kb-mono, monospace);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-search-hit-title {\n  flex: 0 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 600;\n  font-size: 12.5px;\n}\n.kba-search-hit-page {\n  flex: none;\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-search-hit-heading,\n.kba-search-hit-snippet {\n  overflow: hidden;\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n  font-size: 12px;\n  line-height: 1.5;\n  color: var(--kb-fg-2);\n}\n.kba-search-hit-snippet {\n  color: var(--kb-fg-3);\n}\n.kba-search-hit-col {\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-search-state {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 18px 12px;\n  font-size: 12px;\n  color: var(--kb-fg-3);\n}\n.kba-search-state.is-empty,\n.kba-search-state.is-error {\n  align-items: flex-start;\n}\n.kba-search-state.is-error {\n  color: var(--kb-fg-2);\n}\n.kba-search-degraded {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 6px 10px;\n  border-top: 1px solid var(--kb-border);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-search-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  border-top: 1px solid var(--kb-border);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 跳转浮层（§3.3） ---------- */\n.kba-jump-pop {\n  position: fixed;\n  z-index: 79;\n  display: flex;\n  flex-direction: column;\n  max-height: 50vh;\n  border: 1px solid var(--kb-border);\n  border-radius: 12px;\n  background: var(--kb-bg-1);\n  overflow: hidden;\n}\n.kba-pop-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kba-pop-title {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--kb-fg);\n}\n.kba-pop-switch {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-pop-body {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow: auto;\n}\n.kba-pop-state {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 20px 12px;\n  font-size: 12px;\n  color: var(--kb-fg-3);\n}\n.kba-pop-off {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 16px 12px;\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kba-pop-off-text {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n.kba-pop-groups {\n  display: flex;\n  flex-direction: column;\n  padding: 4px;\n}\n.kba-pop-group-head {\n  padding: 8px 8px 4px;\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--kb-fg-3);\n}\n.kba-pop-foot {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  padding: 6px 8px;\n  border-top: 1px solid var(--kb-border);\n}\n\n/* ---------- 跳转行（浮层 / 轮末行共用） ---------- */\n.kba-jump-row {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  width: 100%;\n  padding: 7px 8px;\n  border: none;\n  border-radius: 8px;\n  background: none;\n  color: var(--kb-fg-2);\n  font: inherit;\n  font-size: 12px;\n  text-align: left;\n  cursor: pointer;\n}\n.kba-jump-row:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kba-jump-row.is-compact {\n  display: inline-flex;\n  flex-direction: row;\n  align-items: baseline;\n  gap: 8px;\n  width: auto;\n  padding: 1px 4px;\n  border-radius: 6px;\n}\n.kba-jump-row-top {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  min-width: 0;\n}\n.kba-jump-row-title {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  max-width: 14em;\n  color: var(--kb-fg-3);\n}\n.kba-jump-row-page {\n  flex: none;\n  font-variant-numeric: tabular-nums;\n}\n.kba-jump-row-quote {\n  overflow: hidden;\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n  font-size: 11px;\n  line-height: 1.5;\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 轮末建议回看行（§3.4） ---------- */\n.kba-jumps {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 4px 6px;\n  margin: 6px 0 2px;\n  padding: 6px 10px;\n  border: 1px solid var(--kb-border);\n  border-left: 3px solid var(--kb-brand);\n  border-radius: 10px;\n  background: var(--kb-bg-1);\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kba-jumps-title {\n  font-weight: 600;\n  color: var(--kb-fg-2);\n}\n.kba-jumps-list {\n  display: inline-flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 2px 4px;\n  min-width: 0;\n}\n.kba-jumps-more {\n  padding: 1px 6px;\n  border: 1px solid var(--kb-border);\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-3);\n  font: inherit;\n  font-size: 11px;\n  cursor: pointer;\n}\n.kba-jumps-more:hover {\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n\n/* 窄屏：内联搜索和跳转浮层都落成底部抽屉（§3.6）。 */\n@media (max-width: 680px) {\n  .kba-inline-search,\n  .kba-jump-pop {\n    left: 8px !important;\n    right: 8px !important;\n    bottom: 8px !important;\n    width: auto !important;\n    transform: none !important;\n    max-height: 62vh;\n  }\n}\n";
+    var __KB_CSS__ = "/* ---- 20-common.css ---- */\n/* 知识管家 · 共享样式\n * 颜色一律走 DSH 设计变量（--dsw-alias-*），第二个参数是浅色兜底；\n * 深色模式由宿主替换变量值，插件内不写 prefers-color-scheme。\n */\n\n/* 变量定义在 .kb-root 与 .kb-portal 上：弹窗/toast 会被 portal 到 document.body，\n * 落在 .kb-root 之外，不共用这一份就会「白底白字」（P16 面 B 保存按钮事故）。 */\n.kb-root,\n.kb-portal {\n  --kb-fg: var(--dsw-alias-label-primary, #1a1a1a);\n  --kb-fg-2: var(--dsw-alias-label-secondary, #4d4d4d);\n  --kb-fg-3: var(--dsw-alias-label-tertiary, #808080);\n  --kb-bg: var(--dsw-alias-bg-base, #ffffff);\n  --kb-bg-1: var(--dsw-alias-bg-layer-1, #ffffff);\n  --kb-bg-2: var(--dsw-alias-bg-layer-2, #f5f5f5);\n  --kb-bg-3: var(--dsw-alias-bg-layer-3, #f0f0f0);\n  --kb-border: var(--dsw-alias-border-l1, #e6e6e6);\n  --kb-border-2: var(--dsw-alias-border-l2, #d9d9d9);\n  --kb-brand: var(--dsw-alias-brand-primary, #1476ff);\n  --kb-hover: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04));\n  --kb-danger: var(--dsw-alias-state-error-primary, #e02128);\n  --kb-success: var(--dsw-alias-state-success-primary, #0d9458);\n  --kb-warn: var(--dsw-alias-state-warn-primary, #ff7500);\n  --kb-code-bg: var(--dsw-alias-markdown-code-block, var(--kb-bg-2));\n  --kb-inline-code: var(--dsw-alias-markdown-inline-code, var(--kb-bg-2));\n  --kb-radius: 12px;\n  --kb-radius-sm: 8px;\n  --kb-gap: 16px;\n}\n.kb-root {\n  display: flex;\n  flex-direction: column;\n  height: 100%;\n  min-height: 0;\n  color: var(--kb-fg);\n  background: var(--kb-bg);\n  font-size: 13px;\n  line-height: 1.6;\n  box-sizing: border-box;\n}\n.kb-portal {\n  color: var(--kb-fg);\n  font-size: 13px;\n  line-height: 1.6;\n  box-sizing: border-box;\n}\n.kb-root *,\n.kb-root *::before,\n.kb-root *::after,\n.kb-portal *,\n.kb-portal *::before,\n.kb-portal *::after {\n  box-sizing: border-box;\n}\n\n/* ---------- 按钮 ---------- */\n.kb-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  height: 30px;\n  padding: 0 12px;\n  border-radius: var(--kb-radius-sm);\n  border: 1px solid var(--kb-border-2);\n  background: transparent;\n  color: var(--kb-fg);\n  font-size: 13px;\n  font-family: inherit;\n  cursor: pointer;\n  white-space: nowrap;\n  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;\n}\n.kb-btn:hover:not(:disabled) {\n  background: var(--kb-hover);\n}\n.kb-btn:disabled {\n  opacity: 0.5;\n  cursor: not-allowed;\n}\n.kb-btn-primary {\n  background: var(--kb-brand);\n  border-color: var(--kb-brand);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n}\n.kb-btn-primary:hover:not(:disabled) {\n  filter: brightness(1.06);\n  background: var(--kb-brand);\n}\n.kb-btn-danger {\n  border-color: var(--kb-danger);\n  color: var(--kb-danger);\n}\n.kb-btn-ghost {\n  border-color: transparent;\n  padding: 0 8px;\n}\n.kb-btn-sm {\n  height: 24px;\n  padding: 0 8px;\n  font-size: 12px;\n}\n.kb-icon-btn {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 26px;\n  height: 26px;\n  border: none;\n  border-radius: 6px;\n  background: transparent;\n  color: var(--kb-fg-2);\n  cursor: pointer;\n  padding: 0;\n}\n.kb-icon-btn:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kb-icon {\n  flex: none;\n  display: block;\n}\n\n/* ---------- 表单 ---------- */\n.kb-input,\n.kb-textarea,\n.kb-select {\n  width: 100%;\n  border: 1px solid var(--kb-border-2);\n  border-radius: var(--kb-radius-sm);\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  font-family: inherit;\n  font-size: 13px;\n  padding: 0 10px;\n  height: 30px;\n  outline: none;\n  transition: border-color 0.12s ease;\n}\n.kb-textarea {\n  height: auto;\n  padding: 8px 10px;\n  line-height: 1.65;\n  resize: vertical;\n  font-family: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);\n  font-size: 12.5px;\n}\n.kb-input:focus,\n.kb-textarea:focus,\n.kb-select:focus {\n  border-color: var(--kb-brand);\n}\n.kb-input::placeholder,\n.kb-textarea::placeholder {\n  color: var(--kb-fg-3);\n}\n.kb-select {\n  cursor: pointer;\n}\n.kb-field {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  margin-bottom: 14px;\n}\n.kb-field-label {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  font-size: 12.5px;\n  color: var(--kb-fg-2);\n  font-weight: 500;\n}\n.kb-field-hint {\n  color: var(--kb-fg-3);\n  font-weight: 400;\n  font-size: 12px;\n}\n.kb-req {\n  color: var(--kb-danger);\n}\n.kb-field-error {\n  color: var(--kb-danger);\n  font-size: 12px;\n}\n.kb-switch {\n  width: 34px;\n  height: 20px;\n  border-radius: 10px;\n  border: 1px solid var(--kb-border-2);\n  background: var(--kb-bg-3);\n  padding: 0;\n  position: relative;\n  cursor: pointer;\n}\n.kb-switch-on {\n  background: var(--kb-brand);\n  border-color: var(--kb-brand);\n}\n.kb-switch-dot {\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 14px;\n  height: 14px;\n  border-radius: 50%;\n  background: var(--kb-bg-1);\n  transition: transform 0.15s ease;\n}\n.kb-switch-on .kb-switch-dot {\n  transform: translateX(14px);\n}\n\n/* ---------- 容器 ---------- */\n.kb-card {\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  background: var(--kb-bg-1);\n  margin-bottom: var(--kb-gap);\n  overflow: hidden;\n}\n.kb-card-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kb-border);\n  flex-wrap: wrap;\n}\n.kb-card-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  color: var(--kb-fg);\n}\n.kb-card-desc {\n  color: var(--kb-fg-3);\n  font-size: 12px;\n}\n.kb-card-extra {\n  margin-left: auto;\n  display: flex;\n  gap: 8px;\n  align-items: center;\n}\n.kb-card-body {\n  padding: 16px;\n}\n.kb-card-dense .kb-card-body {\n  padding: 0;\n}\n.kb-section {\n  margin-bottom: 22px;\n}\n.kb-section-head {\n  display: flex;\n  align-items: flex-end;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 12px;\n}\n.kb-section-title {\n  margin: 0;\n  font-size: 14px;\n  font-weight: 600;\n}\n.kb-section-desc {\n  margin: 2px 0 0;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n}\n.kb-section-actions {\n  display: flex;\n  gap: 8px;\n}\n\n/* ---------- 状态 ---------- */\n.kb-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 8px;\n  padding: 44px 24px;\n  color: var(--kb-fg-3);\n  text-align: center;\n}\n.kb-empty-title {\n  font-size: 13px;\n  color: var(--kb-fg-2);\n}\n.kb-empty-desc {\n  font-size: 12px;\n  max-width: 420px;\n}\n.kb-loading {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  color: var(--kb-fg-3);\n  padding: 18px 4px;\n  font-size: 12.5px;\n}\n.kb-spin {\n  width: 12px;\n  height: 12px;\n  border-radius: 50%;\n  border: 1.6px solid var(--kb-border-2);\n  border-top-color: var(--kb-brand);\n  display: inline-block;\n  animation: kb-spin 0.7s linear infinite;\n  flex: none;\n}\n@keyframes kb-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n.kb-error {\n  display: flex;\n  align-items: flex-start;\n  gap: 10px;\n  border: 1px solid var(--kb-danger);\n  border-radius: var(--kb-radius-sm);\n  padding: 10px 12px;\n  color: var(--kb-fg);\n  background: var(--kb-bg-1);\n  margin-bottom: 12px;\n}\n.kb-error .kb-icon {\n  color: var(--kb-danger);\n  margin-top: 2px;\n}\n.kb-error-body {\n  flex: 1;\n  min-width: 0;\n}\n.kb-error-msg {\n  font-size: 12.5px;\n}\n.kb-error-code {\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n  margin-top: 2px;\n}\n.kb-dot-wrap {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kb-dot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: var(--kb-fg-3);\n}\n.kb-dot-ready {\n  background: var(--kb-success);\n}\n.kb-dot-degraded,\n.kb-dot-stale {\n  background: var(--kb-warn);\n}\n.kb-dot-down,\n.kb-dot-error {\n  background: var(--kb-danger);\n}\n\n/* ---------- 标签 / 键值 / 页签 ---------- */\n.kb-tag {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 7px;\n  border-radius: 4px;\n  background: var(--kb-bg-3);\n  color: var(--kb-fg-2);\n  font-size: 11.5px;\n  white-space: nowrap;\n}\n.kb-tag-brand {\n  background: transparent;\n  color: var(--kb-brand);\n  border: 1px solid var(--kb-brand);\n}\n.kb-tag-warn {\n  color: var(--kb-warn);\n  border: 1px solid var(--kb-warn);\n  background: transparent;\n}\n.kb-tag-err {\n  color: var(--kb-danger);\n  border: 1px solid var(--kb-danger);\n  background: transparent;\n}\n.kb-kv {\n  margin: 0;\n  display: grid;\n  grid-template-columns: minmax(88px, max-content) 1fr;\n  gap: 6px 14px;\n  font-size: 12.5px;\n}\n.kb-kv-row {\n  display: contents;\n}\n.kb-kv dt {\n  color: var(--kb-fg-3);\n  white-space: nowrap;\n}\n.kb-kv dd {\n  margin: 0;\n  color: var(--kb-fg);\n  min-width: 0;\n  word-break: break-word;\n}\n.kb-tabs {\n  display: flex;\n  gap: 2px;\n  border-bottom: 1px solid var(--kb-border);\n  margin-bottom: 14px;\n  overflow-x: auto;\n}\n.kb-tab {\n  border: none;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-family: inherit;\n  font-size: 13px;\n  padding: 8px 12px;\n  cursor: pointer;\n  border-bottom: 2px solid transparent;\n  white-space: nowrap;\n}\n.kb-tab:hover {\n  color: var(--kb-fg);\n}\n.kb-tab-active {\n  color: var(--kb-brand);\n  border-bottom-color: var(--kb-brand);\n}\n.kb-tab-count {\n  margin-left: 5px;\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 弹层 ---------- */\n.kb-modal-mask {\n  position: fixed;\n  inset: 0;\n  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.4));\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  z-index: 9000;\n  padding: 24px;\n}\n.kb-modal {\n  max-width: 92vw;\n  max-height: 86vh;\n  display: flex;\n  flex-direction: column;\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);\n}\n.kb-modal-head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-modal-title {\n  font-size: 13.5px;\n  font-weight: 600;\n  flex: 1;\n}\n.kb-modal-body {\n  padding: 16px;\n  overflow: auto;\n}\n.kb-modal-foot {\n  padding: 12px 16px;\n  border-top: 1px solid var(--kb-border);\n}\n.kb-modal-actions {\n  display: flex;\n  justify-content: flex-end;\n  gap: 8px;\n}\n.kb-confirm-desc {\n  color: var(--kb-fg-2);\n  font-size: 13px;\n  line-height: 1.7;\n}\n\n/* ---------- toast ---------- */\n.kb-toast-host {\n  position: fixed;\n  right: 20px;\n  bottom: 20px;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  z-index: 9500;\n  pointer-events: none;\n}\n.kb-toast {\n  max-width: 380px;\n  padding: 9px 14px;\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--dsw-alias-bg-elevated, #2b2b2b);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n  font-size: 12.5px;\n  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.2);\n  opacity: 1;\n  transform: translateY(0);\n  transition: opacity 0.22s ease, transform 0.22s ease;\n}\n.kb-toast-err {\n  background: var(--dsw-alias-state-error-primary, #e02128);\n}\n.kb-toast-out {\n  opacity: 0;\n  transform: translateY(6px);\n}\n\n/* ---------- Markdown 阅读区（对齐 GitHub 排版） ---------- */\n.kb-md {\n  color: var(--kb-fg);\n  font-size: 14px;\n  line-height: 1.75;\n  word-wrap: break-word;\n  max-width: 100%;\n  overflow-wrap: break-word;\n}\n.kb-md > *:first-child {\n  margin-top: 0;\n}\n.kb-md > *:last-child {\n  margin-bottom: 0;\n}\n.kb-md h1,\n.kb-md h2,\n.kb-md h3,\n.kb-md h4,\n.kb-md h5,\n.kb-md h6 {\n  margin: 1.4em 0 0.6em;\n  font-weight: 600;\n  line-height: 1.35;\n  scroll-margin-top: 60px;\n}\n.kb-md h1 {\n  font-size: 1.7em;\n  padding-bottom: 0.25em;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-md h2 {\n  font-size: 1.4em;\n  padding-bottom: 0.22em;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kb-md h3 {\n  font-size: 1.18em;\n}\n.kb-md h4 {\n  font-size: 1.02em;\n}\n.kb-md h5,\n.kb-md h6 {\n  font-size: 0.95em;\n  color: var(--kb-fg-2);\n}\n.kb-md p {\n  margin: 0.75em 0;\n}\n.kb-md a {\n  color: var(--dsw-alias-link, var(--kb-brand));\n  text-decoration: none;\n}\n.kb-md a:hover {\n  text-decoration: underline;\n}\n.kb-md strong {\n  font-weight: 600;\n}\n.kb-md ul,\n.kb-md ol {\n  margin: 0.7em 0;\n  padding-left: 1.6em;\n}\n.kb-md li {\n  margin: 0.24em 0;\n}\n.kb-md li > ul,\n.kb-md li > ol {\n  margin: 0.2em 0;\n}\n.kb-md li.task-list-item {\n  list-style: none;\n  margin-left: -1.35em;\n}\n.kb-md li.task-list-item input {\n  margin-right: 6px;\n  vertical-align: middle;\n  accent-color: var(--kb-brand);\n  width: 13px;\n  height: 13px;\n}\n.kb-md ul.contains-task-list,\n.kb-md ol.contains-task-list {\n  list-style: none;\n  padding-left: 1.1em;\n}\n.kb-md blockquote {\n  margin: 0.8em 0;\n  padding: 0.1em 1em;\n  color: var(--kb-fg-2);\n  border-left: 3px solid var(--kb-border-2);\n  background: transparent;\n}\n.kb-md code {\n  font-family: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);\n  font-size: 0.86em;\n  background: var(--kb-inline-code);\n  padding: 0.15em 0.36em;\n  border-radius: 4px;\n}\n.kb-md pre {\n  margin: 0.9em 0;\n  padding: 12px 14px;\n  background: var(--kb-code-bg);\n  border-radius: var(--kb-radius-sm);\n  overflow-x: auto;\n  line-height: 1.55;\n}\n.kb-md pre code {\n  background: transparent;\n  padding: 0;\n  font-size: 12.5px;\n  border-radius: 0;\n}\n.kb-md table {\n  display: block;\n  width: max-content;\n  max-width: 100%;\n  overflow: auto;\n  border-collapse: collapse;\n  margin: 0.9em 0;\n  font-size: 13px;\n}\n.kb-md th,\n.kb-md td {\n  border: 1px solid var(--kb-border-2);\n  padding: 6px 11px;\n}\n.kb-md th {\n  background: var(--kb-bg-2);\n  font-weight: 600;\n}\n.kb-md tr:nth-child(2n) td {\n  background: var(--kb-bg-2);\n}\n.kb-md hr {\n  height: 1px;\n  border: 0;\n  background: var(--kb-border);\n  margin: 1.6em 0;\n}\n.kb-md img {\n  max-width: 100%;\n  border-radius: 6px;\n}\n.kb-md .kb-cite {\n  display: inline-flex;\n  align-items: center;\n  height: 18px;\n  padding: 0 6px;\n  border-radius: 4px;\n  border: 1px solid var(--kb-border-2);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 11.5px;\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  vertical-align: 1px;\n  text-decoration: none;\n  cursor: pointer;\n}\n.kb-md .kb-cite:hover {\n  color: var(--kb-brand);\n  border-color: var(--kb-brand);\n  text-decoration: none;\n}\n.kb-md .kb-pagemark {\n  display: inline-block;\n  font-size: 10.5px;\n  font-family: var(--kb-mono, ui-monospace, Menlo, monospace);\n  color: var(--kb-fg-3);\n  border: 1px dashed var(--kb-border-2);\n  border-radius: 4px;\n  padding: 0 4px;\n  margin: 0 2px;\n  vertical-align: 1px;\n  user-select: none;\n}\n.kb-md .kb-footnote {\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n\n/* ---- 30-data.css ---- */\n/* 30-data.css —— 资料 / 笔记 / 学习线 / 搜索 视图布局\n * 只负责布局与卡片样式；Markdown 排版由 20-common.css 的 .kb-md 提供。\n * 所有颜色都走 CSS 变量并带 fallback，深色模式随 DSH 变量自动切换。\n */\n\n.kbx {\n  --kbx-fg: var(--kb-fg, var(--dsw-alias-label-primary, #1a1a1a));\n  --kbx-fg-2: var(--kb-fg-2, var(--dsw-alias-label-secondary, #4d4d4d));\n  --kbx-fg-3: var(--kb-fg-3, var(--dsw-alias-label-tertiary, #808080));\n  --kbx-bg-1: var(--kb-bg-1, var(--dsw-alias-bg-layer-1, #ffffff));\n  --kbx-bg-2: var(--kb-bg-2, var(--dsw-alias-bg-layer-2, #f5f5f5));\n  --kbx-bg-3: var(--kb-bg-3, var(--dsw-alias-bg-layer-3, #ededed));\n  --kbx-border: var(--kb-border, var(--dsw-alias-border-l1, #e6e6e6));\n  --kbx-border-2: var(--kb-border-2, var(--dsw-alias-border-l2, #d9d9d9));\n  --kbx-brand: var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n  --kbx-danger: var(--kb-danger, var(--dsw-alias-state-error-primary, #e02128));\n  --kbx-success: var(--kb-success, var(--dsw-alias-state-success-primary, #0d9458));\n  --kbx-warn: var(--kb-warn, var(--dsw-alias-state-warn-primary, #ff7500));\n  --kbx-hover: var(--kb-hover, rgba(0, 0, 0, 0.045));\n  --kbx-mono: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace);\n\n  min-width: 0;\n  font-size: 13px;\n  line-height: 1.6;\n  color: var(--kbx-fg);\n  overflow-x: hidden;\n}\n\n.kbx *,\n.kbx *::before,\n.kbx *::after {\n  box-sizing: border-box;\n}\n\n/* 四个视图的根容器，统一允许收缩，避免窄屏把父级撑宽 */\n.kbx-sources,\n.kbx-notes,\n.kbx-lines,\n.kbx-search,\n.kbx-pending {\n  min-width: 0;\n}\n\n/* ---------- 工具条 ---------- */\n\n.kbx-toolbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 12px;\n}\n\n.kbx-tool {\n  flex: 1 1 170px;\n  min-width: 140px;\n}\n\n.kbx-tool-narrow {\n  flex: 0 0 136px;\n}\n\n.kbx-toolbar-plain {\n  align-items: flex-start;\n}\n\n.kbx-toolbar-title {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n.kbx-title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n  line-height: 1.4;\n}\n\n.kbx-toolbar-title .kbx-muted {\n  font-size: 12px;\n}\n\n.kbx-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-toolbar .kb-input,\n.kbx-toolbar .kb-select {\n  height: 30px;\n}\n\n.kbx-spacer {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n.kbx-muted {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-mono {\n  font-family: var(--kbx-mono);\n  font-size: 11.5px;\n}\n\n.kbx-pad {\n  padding: 12px 4px;\n}\n\n.kbx-hint {\n  margin: 8px 0 0;\n  padding: 8px 10px;\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n  line-height: 1.6;\n}\n\n.kbx-hint-list {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  margin: 0 0 10px;\n  padding: 0;\n  font-size: 12px;\n}\n\n/* ---------- 上传 ---------- */\n\n.kbx-drop {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  margin-bottom: 12px;\n  padding: 12px 14px;\n  border: 1px dashed var(--kbx-border-2);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-drop-active {\n  border-color: var(--kbx-brand);\n  background: var(--kbx-hover);\n}\n\n.kbx-drop-icon {\n  display: flex;\n  flex: none;\n  color: var(--kbx-brand);\n}\n\n.kbx-drop-text {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-size: 12.5px;\n  line-height: 1.5;\n}\n\n.kbx-drop-text .kbx-muted {\n  font-size: 11.5px;\n}\n\n.kbx-uploads {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-bottom: 12px;\n}\n\n.kbx-upload {\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-upload-main {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  font-size: 12.5px;\n}\n\n.kbx-upload-name {\n  min-width: 0;\n  max-width: 100%;\n  overflow: hidden;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-upload-state {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-upload-state.is-err {\n  color: var(--kbx-danger);\n}\n\n.kbx-upload-state.is-warn {\n  color: var(--kbx-warn);\n}\n\n.kbx-upload-error {\n  margin-top: 4px;\n  color: var(--kbx-danger);\n  font-size: 12px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-upload-actions {\n  display: flex;\n  gap: 8px;\n  margin-top: 6px;\n}\n\n.kbx-progress {\n  height: 5px;\n  margin-top: 8px;\n  overflow: hidden;\n  border-radius: 3px;\n  background: var(--kbx-bg-3);\n}\n\n.kbx-progress-bar {\n  height: 100%;\n  border-radius: 3px;\n  background: var(--kbx-brand);\n  transition: width 0.2s ease;\n}\n\n.kbx-progress-bar.is-done {\n  background: var(--kbx-success);\n}\n\n.kbx-progress-bar.is-warn {\n  background: var(--kbx-warn);\n}\n\n.kbx-progress-bar-indet {\n  width: 35%;\n  animation: kbx-indet 1.1s ease-in-out infinite;\n}\n\n@keyframes kbx-indet {\n  0% {\n    transform: translateX(-100%);\n  }\n  100% {\n    transform: translateX(300%);\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .kbx-progress-bar-indet {\n    width: 100%;\n    opacity: 0.5;\n    animation: none;\n  }\n}\n\n/* ---------- 左右分栏 ---------- */\n\n.kbx-split {\n  display: grid;\n  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);\n  gap: 16px;\n  align-items: start;\n}\n\n.kbx-notes .kbx-split {\n  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);\n}\n\n.kbx-pane {\n  min-width: 0;\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-listpane {\n  display: flex;\n  flex-direction: column;\n}\n\n.kbx-list {\n  max-height: 62vh;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.kbx-reader {\n  min-height: 240px;\n}\n\n.kbx-reader-inner,\n.kbx-note,\n.kbx-note-edit,\n.kbx-line-detail {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kbx-line-detail {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n/* ---------- 列表行 ---------- */\n\n.kbx-row {\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-row:last-child {\n  border-bottom: none;\n}\n\n.kbx-row:hover {\n  background: var(--kbx-hover);\n}\n\n.kbx-row:focus-visible {\n  box-shadow: inset 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-row-active {\n  background: var(--kbx-hover);\n  box-shadow: inset 3px 0 0 var(--kbx-brand);\n}\n\n.kbx-row-top {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n}\n\n.kbx-row-title {\n  display: -webkit-box;\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  font-weight: 600;\n  font-size: 13px;\n  line-height: 1.45;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n}\n\n.kbx-row-actions {\n  flex: none;\n  opacity: 0;\n  transition: opacity 0.12s ease;\n}\n\n.kbx-row:hover .kbx-row-actions,\n.kbx-row:focus-within .kbx-row-actions,\n.kbx-row-active .kbx-row-actions {\n  opacity: 1;\n}\n\n.kbx-row-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 8px;\n  margin-top: 4px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-row-time {\n  margin-left: auto;\n}\n\n.kbx-row-tags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n  margin-top: 6px;\n}\n\n/* ---------- 阅读器 ---------- */\n\n.kbx-reader-head {\n  padding: 12px 16px;\n  border-bottom: 1px solid var(--kbx-border);\n  background: var(--kbx-bg-1);\n}\n\n.kbx-reader-top {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n}\n\n.kbx-reader-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 15px;\n  line-height: 1.45;\n  overflow-wrap: anywhere;\n}\n\n.kbx-meta-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px 10px;\n  margin-top: 8px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-meta-chip {\n  display: inline-flex;\n  align-items: center;\n  height: 20px;\n  padding: 0 6px;\n  overflow: hidden;\n  border-radius: 4px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-page-jump {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  margin-left: auto;\n}\n\n.kbx-page-jump .kb-input {\n  width: 72px;\n  height: 24px;\n  padding: 0 6px;\n  font-size: 12px;\n}\n\n.kbx-page-jump .kbx-page-input {\n  width: 72px;\n  height: 24px;\n}\n\n.kbx-page-jump .kb-btn {\n  height: 24px;\n}\n\n.kbx-page-jump .kbx-muted {\n  font-size: 11.5px;\n  white-space: nowrap;\n}\n\n.kbx-reader-body {\n  min-width: 0;\n  max-height: 62vh;\n  padding: 16px 20px 24px;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n/* 阅读行宽：GitHub 风格正文最大宽度，但不改 .kb-md 自身排版 */\n.kbx-reader-body .kb-md {\n  max-width: 860px;\n}\n\n.kbx-reader-body .kb-md > :first-child {\n  margin-top: 0;\n}\n\n.kbx-reader-body .kb-md > :last-child {\n  margin-bottom: 0;\n}\n\n/* ---------- 引用 chip ---------- */\n\n.kbx-chip-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n  font-size: 12px;\n}\n\n.kbx-cite-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  max-width: 100%;\n  height: 22px;\n  padding: 0 7px;\n  overflow: hidden;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 4px;\n  background: transparent;\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.kbx-cite-chip:hover {\n  border-color: var(--kbx-brand);\n  color: var(--kbx-brand);\n}\n\n/* ---------- 笔记编辑 ---------- */\n\n.kbx-note-edit .kb-tabs {\n  padding: 0 16px;\n  border-bottom: 1px solid var(--kbx-border);\n}\n\n.kbx-editor {\n  min-height: 46vh;\n}\n\n.kbx-preview {\n  padding: 4px 0 12px;\n}\n\n.kbx-form-row {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 0 12px;\n}\n\n.kbx-form-actions {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n  margin-top: 8px;\n}\n\n.kbx-new-note {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kbx-alert {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  margin: 10px 0;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 8px;\n  background: var(--kbx-bg-1);\n  font-size: 12.5px;\n  line-height: 1.6;\n}\n\n.kbx-alert-danger {\n  border-color: var(--kbx-danger);\n}\n\n.kbx-alert-body {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.kbx-line-detail > .kbx-alert,\n.kbx-reader-inner > .kbx-alert {\n  margin: 12px 16px 0;\n}\n\n/* ---------- 学习线 ---------- */\n\n.kbx-line-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}\n\n.kbx-line-card {\n  min-width: 0;\n  padding: 14px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-line-card:hover {\n  border-color: var(--kbx-border-2);\n}\n\n.kbx-line-card:focus-visible {\n  box-shadow: 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-line-card-active {\n  border-color: var(--kbx-brand);\n}\n\n.kbx-line-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.kbx-line-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 14px;\n  line-height: 1.4;\n  overflow-wrap: anywhere;\n}\n\n.kbx-line-current {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n  font-size: 12px;\n}\n\n.kbx-line-counts {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  margin-top: 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-line-foot {\n  margin-top: 8px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-block {\n  padding: 12px 0 4px;\n  border-top: 1px solid var(--kbx-border);\n}\n\n.kbx-block:first-child {\n  padding-top: 0;\n  border-top: none;\n}\n\n.kbx-block-title {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 8px;\n  margin: 0 0 8px;\n  font-weight: 600;\n  font-size: 13px;\n}\n\n.kbx-block-note {\n  color: var(--kbx-fg-3);\n  font-weight: 400;\n  font-size: 11.5px;\n}\n\n.kbx-text {\n  margin: 0;\n  font-size: 13px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n  white-space: pre-wrap;\n}\n\n.kbx-items {\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.kbx-item {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 7px 0;\n  border-bottom: 1px dashed var(--kbx-border);\n}\n\n.kbx-item:last-child {\n  border-bottom: none;\n}\n\n.kbx-item-main {\n  flex: 1 1 auto;\n  min-width: 0;\n  font-size: 12.5px;\n  line-height: 1.6;\n  overflow-wrap: anywhere;\n}\n\n.kbx-item-sub {\n  flex: none;\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n.kbx-current {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n}\n\n.kbx-current-main {\n  min-width: 0;\n}\n\n.kbx-milestones {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kbx-milestone {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n}\n\n.kbx-milestone .kb-icon {\n  flex: none;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-milestone-done {\n  color: var(--kbx-fg);\n}\n\n.kbx-milestone-done .kb-icon {\n  color: var(--kbx-success);\n}\n\n.kbx-session {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n}\n\n/* ---------- 学习线追加 ---------- */\n\n.kbx-append {\n  margin-top: 4px;\n}\n\n.kbx-append .kb-tabs {\n  margin-bottom: 10px;\n}\n\n.kbx-append-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-append-text {\n  flex: 1 1 240px;\n  min-width: 160px;\n}\n\n.kbx-append-date {\n  flex: 0 0 154px;\n}\n\n.kbx-append-date .kb-input {\n  height: 30px;\n}\n\n.kbx-append-hint {\n  margin-top: 6px;\n  font-size: 11.5px;\n}\n\n/* ---------- 搜索 ---------- */\n\n.kbx-search-head {\n  margin-bottom: 14px;\n}\n\n.kbx-search-form {\n  display: flex;\n  gap: 8px;\n  margin-bottom: 10px;\n}\n\n.kbx-search-form .kb-input {\n  flex: 1 1 auto;\n  height: 34px;\n}\n\n.kbx-search-form .kb-btn {\n  height: 34px;\n}\n\n.kbx-search-meta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-results {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n\n.kbx-result {\n  min-width: 0;\n  padding: 12px 14px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n  cursor: pointer;\n  outline: none;\n}\n\n.kbx-result:hover {\n  border-color: var(--kbx-border-2);\n}\n\n.kbx-result:focus-visible {\n  box-shadow: 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-result-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.kbx-result-title {\n  min-width: 0;\n  font-weight: 600;\n  font-size: 13.5px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-result-sub {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  margin-top: 4px;\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n}\n\n.kbx-snippet {\n  margin: 8px 0 0;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n  white-space: pre-wrap;\n}\n\n.kbx-result-foot {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px 12px;\n  margin-top: 10px;\n}\n\n.kbx-cite-badge {\n  display: inline-flex;\n  align-items: center;\n  height: 22px;\n  padding: 0 8px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 4px;\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-2);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n  white-space: nowrap;\n  cursor: pointer;\n}\n\n.kbx-cite-badge:hover {\n  border-color: var(--kbx-brand);\n  color: var(--kbx-brand);\n}\n\n.kbx-pagemark {\n  display: inline-block;\n  padding: 0 4px;\n  margin: 0 2px;\n  border: 1px dashed var(--kbx-border-2);\n  border-radius: 4px;\n  color: var(--kbx-fg-3);\n  font-family: var(--kbx-mono);\n  font-size: 10.5px;\n  vertical-align: 1px;\n}\n\n.kb-md .kb-pagemark.kbx-pagemark-hit {\n  border-style: solid;\n  border-color: var(--kbx-brand);\n  background: var(--kbx-hover);\n  color: var(--kbx-brand);\n}\n\n.kb-md h1.kbx-heading-hit,\n.kb-md h2.kbx-heading-hit,\n.kb-md h3.kbx-heading-hit,\n.kb-md h4.kbx-heading-hit,\n.kb-md h5.kbx-heading-hit,\n.kb-md h6.kbx-heading-hit {\n  background: var(--kbx-hover);\n  border-radius: var(--kbx-radius-sm, 4px);\n  box-shadow: 0 0 0 4px var(--kbx-hover);\n}\n\n.kbx-score {\n  display: flex;\n  flex: 1 1 200px;\n  align-items: center;\n  gap: 8px;\n  min-width: 180px;\n  max-width: 320px;\n}\n\n.kbx-score-track {\n  flex: 1 1 auto;\n  height: 4px;\n  overflow: hidden;\n  border-radius: 2px;\n  background: var(--kbx-bg-3);\n}\n\n.kbx-score-bar {\n  height: 100%;\n  border-radius: 2px;\n  background: var(--kbx-brand);\n}\n\n.kbx-score-num {\n  flex: none;\n  color: var(--kbx-fg-3);\n  font-family: var(--kbx-mono);\n  font-size: 11px;\n}\n\n.kbx-preview {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-preview .kbx-reader-body {\n  max-height: 58vh;\n}\n\n/* ---------- 资料管理列表 ---------- */\n\n.kbx-doc-stats {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin: -2px 0 10px;\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n}\n\n.kbx-doc-stat-dot {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-doc-stat-failed {\n  color: var(--kbx-danger);\n}\n\n.kbx-doc-table {\n  overflow: hidden;\n  border: 1px solid var(--kbx-border);\n  border-radius: 12px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-doc-thead,\n.kbx-doc-row {\n  display: grid;\n  grid-template-columns:\n    28px\n    minmax(0, 2.4fr)\n    minmax(0, 1.3fr)\n    64px\n    70px\n    86px\n    132px\n    118px\n    minmax(44px, auto);\n  align-items: center;\n  gap: 10px;\n}\n\n.kbx-doc-check {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  padding: 0;\n}\n\n.kbx-doc-check input {\n  margin: 0;\n  cursor: pointer;\n}\n\n.kbx-batchbar {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin: 10px 0;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-1);\n}\n\n.kbx-batchrow {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kbx-batchrow + .kbx-batchrow {\n  margin-top: 10px;\n  padding-top: 10px;\n  border-top: 1px dashed var(--kbx-border);\n}\n\n.kbx-batchmain {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  min-width: 0;\n}\n\n.kbx-batchhead {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  min-width: 0;\n}\n\n.kbx-batchtitle {\n  font-weight: 600;\n  color: var(--kbx-fg);\n}\n\n.kbx-batchspacer {\n  flex: 1 1 auto;\n}\n\n.kbx-batchpct {\n  color: var(--kbx-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbx-batchid {\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n}\n\n.kbx-batchsub {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  min-width: 0;\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-batchnow {\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-progress--batch {\n  height: 6px;\n  margin-top: 2px;\n  border-radius: 999px;\n}\n\n.kbx-batchmeta {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-batchactions {\n  flex: 0 0 auto;\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n.kbx-doc-thead {\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  background: var(--kbx-bg-2);\n  color: var(--kbx-fg-3);\n  font-size: 11.5px;\n  font-weight: 600;\n  white-space: nowrap;\n}\n\n.kbx-doc-row {\n  padding: 9px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  outline: none;\n  cursor: pointer;\n}\n\n.kbx-doc-row:last-child {\n  border-bottom: none;\n}\n\n.kbx-doc-row:hover {\n  background: var(--kbx-hover);\n}\n\n.kbx-doc-row:focus-visible {\n  box-shadow: inset 0 0 0 2px var(--kbx-brand);\n}\n\n.kbx-doc-row-active {\n  background: var(--kbx-bg-2);\n  box-shadow: inset 3px 0 0 var(--kbx-brand);\n}\n\n.kbx-doc-cell {\n  min-width: 0;\n  overflow: hidden;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-doc-titlecell {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n}\n\n.kbx-doc-title {\n  overflow: hidden;\n  color: var(--kbx-fg);\n  font-size: 13px;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-doc-subtags {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px;\n}\n\n/* 状态列：第一行「已索引 / 需 OCR」+ 正文来源（PDF 文本层 / OCR），\n * 第二行才是向量覆盖（需补算 / 向量待重建）。两件事分开，才不会互相盖住。 */\n.kbx-doc-status {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 3px;\n  white-space: normal;\n}\n\n.kbx-doc-status-line {\n  display: flex;\n  align-items: center;\n  gap: 5px;\n  flex-wrap: wrap;\n}\n\n.kbx-doc-src {\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n  white-space: nowrap;\n}\n\n/* 来源不可信（扫描件自带的 OCR 叠层）用 warn 色，别和「真文本层」长一样。 */\n.kbx-doc-src.is-warn {\n  color: var(--kbx-warn);\n}\n\n/* 文本质量：OCR 质检分 + 引用解析率；有未通过项时走 warn 色。 */\n.kbx-doc-quality {\n  width: 100%;\n  color: var(--kbx-fg-3);\n  font-size: 11px;\n  line-height: 1.35;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kbx-doc-quality.is-warn {\n  color: var(--kbx-warn);\n}\n\n.kbx-doc-vec {\n  display: inline-flex;\n}\n\n.kbx-vectorbar {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  flex-wrap: wrap;\n  margin: 0 0 10px;\n  padding: 9px 12px;\n  border: 1px solid var(--kbx-border);\n  border-left: 3px solid var(--kbx-warn);\n  border-radius: 8px;\n  background: var(--kbx-bg-2);\n  font-size: 12.5px;\n}\n\n.kbx-vectorbar-text {\n  flex: 1 1 220px;\n  min-width: 0;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-vectorbar-text strong {\n  color: var(--kbx-fg);\n  font-weight: 600;\n}\n\n.kbx-vectorbar-hint {\n  margin-left: 6px;\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-doc-time {\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n.kbx-doc-actions {\n  display: flex;\n  justify-content: flex-end;\n  align-items: center;\n  gap: 6px;\n}\n\n/* OCR 进行中：只占一行文字 + 转圈，避免按钮区跳动 */\n.kbx-doc-ocr-run {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  padding: 0 6px;\n  height: 22px;\n  border-radius: 6px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.kbx-doc-ocr-run svg {\n  animation: kbx-spin 1.1s linear infinite;\n}\n\n@keyframes kbx-spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n\n.kbx-selected {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  margin: 0 0 10px;\n  padding: 10px 12px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  background: var(--kbx-bg-2);\n}\n\n.kbx-selected-icon {\n  display: inline-flex;\n  flex: none;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-selected-main {\n  display: flex;\n  flex: 1 1 auto;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.kbx-selected-title {\n  overflow: hidden;\n  color: var(--kbx-fg);\n  font-size: 13px;\n  font-weight: 600;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-selected-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 10px;\n  color: var(--kbx-fg-3);\n  font-size: 12px;\n}\n\n/* ---------- 原文预览弹层 ---------- */\n\n.kbx-doc-preview {\n  min-width: 0;\n}\n\n.kbx-preview-body {\n  max-height: 60vh;\n  margin-top: 8px;\n  padding: 2px 2px 12px;\n  overflow-x: hidden;\n  overflow-y: auto;\n}\n\n.kbx-preview-body .kb-md {\n  max-width: 860px;\n  margin: 0 auto;\n}\n\n.kbx-preview-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n}\n\n/* ---------- 窄屏 ---------- */\n\n@media (max-width: 900px) {\n  .kbx-split,\n  .kbx-notes .kbx-split {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-list {\n    max-height: none;\n  }\n\n  .kbx-reader-body {\n    max-height: none;\n  }\n\n  .kbx-line-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-row-actions {\n    opacity: 1;\n  }\n\n  .kbx-form-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-page-jump {\n    margin-left: 0;\n  }\n\n  .kbx-doc-thead {\n    display: none;\n  }\n\n  .kbx-doc-row {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n    gap: 6px 12px;\n    padding: 12px;\n  }\n\n  .kbx-doc-titlecell {\n    grid-column: 1 / -1;\n  }\n\n  .kbx-doc-cell {\n    overflow: visible;\n    white-space: normal;\n  }\n\n  .kbx-doc-cell::before {\n    content: attr(data-label) \"：\";\n    margin-right: 4px;\n    color: var(--kbx-fg-3);\n    font-size: 11.5px;\n  }\n\n  .kbx-doc-titlecell::before,\n  .kbx-doc-actions::before {\n    display: none;\n  }\n\n  .kbx-doc-actions {\n    justify-content: flex-start;\n  }\n}\n\n@media (max-width: 640px) {\n  .kbx-tool {\n    flex: 1 1 100%;\n  }\n\n  .kbx-tool-narrow {\n    flex: 1 1 calc(50% - 4px);\n  }\n\n  .kbx-toolbar .kbx-actions {\n    width: 100%;\n    justify-content: flex-end;\n  }\n\n  .kbx-search-form {\n    flex-wrap: wrap;\n  }\n\n  .kbx-search-form .kb-btn {\n    flex: 1 1 100%;\n  }\n\n  .kbx-upload-name {\n    width: 100%;\n  }\n\n  .kbx-append-date {\n    flex: 1 1 100%;\n  }\n\n  .kbx-reader-body {\n    padding: 12px 14px 20px;\n  }\n\n  .kbx-reader-head {\n    padding: 10px 12px;\n  }\n\n  .kbx-doc-row {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .kbx-doc-titlecell {\n    grid-column: auto;\n  }\n\n  .kbx-selected {\n    align-items: flex-start;\n  }\n\n  .kbx-preview-body {\n    max-height: none;\n  }\n\n  .kbx-preview-foot {\n    flex-wrap: wrap;\n  }\n}\n\n/* P2-06：列表窗口的「加载更多」条 —— 明说还剩多少条，不做静默截断 */\n.kbx-loadmore {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  padding: 10px 12px 14px;\n}\n\n/* 删除确认框里的「顺带重建总索引」开关：和说明文案分行，不挤成一行 */\n.kb-delete-option {\n  margin-top: 12px;\n  align-items: flex-start;\n}\n\n.kb-delete-option > div {\n  min-width: 0;\n  line-height: 1.6;\n}\n\n/* ---------- 待处理：阶段 2 搁置 / 待归档 ---------- */\n.kbx-pending {\n  padding: 0 2px 24px;\n}\n\n.kbx-pending-head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 10px;\n  margin-bottom: 12px;\n}\n\n.kbx-pending-heading {\n  min-width: 0;\n  flex: 1 1 260px;\n}\n\n.kbx-pending-title {\n  margin: 0;\n  font-size: 15px;\n  font-weight: 600;\n  line-height: 1.4;\n  color: var(--kbx-fg);\n}\n\n.kbx-pending-sub {\n  margin: 2px 0 0;\n  color: var(--kbx-fg-2);\n  font-size: 12.5px;\n}\n\n.kbx-pending-headmeta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  font-size: 12px;\n}\n\n.kbx-pending-batch {\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  padding: 10px 12px 4px;\n  margin-bottom: 12px;\n}\n\n.kbx-pending-batchhead {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  padding-bottom: 8px;\n  border-bottom: 1px solid var(--kbx-border);\n  margin-bottom: 8px;\n}\n\n.kbx-pending-batchtitle {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--kbx-fg);\n}\n\n.kbx-pending-batchmeta {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  font-size: 12px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-batchpill {\n  padding: 0 6px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 999px;\n  font-size: 11.5px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-batchid {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-pending-loading {\n  padding: 6px 2px 10px;\n  font-size: 12.5px;\n}\n\n.kbx-pending-book {\n  border: 1px solid var(--kbx-border);\n  border-radius: 8px;\n  padding: 8px 10px;\n  margin: 0 0 8px;\n}\n\n.kbx-pending-book.is-archived {\n  border-style: dashed;\n}\n\n.kbx-pending-bookhead {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n}\n\n.kbx-pending-booktitle {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--kbx-fg);\n  min-width: 0;\n  max-width: 100%;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbx-pending-bookid {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-pending-park,\n.kbx-pending-blocking {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 6px;\n  margin-top: 6px;\n  font-size: 12.5px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-blocking {\n  align-items: center;\n  color: var(--kbx-danger);\n}\n\n.kbx-pending-parktext,\n.kbx-pending-blockingtext {\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.kbx-pending-label {\n  flex: 0 0 auto;\n  font-size: 12px;\n  color: var(--kbx-fg-3);\n}\n\n.kbx-pending-bookactions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 6px;\n  margin-top: 8px;\n}\n\n.kbx-pending-evidence,\n.kbx-pending-form {\n  margin-top: 8px;\n  padding: 8px 10px;\n  border: 1px solid var(--kbx-border-2);\n  border-radius: 8px;\n}\n\n.kbx-pending-evidencebar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 6px;\n}\n\n.kbx-pending-evidencehead {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  margin-bottom: 6px;\n  font-size: 12px;\n}\n\n.kbx-pending-evidencegroup {\n  margin-top: 6px;\n}\n\n.kbx-pending-grouptitle {\n  margin: 4px 0 2px;\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-findings {\n  margin: 0;\n  padding-left: 18px;\n  font-size: 12.5px;\n}\n\n.kbx-pending-finding {\n  margin: 2px 0;\n}\n\n.kbx-pending-findingtitle {\n  font-weight: 600;\n}\n\n.kbx-pending-findingreason {\n  display: block;\n  font-size: 12px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-allgood {\n  font-size: 12.5px;\n  color: var(--kbx-success);\n}\n\n.kbx-pending-formtitle {\n  margin-bottom: 2px;\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kbx-pending-hint {\n  margin: 0 0 8px;\n  font-size: 12px;\n  color: var(--kbx-fg-2);\n}\n\n.kbx-pending-checks {\n  margin: 8px 0;\n}\n\n.kbx-pending-override {\n  margin: 10px 0;\n  padding: 10px 12px;\n  border: 1px dashed var(--kbx-warn);\n  border-radius: 8px;\n}\n\n.kbx-pending-formerr {\n  margin: 8px 0;\n  color: var(--kbx-danger);\n  font-size: 12px;\n}\n\n.kbx-pending-check {\n  display: flex;\n  align-items: baseline;\n  gap: 6px;\n  min-width: 0;\n  font-size: 12.5px;\n}\n\n.kbx-pending-check input[type=\"checkbox\"] {\n  flex: 0 0 auto;\n  margin: 0;\n  accent-color: var(--kbx-brand);\n}\n\n.kbx-pending-check.is-disabled {\n  color: var(--kbx-fg-3);\n}\n\n.kbx-pending-checktext {\n  flex: 0 0 auto;\n  font-weight: 600;\n}\n\n.kbx-pending-checkreason {\n  min-width: 0;\n  font-size: 12px;\n  overflow-wrap: anywhere;\n}\n\n.kbx-pending-archivednote {\n  padding: 2px 2px 10px;\n  font-size: 12px;\n}\n\n.kbx-pending-history {\n  margin-top: 16px;\n  border: 1px solid var(--kbx-border);\n  border-radius: 10px;\n  overflow: hidden;\n}\n\n.kbx-pending-historyhead {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  padding: 8px 12px;\n  border: 0;\n  border-bottom: 1px solid var(--kbx-border);\n  font: inherit;\n  font-size: 12.5px;\n  text-align: left;\n  color: var(--kbx-fg-2);\n  cursor: pointer;\n}\n\n.kbx-pending-historytitle {\n  font-weight: 600;\n  color: var(--kbx-fg);\n}\n\n.kbx-pending-historyrow {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 10px;\n  padding: 6px 12px;\n  border-bottom: 1px solid var(--kbx-border);\n  font-size: 12.5px;\n}\n\n.kbx-pending-historyrow:last-child {\n  border-bottom: 0;\n}\n\n/* 导航徽标：nav 在 .kb-shell 作用域里，只能用 --sh-* 变量；badge 只描边，不铺底色 */\n.kb-nav-badge {\n  flex: 0 0 auto;\n  min-width: 18px;\n  height: 18px;\n  padding: 0 5px;\n  border: 1px solid var(--sh-warn, #d97706);\n  border-radius: 999px;\n  color: var(--sh-warn, #d97706);\n  font-size: 11px;\n  font-weight: 600;\n  line-height: 16px;\n  text-align: center;\n  font-variant-numeric: tabular-nums;\n}\n\n/* ---- 40-shell.css ---- */\n/* 知识管家 · 面板外壳布局\n * 依赖 20-common.css 在 .kb-root 上定义的 --kb-* 变量；这里只做结构、间距与响应式。\n * 颜色一律经 var()（fallback 也走设计 token），深色模式由 DSH 变量自动切换。\n */\n\n.kb-shell {\n  --sh-fg: var(--kb-fg, var(--dsw-alias-label-primary, #1a1a1a));\n  --sh-fg2: var(--kb-fg-2, var(--dsw-alias-label-secondary, #4d4d4d));\n  --sh-fg3: var(--kb-fg-3, var(--dsw-alias-label-tertiary, #808080));\n  --sh-bg: var(--kb-bg, var(--dsw-alias-bg-base, #ffffff));\n  --sh-bg1: var(--kb-bg-1, var(--dsw-alias-bg-layer-1, #ffffff));\n  --sh-bg2: var(--kb-bg-2, var(--dsw-alias-bg-layer-2, #f5f5f5));\n  --sh-bg3: var(--kb-bg-3, var(--dsw-alias-bg-layer-3, #f0f0f0));\n  --sh-border: var(--kb-border, var(--dsw-alias-border-l1, #e6e6e6));\n  --sh-border2: var(--kb-border-2, var(--dsw-alias-border-l2, #d9d9d9));\n  --sh-brand: var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n  --sh-danger: var(--kb-danger, var(--dsw-alias-state-error-primary, #e02128));\n  --sh-success: var(--kb-success, var(--dsw-alias-state-success-primary, #0d9458));\n  --sh-warn: var(--kb-warn, var(--dsw-alias-state-warn-primary, #d97706));\n  --sh-hover: var(--kb-hover, var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04)));\n  --sh-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n  overflow: hidden;\n}\n\n/* ---------- 顶部条 ---------- */\n\n.kb-topbar {\n  position: sticky;\n  top: 0;\n  z-index: 20;\n  flex: 0 0 52px;\n  height: 52px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 0 12px;\n  border-bottom: 1px solid var(--sh-border);\n  background: var(--sh-bg);\n}\n\n.kb-topbar-title {\n  font-size: 14px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  max-width: 180px;\n}\n\n.kb-topbar-spacer {\n  flex: 1 1 auto;\n  min-width: 8px;\n}\n\n/* 后台批量 OCR 的顶栏入口：一条细进度 + 百分比，点开回资料页。 */\n.kb-batchpill {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  height: 28px;\n  padding: 0 10px;\n  border: 1px solid var(--kb-border-2);\n  border-radius: 999px;\n  background: transparent;\n  color: var(--kb-fg);\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kb-batchpill:hover {\n  background: var(--kb-hover);\n}\n\n.kb-batchpill-label {\n  flex: 0 0 auto;\n  color: var(--kb-fg-2);\n}\n\n.kb-batchpill-track {\n  position: relative;\n  display: inline-block;\n  width: 64px;\n  height: 5px;\n  border-radius: 999px;\n  background: var(--kb-bg-3);\n  overflow: hidden;\n}\n\n.kb-batchpill-fill {\n  position: absolute;\n  inset: 0 auto 0 0;\n  height: 100%;\n  border-radius: 999px;\n  background: var(--kb-brand);\n  transition: width 0.4s ease;\n}\n\n.kb-batchpill-pct {\n  flex: 0 0 auto;\n  color: var(--kb-fg-2);\n  font-variant-numeric: tabular-nums;\n}\n\n@media (max-width: 900px) {\n  .kb-batchpill-track {\n    width: 40px;\n  }\n}\n\n.kb-topbar-field {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n  flex: 0 1 auto;\n}\n\n.kb-topbar-field .kb-select {\n  width: auto;\n  min-width: 118px;\n  max-width: 176px;\n}\n\n.kb-topbar-field-coll .kb-select {\n  min-width: 136px;\n  max-width: 220px;\n}\n\n.kb-nav-toggle {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  flex: 0 0 auto;\n  width: 28px;\n  height: 28px;\n  padding: 0;\n  border: 0;\n  border-radius: 7px;\n  background: transparent;\n  color: var(--sh-fg2);\n  cursor: pointer;\n}\n\n.kb-nav-toggle:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg);\n}\n\n.kb-nav-toggle:focus-visible,\n.kb-search-trigger:focus-visible,\n.kb-nav-item:focus-visible,\n.kb-quick:focus-visible {\n  outline: 2px solid var(--sh-brand);\n  outline-offset: 1px;\n}\n\n.kb-search-trigger {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  flex: 0 0 auto;\n  height: 28px;\n  padding: 0 9px;\n  border: 1px solid var(--sh-border2);\n  border-radius: 7px;\n  background: var(--sh-bg1);\n  color: var(--sh-fg3);\n  font: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kb-search-trigger:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg2);\n}\n\n.kb-kbd {\n  font-family: var(--sh-mono);\n  font-size: 10.5px;\n  line-height: 1.5;\n  padding: 0 4px;\n  border: 1px solid var(--sh-border2);\n  border-radius: 4px;\n  color: var(--sh-fg3);\n  background: var(--sh-bg2);\n}\n\n.kb-vh {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  padding: 0;\n  margin: -1px;\n  overflow: hidden;\n  clip: rect(0 0 0 0);\n  white-space: nowrap;\n  border: 0;\n}\n\n/* ---------- 主体 / 导航 ---------- */\n\n.kb-shell-body {\n  position: relative;\n  display: flex;\n  flex: 1 1 auto;\n  min-height: 0;\n}\n\n.kb-nav {\n  flex: 0 0 188px;\n  width: 188px;\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  padding: 8px 8px 10px;\n  border-right: 1px solid var(--sh-border);\n  background: var(--sh-bg);\n  overflow-y: auto;\n}\n\n.kb-nav-item {\n  display: flex;\n  align-items: center;\n  gap: 9px;\n  width: 100%;\n  height: 32px;\n  padding: 0 10px;\n  border: 0;\n  border-radius: var(--kb-radius-sm, 8px);\n  background: transparent;\n  color: var(--sh-fg2);\n  font: inherit;\n  font-size: 13px;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-nav-item:hover {\n  background: var(--sh-hover);\n  color: var(--sh-fg);\n}\n\n.kb-nav-active {\n  background: var(--sh-hover);\n  color: var(--sh-brand);\n  font-weight: 600;\n}\n\n.kb-nav-label {\n  flex: 1 1 auto;\n  min-width: 0;\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kb-nav-foot {\n  margin-top: auto;\n  padding: 10px 10px 0;\n  border-top: 1px solid var(--sh-border);\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-nav-foot-text {\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n.kb-nav-ver {\n  font-family: var(--sh-mono);\n  font-size: 10.5px;\n  opacity: 0.85;\n}\n\n.kb-content {\n  flex: 1 1 auto;\n  min-width: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  background: var(--sh-bg);\n}\n\n.kb-content-inner {\n  max-width: 1040px;\n  margin: 0 auto;\n  padding: 20px 24px 40px;\n}\n\n/* ---------- 屏头 / 通用行 ---------- */\n\n.kb-screen {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n}\n\n.kb-screen-head {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  margin-bottom: 14px;\n}\n\n.kb-screen-title {\n  margin: 0;\n  font-size: 17px;\n  font-weight: 600;\n  line-height: 1.4;\n  color: var(--sh-fg);\n}\n\n.kb-screen-sub {\n  margin: 3px 0 0;\n  font-size: 12.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-row {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n}\n\n.kb-row-gap {\n  gap: 8px;\n}\n\n.kb-row-wrap {\n  flex-wrap: wrap;\n}\n\n.kb-row-between {\n  justify-content: space-between;\n}\n\n.kb-row-end {\n  justify-content: flex-end;\n}\n\n.kb-stack {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  min-width: 0;\n}\n\n.kb-muted {\n  margin: 6px 0;\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg3);\n}\n\n.kb-inline-block {\n  display: inline-block;\n  margin-left: 6px;\n}\n\n.kb-mono {\n  font-family: var(--sh-mono);\n  font-size: 11.5px;\n  line-height: 1.6;\n  color: var(--sh-fg2);\n  word-break: break-all;\n}\n\n.kb-code {\n  font-family: var(--sh-mono);\n  font-size: 12px;\n  padding: 2px 6px;\n  border-radius: 6px;\n  background: var(--kb-inline-code, var(--sh-bg2));\n  color: var(--sh-fg2);\n  word-break: break-all;\n}\n\n/* ---------- 概览：统计 ---------- */\n\n.kb-stats {\n  display: grid;\n  grid-template-columns: repeat(4, minmax(0, 1fr));\n  gap: 12px;\n  margin-bottom: 16px;\n}\n\n.kb-stat {\n  min-width: 0;\n  padding: 12px 14px;\n  border: 1px solid var(--sh-border);\n  border-radius: var(--kb-radius, 12px);\n  background: var(--sh-bg1);\n}\n\n.kb-stat-label {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12px;\n  color: var(--sh-fg3);\n}\n\n.kb-stat-num {\n  margin-top: 4px;\n  font-size: 22px;\n  font-weight: 600;\n  line-height: 1.3;\n  color: var(--sh-fg);\n  font-variant-numeric: tabular-nums;\n}\n\n.kb-stat-note {\n  margin-top: 2px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n  white-space: nowrap;\n  overflow: hidden;\n  text-overflow: ellipsis;\n}\n\n/* ---------- 概览：collection 行 / 快捷卡片 ---------- */\n\n.kb-coll-row,\n.kb-store-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 12px 0;\n  border-top: 1px solid var(--sh-border);\n}\n\n.kb-coll-row:first-child,\n.kb-store-row:first-child {\n  padding-top: 0;\n  border-top: 0;\n}\n\n.kb-store-list {\n  display: flex;\n  flex-direction: column;\n}\n\n.kb-coll-main,\n.kb-store-main,\n.kb-index-main {\n  flex: 1 1 auto;\n  min-width: 0;\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n}\n\n.kb-coll-name,\n.kb-store-name {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  word-break: break-all;\n}\n\n.kb-coll-desc {\n  font-size: 12.5px;\n  line-height: 1.6;\n  color: var(--sh-fg2);\n}\n\n.kb-coll-meta {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 12px;\n  font-size: 11.5px;\n  color: var(--sh-fg3);\n}\n\n.kb-quick-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 10px;\n}\n\n.kb-quick {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  padding: 12px 14px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n  color: var(--sh-fg);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-quick:hover {\n  background: var(--sh-hover);\n  border-color: var(--sh-border2);\n}\n\n.kb-quick-title {\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kb-quick-desc {\n  font-size: 11.5px;\n  line-height: 1.55;\n  color: var(--sh-fg3);\n}\n\n/* ---------- 设置：表单 / 校验结果 ---------- */\n\n.kb-subform {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  margin-top: 14px;\n  padding: 14px;\n  border: 1px dashed var(--sh-border2);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-subform-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n}\n\n.kb-form-grid {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 12px;\n}\n\n.kb-form-actions {\n  display: flex;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n/* 路径输入 + 「选择目录…」按钮；选择框不可用时的提示挂在该行下方 */\n.kb-path-row {\n  display: flex;\n  align-items: flex-start;\n  gap: 8px;\n}\n\n.kb-path-row .kb-path-input {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n.kb-path-row > .kb-btn {\n  flex: 0 0 auto;\n  white-space: nowrap;\n}\n\n.kb-pick-err {\n  margin-top: 6px;\n  font-size: 12px;\n  line-height: 1.6;\n  color: var(--sh-danger);\n}\n\n.kb-coll-list {\n  display: flex;\n  flex-direction: column;\n}\n\n.kb-inspect {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n}\n\n.kb-note {\n  padding: 10px 12px;\n  border: 1px solid var(--sh-border2);\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--sh-bg2);\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg2);\n}\n\n.kb-secret-row {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.kb-secret-row .kb-input {\n  flex: 1 1 auto;\n  width: auto;\n  min-width: 0;\n}\n\n.kb-test-result {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-model-block {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n}\n\n.kb-model-label {\n  font-size: 12px;\n  font-weight: 600;\n  color: var(--sh-fg3);\n}\n\n.kb-model-select {\n  flex: 1 1 240px;\n  min-width: 0;\n}\n\n/* 换模型后的「索引已过期」提示：左侧色条强调，不新造颜色 */\n.kb-note-warn {\n  border-color: var(--kb-warn, var(--dsw-alias-state-warn-primary, #d97706));\n  border-left-width: 3px;\n}\n\n/* 概览里的「任务进行中」提示条：跟警告条区分开，用品牌色左边线。 */\n.kb-run-note {\n  border-left: 3px solid var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n}\n\n.kb-run-note .kb-form-actions {\n  margin-top: 2px;\n}\n.kb-switch-row {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  cursor: pointer;\n  user-select: none;\n}\n\n/* 概览的「还有资料库没有向量」提示：整块可点，键盘可达 */\n.kb-note-link {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n  width: 100%;\n  font-family: inherit;\n  font-size: 12.5px;\n  text-align: left;\n  cursor: pointer;\n}\n\n.kb-note-link:hover {\n  border-color: var(--sh-warn);\n}\n\n.kb-note-link-strong {\n  font-weight: 600;\n  color: var(--sh-warn);\n}\n\n/* ---------- 设置：索引维护 ---------- */\n\n.kb-index-list {\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  overflow: hidden;\n}\n\n.kb-index-row {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 12px;\n  border-top: 1px solid var(--sh-border);\n}\n\n.kb-index-row:first-child {\n  border-top: 0;\n}\n\n.kb-index-actions {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  justify-content: flex-end;\n  gap: 8px;\n}\n\n/* 向量覆盖率：缺向量时用 warn 色提示（颜色只走变量） */\n.kb-vector-meta {\n  color: var(--sh-fg3);\n}\n\n.kb-vector-meta-warn {\n  color: var(--sh-warn);\n}\n\n.kb-job {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin-top: 10px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg2);\n}\n\n.kb-job-state {\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--sh-fg);\n}\n\n.kb-progress {\n  height: 6px;\n  border-radius: 999px;\n  background: var(--sh-bg3);\n  overflow: hidden;\n}\n\n.kb-progress-bar {\n  height: 100%;\n  min-width: 2px;\n  border-radius: 999px;\n  background: var(--sh-brand);\n  transition: width 0.25s ease;\n}\n\n.kb-progress-bar-err {\n  background: var(--sh-danger);\n}\n\n/* ---------- 搜索 ---------- */\n\n.kb-search-box {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.kb-search-icon {\n  display: inline-flex;\n  flex: 0 0 auto;\n  color: var(--sh-fg3);\n}\n\n.kb-search-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 34px;\n}\n\n.kb-search-result {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  padding: 12px;\n  border: 1px solid var(--sh-border);\n  border-radius: 10px;\n  background: var(--sh-bg1);\n}\n\n.kb-result-title {\n  font-size: 13px;\n  font-weight: 600;\n  color: var(--sh-fg);\n  word-break: break-word;\n}\n\n.kb-snippet {\n  font-size: 12.5px;\n  line-height: 1.65;\n  color: var(--sh-fg2);\n  word-break: break-word;\n}\n\n/* ---------- 响应式 ---------- */\n\n/* 桌面：手动折叠为图标条 */\n@media (min-width: 900px) {\n  .kb-shell--collapsed .kb-nav {\n    flex-basis: 56px;\n    width: 56px;\n    padding: 8px 6px;\n  }\n\n  .kb-shell--collapsed .kb-nav-item {\n    justify-content: center;\n    padding: 0;\n  }\n\n  .kb-shell--collapsed .kb-nav-label,\n  .kb-shell--collapsed .kb-nav-foot-text {\n    display: none;\n  }\n}\n\n/* 窄屏：导航固定为图标条；kb-shell--drawer 时以抽屉形式覆盖展开 */\n@media (max-width: 899px) {\n  .kb-nav {\n    flex: 0 0 56px;\n    width: 56px;\n    padding: 8px 6px;\n  }\n\n  .kb-nav-item {\n    justify-content: center;\n    padding: 0;\n  }\n\n  .kb-nav-label {\n    display: none;\n  }\n\n  .kb-nav-foot {\n    display: none;\n  }\n\n  .kb-shell--drawer .kb-nav {\n    position: absolute;\n    top: 0;\n    bottom: 0;\n    left: 0;\n    z-index: 30;\n    width: 188px;\n    flex-basis: 188px;\n    padding: 8px;\n    border-right: 1px solid var(--sh-border);\n    background: var(--sh-bg1);\n    box-shadow: 6px 0 20px var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.18));\n    overflow-y: auto;\n  }\n\n  .kb-shell--drawer .kb-nav-item {\n    justify-content: flex-start;\n    padding: 0 10px;\n  }\n\n  .kb-shell--drawer .kb-nav-label {\n    display: inline;\n  }\n\n  .kb-shell--drawer .kb-nav-foot {\n    display: flex;\n  }\n\n  .kb-content-inner {\n    padding: 16px 14px 32px;\n  }\n\n  .kb-topbar-title {\n    max-width: 120px;\n  }\n}\n\n@media (max-width: 720px) {\n  .kb-stats {\n    grid-template-columns: repeat(2, minmax(0, 1fr));\n  }\n\n  .kb-quick-grid,\n  .kb-form-grid {\n    grid-template-columns: minmax(0, 1fr);\n  }\n}\n\n/* 更窄：顶栏换行成两行 */\n@media (max-width: 640px) {\n  .kb-topbar {\n    flex-wrap: wrap;\n    flex-basis: auto;\n    height: auto;\n    min-height: 52px;\n    padding: 6px 10px;\n    row-gap: 6px;\n  }\n\n  .kb-topbar-title {\n    max-width: 100px;\n  }\n\n  .kb-topbar-field:not(.kb-topbar-field-coll) {\n    display: none;\n  }\n\n  .kb-topbar-field-coll .kb-select {\n    min-width: 108px;\n    max-width: 150px;\n  }\n\n  .kb-search-trigger-label,\n  .kb-kbd {\n    display: none;\n  }\n\n  .kb-search-trigger {\n    padding: 0 7px;\n  }\n\n  .kb-screen-title {\n    font-size: 16px;\n  }\n}\n\n/* ---------- Agent 集成 ---------- */\n.kb-agent-rows {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n}\n.kb-agent-rows .kb-switch-row {\n  align-items: flex-start;\n  gap: 10px;\n}\n.kb-agent-label {\n  font-weight: 500;\n  color: var(--kb-fg);\n}\n.kb-agent-foot {\n  margin: 12px 0 0;\n  line-height: 1.6;\n}\n\n/* 资料库删除的就地确认条：不用系统对话框，也不整屏遮罩 */\n.kb-coll-confirm {\n  margin-top: 8px;\n  padding: 10px 12px;\n  border: 1px solid var(--kb-danger-border, var(--dsw-alias-state-error-primary, #d93026));\n  border-radius: var(--kb-radius-sm, 8px);\n  background: var(--kb-danger-bg, rgba(217, 48, 38, 0.06));\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  font-size: 12.5px;\n  line-height: 1.5;\n  color: var(--kb-fg, var(--dsw-alias-label-primary, #1f2328));\n}\n\n/* ---- 45-reader.css ---- */\n/* 知识管家 · 内嵌阅读器（P12）\n * 颜色一律走 .kb-root 提供的 --kb-* / 宿主 --dsw-alias-*，只有 PDF 纸面用 #fff；\n * 类名前缀 kbr-，避免和外壳、30-data 的样式互串。\n */\n\n/* ---------- 遮罩与面板 ---------- */\n.kbr-overlay {\n  position: fixed;\n  inset: 0;\n  z-index: 2147483000;\n  display: flex;\n  flex-direction: row;\n  align-items: center;\n  justify-content: center;\n  padding: 24px;\n  background: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.45));\n}\n\n.kbr-panel {\n  display: flex;\n  flex-direction: column;\n  width: 100%;\n  max-width: 1180px;\n  height: 100%;\n  max-height: 92vh;\n  min-height: 0;\n  overflow: hidden;\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n  border: 1px solid var(--kb-border);\n  border-radius: var(--kb-radius);\n  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.24);\n}\n\n/* ---------- 顶部工具条 ---------- */\n.kbr-bar {\n  flex: none;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  flex-wrap: wrap;\n  padding: 8px 12px;\n  border-bottom: 1px solid var(--kb-border);\n  background: var(--kb-bg-1);\n}\n\n.kbr-bar-title {\n  flex: 1 1 320px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-width: 0;\n  color: var(--kb-fg-2);\n}\n\n.kbr-bar-name {\n  max-width: 46vw;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--kb-fg);\n  font-size: 13px;\n  font-weight: 600;\n}\n\n.kbr-bar-page {\n  flex: none;\n  padding: 1px 8px;\n  border: 1px solid var(--kb-border);\n  border-radius: 999px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbr-bar-tools {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  gap: 6px;\n  flex-wrap: wrap;\n}\n\n/* ---------- 页码输入 ---------- */\n.kbr-page-jump {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n  white-space: nowrap;\n}\n\n.kbr-page-jump > .kbr-page-input.kb-input {\n  width: 56px;\n  height: 24px;\n  padding: 0 4px;\n  text-align: center;\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.kbr-total {\n  font-variant-numeric: tabular-nums;\n}\n\n/* ---------- 阅读模式切换 ---------- */\n.kbr-seg {\n  flex: none;\n  display: inline-flex;\n  overflow: hidden;\n  border: 1px solid var(--kb-border-2);\n  border-radius: var(--kb-radius-sm);\n  background: var(--kb-bg-2);\n}\n\n.kbr-seg-btn {\n  height: 24px;\n  padding: 0 9px;\n  border: 0;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-family: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n\n.kbr-seg-btn:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n.kbr-seg-on,\n.kbr-seg-on:hover {\n  background: var(--kb-brand);\n  color: var(--dsw-alias-label-primary-foreground, #ffffff);\n}\n\n.kbr-close {\n  flex: none;\n}\n\n/* ---------- 标签栏 ---------- */\n.kbr-tabs {\n  flex: none;\n  display: flex;\n  align-items: flex-end;\n  gap: 2px;\n  padding: 6px 8px 0;\n  overflow-x: auto;\n  overflow-y: hidden;\n  background: var(--kb-bg-2);\n  border-bottom: 1px solid var(--kb-border);\n  scrollbar-width: thin;\n}\n\n.kbr-tab {\n  position: relative;\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  max-width: 230px;\n  padding: 5px 6px 5px 10px;\n  border: 1px solid transparent;\n  border-bottom: 0;\n  border-radius: 8px 8px 0 0;\n  background: transparent;\n  color: var(--kb-fg-2);\n  font-size: 12px;\n  cursor: pointer;\n  user-select: none;\n}\n\n.kbr-tab:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n.kbr-tab-active {\n  background: var(--kb-bg-1);\n  border-color: var(--kb-border);\n  color: var(--kb-fg);\n}\n\n.kbr-tab-active::after {\n  content: '';\n  position: absolute;\n  top: -1px;\n  left: 8px;\n  right: 8px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--kb-brand);\n}\n\n.kbr-tab-title {\n  max-width: 160px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.kbr-tab-chip {\n  flex: none;\n  padding: 0 4px;\n  border-radius: 4px;\n  background: var(--kb-bg-3);\n  color: var(--kb-fg-3);\n  font-size: 10px;\n  line-height: 16px;\n}\n\n.kbr-tab-close {\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 18px;\n  height: 18px;\n  padding: 0;\n  border: 0;\n  border-radius: 4px;\n  background: transparent;\n  color: var(--kb-fg-3);\n  cursor: pointer;\n}\n\n.kbr-tab-close:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n\n/* ---------- 阅读区 ---------- */\n.kbr-view {\n  position: relative;\n  flex: 1 1 auto;\n  min-height: 0;\n  background: var(--kb-bg-3);\n}\n\n.kbr-view-pdf {\n  display: flex;\n}\n\n.kbr-frame {\n  display: block;\n  width: 100%;\n  height: 100%;\n  border: 0;\n  background: #fff;\n}\n\n.kbr-view-page {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  overflow: auto;\n  padding: 16px;\n}\n\n.kbr-page-img {\n  display: block;\n  max-width: 100%;\n  height: auto;\n  border: 1px solid var(--kb-border);\n  border-radius: 2px;\n  background: #fff;\n  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);\n}\n\n.kbr-page-wrap {\n  position: relative;\n  display: inline-block;\n  max-width: 100%;\n}\n\n.kbr-anno-layer {\n  position: absolute;\n  inset: 0;\n  pointer-events: none;\n}\n\n.kbr-anno {\n  position: absolute;\n  display: block;\n  border: 1px solid rgba(236, 111, 26, 0.62);\n  background: rgba(236, 111, 26, 0.08);\n  border-radius: 2px;\n  box-sizing: border-box;\n}\n\n.kbr-anno-header,\n.kbr-anno-footer {\n  border-color: rgba(64, 128, 255, 0.5);\n  background: rgba(64, 128, 255, 0.07);\n}\n\n.kbr-anno-caption {\n  border-color: rgba(24, 160, 88, 0.55);\n  background: rgba(24, 160, 88, 0.07);\n}\n\n.kbr-anno-score {\n  border-color: rgba(215, 55, 95, 0.58);\n  background: rgba(215, 55, 95, 0.06);\n}\n\n/* ---------- 加载与失败 ---------- */\n.kbr-loading {\n  position: absolute;\n  inset: 0;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  padding: 24px;\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  text-align: center;\n}\n\n.kbr-loading-hint {\n  font-size: 12px;\n  color: var(--kb-fg-3);\n}\n\n.kbr-fail {\n  max-width: 440px;\n  margin: auto;\n  padding: 20px;\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  gap: 10px;\n  color: var(--kb-fg-2);\n  text-align: center;\n}\n\n.kbr-fail-text {\n  line-height: 1.7;\n}\n\n/* ---------- 焦点与窄屏 ---------- */\n.kbr-tab:focus-visible,\n.kbr-tab-close:focus-visible,\n.kbr-seg-btn:focus-visible {\n  outline: 2px solid var(--kb-brand);\n  outline-offset: -2px;\n}\n\n@media (max-width: 900px) {\n  .kbr-bar-name {\n    max-width: 30vw;\n  }\n}\n\n@media (max-width: 720px) {\n  .kbr-overlay {\n    padding: 0;\n  }\n\n  .kbr-panel {\n    height: 100%;\n    max-height: none;\n    border: 0;\n    border-radius: 0;\n    box-shadow: none;\n  }\n\n  .kbr-bar {\n    gap: 6px;\n    padding: 6px 8px;\n  }\n\n  .kbr-bar-title {\n    flex-basis: 100%;\n  }\n\n  .kbr-bar-name {\n    max-width: 62vw;\n  }\n\n  .kbr-bar-tools {\n    width: 100%;\n    justify-content: flex-start;\n  }\n}\n\n@media (max-width: 640px) {\n  .kbr-bar-page {\n    display: none;\n  }\n\n  .kbr-nav-btn,\n  .kbr-skim-btn {\n    padding: 0 6px;\n  }\n\n  /* 只留图标，给页码输入和省空间让位 */\n  .kbr-nav-btn > span:last-child,\n  .kbr-skim-btn > span:last-child {\n    display: none;\n  }\n\n  .kbr-tab-title {\n    max-width: 110px;\n  }\n\n  .kbr-view-page {\n    padding: 8px;\n  }\n}\n\n/* ---- 46-agent.css ---- */\n/* 知识管家 · 对话页集成（P16-UI）\n * 三个面的样式都在 .kb-root 之内，因此 --kb-* 变量可用；\n * 尺寸都按「一行 / 一条」控制，避免挤压输入框与消息流。 */\n\n/* ---------- 面 A：输入框上方的一行状态条 ----------\n * 版式参照 dsh-bottom-info-bar：占对话内容宽度、居中、小字号、次要色、\n * `·` 分隔、数字加粗；常态一行，窄屏逐级收起次要字段（lg → md → sm），\n * 只在按钮区保留图标。刻意不加边框/底色，避免与底部插件叠成两层卡片。 */\n.kba-bar {\n  /* .kb-root 默认是「整屏面板」：这里必须抹平，否则会在输入框上方刷一块底色 */\n  display: block;\n  height: auto;\n  min-height: 0;\n  background: transparent;\n  width: var(--dsh-chat-content-width, 100%);\n  max-width: 100%;\n  margin: 0 auto;\n  padding: 0;\n  font-size: var(--dsh-content-font-size-secondary, 12px);\n  line-height: 18px;\n  color: var(--kb-fg-3);\n  font-variant-numeric: tabular-nums;\n  user-select: none;\n  -webkit-user-select: none;\n}\n.kba-bar-inner {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  flex-wrap: wrap;\n  column-gap: 8px;\n  row-gap: 2px;\n  min-width: 0;\n  padding: 4px 2px 2px;\n}\n.kba-bar-lead {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  flex: 0 0 auto;\n  height: 20px;\n  margin-left: 0;\n  padding: 0 4px 0 2px;\n  border: 0;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-2);\n  font: inherit;\n  cursor: pointer;\n}\n.kba-bar-lead:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kba-bar-name {\n  font-weight: 600;\n}\n.kba-bar-dot {\n  display: inline-flex;\n  align-items: center;\n}\n.kba-bar-body {\n  display: inline-flex;\n  align-items: center;\n  /* 整行居中：body 不抢占剩余宽度，三组按内容宽度并排后整体居中 */\n  flex: 0 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  white-space: nowrap;\n}\n.kba-bar-chip {\n  padding: 0 6px;\n  border-radius: 999px;\n  border: 1px solid var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  max-width: 150px;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  flex: 0 0 auto;\n}\n\n/* 资料库选择：状态条里的一枚「小下拉」，保留 chip 的外观，\n * 但把原生 select 的箭头/内边距压到和旁边文字一样高。 */\n.kba-scope {\n  height: 20px;\n  max-width: 180px;\n  padding: 0 18px 0 8px;\n  border: 1px solid var(--kb-border);\n  border-radius: 999px;\n  background-color: var(--kb-bg-2);\n  color: var(--kb-fg-2);\n  font: inherit;\n  font-size: inherit;\n  line-height: 18px;\n  cursor: pointer;\n  flex: 0 0 auto;\n  appearance: none;\n  -webkit-appearance: none;\n  /* 自绘箭头：不要依赖 --kb-bg-2 做底色，选中项菜单由系统画 */\n  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),\n    linear-gradient(135deg, currentColor 50%, transparent 50%);\n  background-position: right 8px center, right 5px center;\n  background-size: 4px 4px, 4px 4px;\n  background-repeat: no-repeat;\n  text-overflow: ellipsis;\n}\n.kba-scope:hover {\n  color: var(--kb-fg);\n  border-color: var(--kb-border-2);\n}\n.kba-scope:disabled {\n  opacity: 0.55;\n  cursor: default;\n}\n.kba-bar-chip[data-empty='true'] {\n  color: var(--kb-fg-3);\n}\n.kba-bar-meta {\n  white-space: nowrap;\n  flex: 0 0 auto;\n}\n.kba-bar-meta::before {\n  /* 分隔符跟着字段一起隐藏：窄屏收起某段时不会留下悬空的 `·` */\n  content: '·';\n  margin: 0 6px;\n  opacity: 0.7;\n}\n.kba-bar-meta b {\n  color: var(--kb-fg-2);\n  font-weight: 600;\n}\n.kba-bar-actions {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  flex: 0 0 auto;\n  /* 居中版式下不再把按钮推到最右侧，只留一点比 column-gap 更大的间隔 */\n  margin-left: 6px;\n}\n.kba-bar-act {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 20px;\n  padding: 0 6px;\n  border: 1px solid transparent;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-3);\n  font: inherit;\n  cursor: pointer;\n}\n.kba-bar-act:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-1);\n  color: var(--kb-fg);\n}\n.kba-bar-act-label {\n  display: inline;\n}\n@media (max-width: 1080px) {\n  .kba-bar-hide-lg {\n    display: none;\n  }\n}\n@media (max-width: 860px) {\n  .kba-bar-hide-md {\n    display: none;\n  }\n}\n@media (max-width: 680px) {\n  .kba-bar-act-label {\n    display: none;\n  }\n  .kba-bar-act {\n    padding: 0 4px;\n  }\n}\n@media (max-width: 560px) {\n  .kba-bar-hide-sm {\n    display: none;\n  }\n}\n\n/* ---------- 面 B：每条回答后的按钮 ---------- */\n.kba-msg-action {\n  display: inline-flex;\n  align-items: center;\n}\n.kba-msg-btn {\n  display: inline-flex;\n  align-items: center;\n  gap: 4px;\n  height: 24px;\n  padding: 0 8px;\n  border-radius: 8px;\n  border: 1px solid transparent;\n  background: none;\n  color: var(--kb-fg-3);\n  font-size: 12px;\n  line-height: 1;\n  cursor: pointer;\n}\n.kba-msg-btn:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n.kba-msg-btn.is-saved {\n  color: var(--kb-success);\n}\n\n/* ---------- 面 C：turn 尾提示条 ---------- */\n.kba-turn {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  margin: 6px 0 2px;\n  padding: 6px 10px;\n  border: 1px solid var(--kb-border);\n  border-left: 3px solid var(--kb-brand);\n  border-radius: 10px;\n  background: var(--kb-bg-1);\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kba-turn-text {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n\n/* ---------- 存笔记弹窗 ---------- */\n.kba-form {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n}\n.kba-form-row {\n  display: grid;\n  grid-template-columns: 1fr 1fr;\n  gap: 12px;\n}\n/* 底栏：「改用原文」靠左，「取消 / 保存笔记」靠右。 */\n.kba-foot-spacer {\n  flex: 1 1 auto;\n}\n@media (max-width: 560px) {\n  .kba-form-row {\n    grid-template-columns: 1fr;\n  }\n}\n\n/* ---------- Dock 右侧：搜索 / PDF 跳转 / 存成笔记 ---------- */\n.kba-bar-act.is-active,\n.kba-bar-act[aria-expanded='true'] {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n.kba-jump-btn .kba-jump-n {\n  font-variant-numeric: tabular-nums;\n  font-weight: 600;\n  color: var(--kb-brand);\n}\n/* 0 条时仍然是可点的按钮（用来打开浮层看空态），只是弱化。 */\n.kba-jump-btn.is-empty {\n  opacity: 0.6;\n}\n.kba-jump-btn.is-empty .kba-jump-n {\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 内联搜索（§3.2） ---------- */\n.kba-inline-search {\n  position: fixed;\n  z-index: 80;\n  display: flex;\n  flex-direction: column;\n  max-height: 60vh;\n  border: 1px solid var(--kb-border);\n  border-radius: 12px;\n  background: var(--kb-bg-1);\n  overflow: hidden;\n}\n.kba-search-head {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 8px 10px;\n  border-bottom: 1px solid var(--kb-border);\n  color: var(--kb-fg-3);\n}\n.kba-search-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  height: 26px;\n  padding: 0;\n  border: none;\n  outline: none;\n  background: transparent;\n  color: var(--kb-fg);\n  font: inherit;\n  font-size: 13px;\n}\n.kba-search-close {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  padding: 0;\n  border: 1px solid transparent;\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-3);\n  cursor: pointer;\n}\n.kba-search-close:hover {\n  border-color: var(--kb-border);\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n.kba-search-body {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow: auto;\n}\n.kba-search-list {\n  display: flex;\n  flex-direction: column;\n  padding: 4px;\n}\n.kba-search-hit {\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  padding: 7px 8px;\n  border: none;\n  border-radius: 8px;\n  background: none;\n  color: var(--kb-fg-2);\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n.kba-search-hit.is-active,\n.kba-search-hit:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kba-search-hit-top {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  min-width: 0;\n}\n.kba-search-hit .kba-cite {\n  flex: none;\n  font-family: var(--kb-mono, monospace);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-search-hit-title {\n  flex: 0 1 auto;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  font-weight: 600;\n  font-size: 12.5px;\n}\n.kba-search-hit-page {\n  flex: none;\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-search-hit-heading,\n.kba-search-hit-snippet {\n  overflow: hidden;\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n  font-size: 12px;\n  line-height: 1.5;\n  color: var(--kb-fg-2);\n}\n.kba-search-hit-snippet {\n  color: var(--kb-fg-3);\n}\n.kba-search-hit-col {\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-search-state {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 18px 12px;\n  font-size: 12px;\n  color: var(--kb-fg-3);\n}\n.kba-search-state.is-empty,\n.kba-search-state.is-error {\n  align-items: flex-start;\n}\n.kba-search-state.is-error {\n  color: var(--kb-fg-2);\n}\n.kba-search-degraded {\n  display: flex;\n  align-items: center;\n  gap: 6px;\n  padding: 6px 10px;\n  border-top: 1px solid var(--kb-border);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-search-foot {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  padding: 6px 10px;\n  border-top: 1px solid var(--kb-border);\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 跳转浮层（§3.3） ---------- */\n.kba-jump-pop {\n  position: fixed;\n  z-index: 79;\n  display: flex;\n  flex-direction: column;\n  max-height: 50vh;\n  border: 1px solid var(--kb-border);\n  border-radius: 12px;\n  background: var(--kb-bg-1);\n  overflow: hidden;\n}\n.kba-pop-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n  padding: 10px 12px;\n  border-bottom: 1px solid var(--kb-border);\n}\n.kba-pop-title {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 12.5px;\n  font-weight: 600;\n  color: var(--kb-fg);\n}\n.kba-pop-switch {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  font-size: 11px;\n  color: var(--kb-fg-3);\n}\n.kba-pop-body {\n  flex: 1 1 auto;\n  min-height: 0;\n  overflow: auto;\n}\n.kba-pop-state {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 20px 12px;\n  font-size: 12px;\n  color: var(--kb-fg-3);\n}\n.kba-pop-off {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 16px 12px;\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kba-pop-off-text {\n  flex: 1 1 auto;\n  min-width: 0;\n}\n.kba-pop-groups {\n  display: flex;\n  flex-direction: column;\n  padding: 4px;\n}\n.kba-pop-group-head {\n  padding: 8px 8px 4px;\n  font-size: 11px;\n  font-weight: 600;\n  color: var(--kb-fg-3);\n}\n.kba-pop-foot {\n  display: flex;\n  align-items: center;\n  justify-content: flex-end;\n  padding: 6px 8px;\n  border-top: 1px solid var(--kb-border);\n}\n\n/* ---------- 跳转行（浮层 / 轮末行共用） ---------- */\n.kba-jump-row {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  width: 100%;\n  padding: 7px 8px;\n  border: none;\n  border-radius: 8px;\n  background: none;\n  color: var(--kb-fg-2);\n  font: inherit;\n  font-size: 12px;\n  text-align: left;\n  cursor: pointer;\n}\n.kba-jump-row:hover {\n  background: var(--kb-hover);\n  color: var(--kb-fg);\n}\n.kba-jump-row.is-compact {\n  display: inline-flex;\n  flex-direction: row;\n  align-items: baseline;\n  gap: 8px;\n  width: auto;\n  padding: 1px 4px;\n  border-radius: 6px;\n}\n.kba-jump-row-top {\n  display: flex;\n  align-items: baseline;\n  gap: 8px;\n  min-width: 0;\n}\n.kba-jump-row-title {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  max-width: 14em;\n  color: var(--kb-fg-3);\n}\n.kba-jump-row-page {\n  flex: none;\n  font-variant-numeric: tabular-nums;\n}\n.kba-jump-row-quote {\n  overflow: hidden;\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n  font-size: 11px;\n  line-height: 1.5;\n  color: var(--kb-fg-3);\n}\n\n/* ---------- 轮末建议回看行（§3.4） ---------- */\n.kba-jumps {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 4px 6px;\n  margin: 6px 0 2px;\n  padding: 6px 10px;\n  border: 1px solid var(--kb-border);\n  border-left: 3px solid var(--kb-brand);\n  border-radius: 10px;\n  background: var(--kb-bg-1);\n  font-size: 12px;\n  color: var(--kb-fg-2);\n}\n.kba-jumps-title {\n  font-weight: 600;\n  color: var(--kb-fg-2);\n}\n.kba-jumps-list {\n  display: inline-flex;\n  flex-wrap: wrap;\n  align-items: baseline;\n  gap: 2px 4px;\n  min-width: 0;\n}\n.kba-jumps-more {\n  padding: 1px 6px;\n  border: 1px solid var(--kb-border);\n  border-radius: 6px;\n  background: none;\n  color: var(--kb-fg-3);\n  font: inherit;\n  font-size: 11px;\n  cursor: pointer;\n}\n.kba-jumps-more:hover {\n  background: var(--kb-bg-2);\n  color: var(--kb-fg);\n}\n\n/* 窄屏：内联搜索和跳转浮层都落成底部抽屉（§3.6）。 */\n@media (max-width: 680px) {\n  .kba-inline-search,\n  .kba-jump-pop {\n    left: 8px !important;\n    right: 8px !important;\n    bottom: 8px !important;\n    width: auto !important;\n    transform: none !important;\n    max-height: 62vh;\n  }\n}\n\n/* ---- 47-learning.css ---- */\n/* 知识管家 · 独立学习脉络图。颜色只取现有 KB / DSH 主题变量。 */\n.kb-learning {\n  --kb-learning-fg: var(--kb-fg, var(--dsw-alias-label-primary, #1a1a1a));\n  --kb-learning-fg-2: var(--kb-fg-2, var(--dsw-alias-label-secondary, #4d4d4d));\n  --kb-learning-fg-3: var(--kb-fg-3, var(--dsw-alias-label-tertiary, #808080));\n  --kb-learning-bg: var(--kb-bg-1, var(--dsw-alias-bg-layer-1, #ffffff));\n  --kb-learning-bg-2: var(--kb-bg-2, var(--dsw-alias-bg-layer-2, #f5f5f5));\n  --kb-learning-border: var(--kb-border, var(--dsw-alias-border-l1, #e6e6e6));\n  --kb-learning-border-2: var(--kb-border-2, var(--dsw-alias-border-l2, #d9d9d9));\n  --kb-learning-brand: var(--kb-brand, var(--dsw-alias-brand-primary, #1476ff));\n  --kb-learning-success: var(--kb-success, var(--dsw-alias-state-success-primary, #0d9458));\n  --kb-learning-warning: var(--kb-warn, var(--dsw-alias-state-warn-primary, #ff7500));\n  --kb-learning-danger: var(--kb-danger, var(--dsw-alias-state-error-primary, #e02128));\n  --kb-learning-hover: var(--kb-hover, var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.04)));\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n  width: 100%;\n  min-width: 0;\n  color: var(--kb-learning-fg);\n  font-size: 13px;\n  line-height: 1.55;\n}\n.kb-learning,\n.kb-learning *,\n.kb-learning *::before,\n.kb-learning *::after {\n  box-sizing: border-box;\n}\n.kb-learning h2,\n.kb-learning h3,\n.kb-learning p {\n  margin: 0;\n}\n.kb-learning h2 {\n  font-size: 16px;\n  line-height: 1.4;\n}\n.kb-learning h3 {\n  font-size: 13px;\n  line-height: 1.45;\n}\n.kb-learning button {\n  font: inherit;\n}\n.kb-learning-header {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 12px;\n}\n.kb-learning-heading {\n  min-width: 0;\n}\n.kb-learning-heading p {\n  margin-top: 4px;\n  color: var(--kb-learning-fg-2);\n}\n.kb-learning-expand {\n  flex: none;\n  min-height: 32px;\n}\n.kb-learning-legend {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px 16px;\n  color: var(--kb-learning-fg-2);\n  font-size: 12px;\n}\n.kb-learning-legend-statuses,\n.kb-learning-legend-relations {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 7px;\n}\n.kb-learning-badge {\n  display: inline-flex;\n  align-items: center;\n  flex: none;\n  min-height: 22px;\n  padding: 1px 7px;\n  border: 1px solid var(--kb-learning-border-2);\n  border-radius: 999px;\n  color: var(--kb-learning-fg-2);\n  background: var(--kb-learning-bg);\n  font-size: 11px;\n  line-height: 1.3;\n  white-space: nowrap;\n}\n.kb-learning-status-learning .kb-learning-badge,\n.kb-learning-badge.kb-learning-status-learning {\n  color: var(--kb-learning-brand);\n  border-color: var(--kb-learning-brand);\n}\n.kb-learning-status-review .kb-learning-badge,\n.kb-learning-badge.kb-learning-status-review {\n  color: var(--kb-learning-warning);\n  border-color: var(--kb-learning-warning);\n}\n.kb-learning-status-mastered .kb-learning-badge,\n.kb-learning-badge.kb-learning-status-mastered {\n  color: var(--kb-learning-success);\n  border-color: var(--kb-learning-success);\n}\n.kb-learning-line-sample {\n  display: inline-block;\n  width: 28px;\n  border-top: 2px solid var(--kb-learning-border-2);\n}\n.kb-learning-line-derived {\n  border-top-style: dashed;\n}\n.kb-learning-fold-note {\n  padding: 7px 10px;\n  border-left: 3px solid var(--kb-learning-brand);\n  color: var(--kb-learning-fg-2);\n  background: var(--kb-learning-bg-2);\n}\n.kb-learning-stage {\n  position: relative;\n  width: 100%;\n  height: 620px;\n  min-height: 480px;\n  overflow: hidden;\n  border: 1px solid var(--kb-learning-border);\n  border-radius: var(--kb-radius, 12px);\n  background: var(--kb-learning-bg);\n}\n.kb-learning-edges {\n  position: absolute;\n  inset: 0;\n  z-index: 0;\n  width: 100%;\n  height: 100%;\n  pointer-events: none;\n}\n.kb-learning-edge {\n  stroke: var(--kb-learning-border-2);\n  stroke-width: 1.5;\n}\n.kb-learning-edge-derived {\n  stroke-dasharray: 8 6;\n}\n.kb-learning-edge-selected {\n  stroke: var(--kb-learning-brand);\n  stroke-width: 2.5;\n}\n.kb-learning-edge-label {\n  position: absolute;\n  z-index: 1;\n  max-width: 150px;\n  padding: 2px 6px;\n  transform: translate(-50%, -50%);\n  border: 1px solid var(--kb-learning-border);\n  border-radius: 5px;\n  color: var(--kb-learning-fg-2);\n  background: var(--kb-learning-bg);\n  font-size: 11px;\n  line-height: 1.35;\n  text-align: center;\n  pointer-events: none;\n}\n.kb-learning-pattern,\n.kb-learning-node {\n  position: absolute;\n  z-index: 2;\n  transform: translate(-50%, -50%);\n  border: 1px solid var(--kb-learning-border-2);\n  color: var(--kb-learning-fg);\n  background: var(--kb-learning-bg);\n  text-align: left;\n}\n.kb-learning-pattern {\n  left: 50%;\n  top: 50%;\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  width: 238px;\n  min-height: 132px;\n  padding: 16px;\n  border: 2px solid var(--kb-learning-brand);\n  border-radius: var(--kb-radius, 12px);\n}\n.kb-learning-pattern-kind {\n  color: var(--kb-learning-brand);\n  font-family: var(--kb-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);\n  font-size: 11px;\n}\n.kb-learning-pattern-description,\n.kb-learning-pattern-meta {\n  color: var(--kb-learning-fg-2);\n  font-size: 12px;\n  overflow-wrap: anywhere;\n}\n.kb-learning-pattern-meta {\n  color: var(--kb-learning-fg-3);\n}\n.kb-learning-node {\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  width: 196px;\n  min-height: 112px;\n  padding: 12px;\n  border-left-width: 4px;\n  border-radius: var(--kb-radius-sm, 8px);\n  cursor: pointer;\n  transition: border-color 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;\n}\n.kb-learning-node.kb-learning-status-learning {\n  border-left-color: var(--kb-learning-brand);\n}\n.kb-learning-node.kb-learning-status-review {\n  border-left-color: var(--kb-learning-warning);\n}\n.kb-learning-node.kb-learning-status-mastered {\n  border-left-color: var(--kb-learning-success);\n}\n.kb-learning-node-selected {\n  border-color: var(--kb-learning-brand);\n  box-shadow: 0 0 0 2px var(--kb-learning-brand);\n}\n.kb-learning-node-top {\n  display: flex;\n  align-items: flex-start;\n  justify-content: space-between;\n  gap: 7px;\n}\n.kb-learning-node-top strong {\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n.kb-learning-node-relation,\n.kb-learning-node-progress {\n  color: var(--kb-learning-fg-2);\n  font-size: 11px;\n  overflow-wrap: anywhere;\n}\n.kb-learning-node-progress {\n  color: var(--kb-learning-fg-3);\n}\n.kb-learning-is-actionable {\n  cursor: pointer;\n}\n.kb-learning-is-actionable:hover {\n  background: var(--kb-learning-hover);\n}\n.kb-learning button:focus-visible,\n.kb-learning-is-actionable:focus-visible {\n  outline: 3px solid var(--kb-learning-brand);\n  outline-offset: 3px;\n}\n.kb-learning-stage-expanded {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));\n  gap: 12px;\n  height: auto;\n  min-height: 0;\n  padding: 16px;\n  overflow: visible;\n}\n.kb-learning-stage-expanded .kb-learning-pattern,\n.kb-learning-stage-expanded .kb-learning-node {\n  position: relative;\n  left: auto;\n  top: auto;\n  transform: none;\n  width: 100%;\n  max-width: none;\n}\n.kb-learning-stage-expanded .kb-learning-pattern {\n  grid-column: 1 / -1;\n  justify-self: center;\n  width: min(100%, 420px);\n}\n.kb-learning-detail,\n.kb-learning-training {\n  padding: 14px;\n  border: 1px solid var(--kb-learning-border);\n  border-radius: var(--kb-radius, 12px);\n  background: var(--kb-learning-bg);\n}\n.kb-learning-detail-head,\n.kb-learning-change-head {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n.kb-learning-detail-head {\n  justify-content: space-between;\n}\n.kb-learning-detail-meta,\n.kb-learning-detail-summary,\n.kb-learning-detail-empty {\n  margin-top: 6px !important;\n  color: var(--kb-learning-fg-2);\n}\n.kb-learning-detail-summary {\n  color: var(--kb-learning-fg);\n}\n.kb-learning-evidence-list,\n.kb-learning-change-list {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  margin: 12px 0 0;\n  padding: 0;\n  list-style: none;\n}\n.kb-learning-evidence {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr);\n  gap: 2px 10px;\n  width: 100%;\n  min-height: 42px;\n  padding: 9px 10px;\n  border: 1px solid var(--kb-learning-border);\n  border-radius: var(--kb-radius-sm, 8px);\n  color: var(--kb-learning-fg);\n  background: var(--kb-learning-bg);\n  text-align: left;\n}\n.kb-learning-evidence-kind {\n  grid-row: span 2;\n  align-self: center;\n  color: var(--kb-learning-brand);\n  font-size: 11px;\n  white-space: nowrap;\n}\n.kb-learning-evidence-label {\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n.kb-learning-evidence-detail {\n  min-width: 0;\n  color: var(--kb-learning-fg-2);\n  font-size: 12px;\n  overflow-wrap: anywhere;\n}\n.kb-learning-training-partial {\n  border-left: 4px solid var(--kb-learning-warning);\n}\n.kb-learning-training-failed,\n.kb-learning-training-rolled_back {\n  border-left: 4px solid var(--kb-learning-danger);\n}\n.kb-learning-training-complete {\n  border-left: 4px solid var(--kb-learning-success);\n}\n.kb-learning-training-summary {\n  margin-top: 4px !important;\n  color: var(--kb-learning-fg-2);\n}\n.kb-learning-change {\n  padding: 10px;\n  border: 1px solid var(--kb-learning-border);\n  border-radius: var(--kb-radius-sm, 8px);\n}\n.kb-learning-change-head strong {\n  margin-right: auto;\n}\n.kb-learning-change-transition {\n  color: var(--kb-learning-fg-2);\n}\n.kb-learning-change-status {\n  font-weight: 600;\n  white-space: nowrap;\n}\n.kb-learning-change-failed {\n  border-color: var(--kb-learning-danger);\n}\n.kb-learning-change-failed .kb-learning-change-status {\n  color: var(--kb-learning-danger);\n}\n.kb-learning-change-rolled_back {\n  border-style: dashed;\n  border-color: var(--kb-learning-warning);\n}\n.kb-learning-change-rolled_back .kb-learning-change-status {\n  color: var(--kb-learning-warning);\n}\n.kb-learning-change-applied .kb-learning-change-status {\n  color: var(--kb-learning-success);\n}\n.kb-learning-change-message {\n  margin-top: 6px !important;\n  color: var(--kb-learning-fg-2);\n  overflow-wrap: anywhere;\n}\n.kb-learning-empty {\n  padding: 32px 18px;\n  border: 1px dashed var(--kb-learning-border-2);\n  border-radius: var(--kb-radius, 12px);\n  color: var(--kb-learning-fg-2);\n  background: var(--kb-learning-bg);\n  text-align: center;\n}\n.kb-learning-empty p {\n  margin-top: 6px;\n}\n\n/* 基本移动布局：图变为线性卡片，关系类型仍保留在每个节点内。 */\n@media (max-width: 640px) {\n  .kb-learning-header {\n    flex-direction: column;\n  }\n  .kb-learning-expand {\n    width: 100%;\n    min-height: 40px;\n  }\n  .kb-learning-stage,\n  .kb-learning-stage-expanded {\n    display: grid;\n    grid-template-columns: 1fr;\n    gap: 12px;\n    height: auto;\n    min-height: 0;\n    padding: 12px;\n    overflow: visible;\n  }\n  .kb-learning-edges,\n  .kb-learning-edge-label {\n    display: none;\n  }\n  .kb-learning-pattern,\n  .kb-learning-node,\n  .kb-learning-stage-expanded .kb-learning-pattern,\n  .kb-learning-stage-expanded .kb-learning-node {\n    position: relative;\n    left: auto !important;\n    top: auto !important;\n    transform: none;\n    width: 100%;\n    max-width: none;\n    min-height: 44px;\n  }\n  .kb-learning-pattern,\n  .kb-learning-stage-expanded .kb-learning-pattern {\n    grid-column: 1;\n    justify-self: stretch;\n  }\n  .kb-learning-evidence {\n    grid-template-columns: 1fr;\n  }\n  .kb-learning-evidence-kind {\n    grid-row: auto;\n  }\n  .kb-learning-change-head strong {\n    flex-basis: 100%;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .kb-learning *,\n  .kb-learning *::before,\n  .kb-learning *::after {\n    scroll-behavior: auto !important;\n    transition: none !important;\n  }\n}\n\n/* ---------- 学习视图（KBViews.Learning） ---------- */\n\n.kb-learning-view {\n  display: flex;\n  flex-direction: column;\n  gap: 18px;\n}\n\n.kb-learning-project,\n.kb-learning-domains,\n.kb-learning-graph-section,\n.kb-learning-concepts,\n.kb-learning-training-form,\n.kb-learning-events {\n  padding: 16px;\n  border: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.22));\n  border-radius: 12px;\n  background: var(--dsw-alias-bg-l1, transparent);\n}\n\n.kb-learning-view h3 {\n  margin: 0 0 10px;\n  font-size: 15px;\n}\n\n.kb-learning-hint {\n  margin: 6px 0;\n  font-size: 12px;\n  color: var(--dsw-alias-label-tertiary, rgba(127, 127, 127, 0.85));\n}\n\n.kb-learning-banner {\n  padding: 8px 12px;\n  border-radius: 8px;\n  font-size: 12px;\n  line-height: 1.6;\n  border: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.24));\n}\n\n.kb-learning-banner-error {\n  border-color: var(--dsw-alias-danger, #d33);\n}\n\n.kb-learning-banner-partial {\n  border-color: var(--dsw-alias-warning, #d97706);\n}\n\n.kb-learning-inline-form {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  align-items: center;\n  margin-top: 10px;\n}\n\n.kb-learning-domain-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));\n  gap: 10px;\n}\n\n.kb-learning-domain-card {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  padding: 12px;\n  text-align: left;\n  border-radius: 10px;\n  border: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.24));\n  background: transparent;\n  color: inherit;\n  cursor: pointer;\n}\n\n.kb-learning-domain-card.is-active,\n.kb-learning-domain-card:focus-visible {\n  border-color: var(--dsw-alias-brand, #2563eb);\n  outline: none;\n}\n\n.kb-learning-domain-meta {\n  font-size: 12px;\n  color: var(--dsw-alias-label-tertiary, rgba(127, 127, 127, 0.85));\n}\n\n.kb-learning-forms {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));\n  gap: 12px;\n  margin-top: 12px;\n}\n\n.kb-learning-form {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 10px;\n  border-radius: 10px;\n  border: 1px dashed var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.24));\n}\n\n.kb-learning-form h4 {\n  margin: 0;\n  font-size: 13px;\n}\n\n.kb-learning-concept-list,\n.kb-learning-event-list {\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.kb-learning-concept-list li,\n.kb-learning-event-list li {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  align-items: center;\n  padding: 6px 0;\n  border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.16));\n  font-size: 13px;\n}\n\n.kb-learning-concept-kind,\n.kb-learning-change-status,\n.kb-learning-badge {\n  font-size: 11px;\n  padding: 1px 6px;\n  border-radius: 999px;\n  border: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.28));\n}\n\n.kb-learning-targets {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n.kb-learning-target {\n  display: inline-flex;\n  gap: 6px;\n  align-items: center;\n  padding: 4px 8px;\n  border-radius: 8px;\n  border: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.24));\n  font-size: 12px;\n}\n\n.kb-learning-target.is-disabled {\n  opacity: 0.55;\n}\n\n.kb-learning-training-results {\n  margin-top: 12px;\n}\n\n.kb-learning-change {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  align-items: center;\n  padding: 8px 0;\n  border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.16));\n  font-size: 13px;\n}\n\n.kb-learning-change[data-change-status='failed'] {\n  color: var(--dsw-alias-danger, #d33);\n}\n\n.kb-learning-change[data-change-status='rolled_back'] {\n  color: var(--dsw-alias-label-tertiary, rgba(127, 127, 127, 0.85));\n}\n\n.kb-learning-event-id,\n.kb-learning-event code {\n  font-family: var(--dsw-font-mono, ui-monospace, monospace);\n  font-size: 11px;\n}\n\n.kb-learning-evidence-links {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n}\n\n.kb-learning-evidence-link {\n  border: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.28));\n  background: transparent;\n  color: inherit;\n  border-radius: 999px;\n  padding: 2px 8px;\n  font-size: 11px;\n  cursor: pointer;\n}\n\n.kb-learning-evidence-link:focus-visible,\n.kb-learning-candidate:focus-visible {\n  outline: 2px solid var(--dsw-alias-brand, #2563eb);\n  outline-offset: 1px;\n}\n\n.kb-learning-resume-current {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 10px;\n  align-items: center;\n  font-size: 13px;\n}\n\n.kb-learning-candidates {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n.kb-learning-candidate {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  padding: 8px 10px;\n  border-radius: 8px;\n  border: 1px solid var(--dsw-alias-border-l1, rgba(127, 127, 127, 0.24));\n  background: transparent;\n  color: inherit;\n  cursor: pointer;\n  text-align: left;\n  font-size: 12px;\n}\n\n.kb-learning-candidate.is-active {\n  border-color: var(--dsw-alias-brand, #2563eb);\n}\n\n@media (max-width: 640px) {\n  .kb-learning-forms,\n  .kb-learning-domain-grid {\n    grid-template-columns: 1fr;\n  }\n  .kb-learning-inline-form {\n    flex-direction: column;\n    align-items: stretch;\n  }\n}\n";
 
     /* ---- 05-locale.js · KB_LOCALE（界面文案：中文 / 英文） ---- */
 /**
@@ -93,11 +93,29 @@ var KB_LOCALE = {
     'agent.saved': '已存',
     'agent.scopeAll': '全部资料库',
     'agent.scopeTitle': '这个会话能查哪个资料库',
-    'agent.summaryHint': '已按「结论 + 要点 + 引用」整理（{cites} 处引用）；保存前可以随便改。',
+    'agent.summaryHint': '草稿（尚未保存）：已按「结论 + 要点 + 引用」整理（{cites} 处引用）；请检查后再点击保存。',
     'agent.summaryLoading': '正在整理这条回答…',
     'agent.bodyHint': '引用写成 slug p.N，点开可跳到原文对应页',
     'agent.useRaw': '改用原文全文',
     'agent.saveConfirm': '保存笔记',
+    // 待确认草稿收件箱（Host agent / MCP 提案）
+    'agent.drafts.button': '草稿',
+    'agent.drafts.buttonAria': '本对话待确认草稿 {n} 份',
+    'agent.drafts.title': '待确认草稿 {n} 份',
+    'agent.drafts.loading': '正在读取待确认草稿…',
+    'agent.drafts.loadFail': '草稿列表没能加载',
+    'agent.drafts.empty': '本对话没有待确认草稿。Agent / MCP 想存笔记时会先放到这里，只有你点确认才会落库。',
+    'agent.drafts.refresh': '刷新',
+    'agent.drafts.view': '查看',
+    'agent.drafts.viewDelete': '确认删除',
+    'agent.drafts.footHint': '只有点开并确认的那一份会写进正式库',
+    'agent.drafts.dialogTitle': '待确认草稿',
+    'agent.drafts.dialogHint': '这份草稿来自 {origin} · {op}，带 {cites} 处引用；只有你点确认后才会写入正式库。',
+    'agent.drafts.deleteTitle': '确认删除笔记',
+    'agent.drafts.deleteWarn': '删除会从知识库里移除这条笔记；这是草稿提案，只有你点「确认删除」后才会生效。',
+    'agent.drafts.deleteConfirm': '确认删除',
+    'agent.drafts.deleted': '已删除这条笔记',
+    'agent.drafts.committed': '草稿已确认保存',
     'agent.turn.summary': '查了 {lookups} 次资料 · 引用了 {cites} 处原文 —— 值得留成一条笔记吗？',
     // 内联搜索（docs/FEASIBILITY-PDF-JUMP.md §3.2）
     'agent.searchPlaceholder': '搜索资料与笔记…',
@@ -382,11 +400,29 @@ var KB_LOCALE = {
     'agent.saved': 'Saved',
     'agent.scopeAll': 'All collections',
     'agent.scopeTitle': 'Which collection this conversation may use',
-    'agent.summaryHint': 'Condensed into “conclusion + points + citations” ({cites} citations); edit freely before saving.',
+    'agent.summaryHint': 'Draft (not saved yet): condensed into “conclusion + points + citations” ({cites} citations); review it, then click save.',
     'agent.summaryLoading': 'Condensing this answer…',
     'agent.bodyHint': 'Cite as slug p.N so the page opens on click',
     'agent.useRaw': 'Use the full answer',
     'agent.saveConfirm': 'Save note',
+    // Pending draft inbox (Host agent / MCP proposals)
+    'agent.drafts.button': 'Drafts',
+    'agent.drafts.buttonAria': '{n} pending drafts in this conversation',
+    'agent.drafts.title': '{n} pending drafts',
+    'agent.drafts.loading': 'Loading pending drafts…',
+    'agent.drafts.loadFail': 'The draft list could not load',
+    'agent.drafts.empty': 'No pending drafts in this conversation. When the agent or MCP wants to save a note it lands here first; it is written only after you confirm.',
+    'agent.drafts.refresh': 'Refresh',
+    'agent.drafts.view': 'Review',
+    'agent.drafts.viewDelete': 'Confirm delete',
+    'agent.drafts.footHint': 'Only the draft you open and confirm is written to the library',
+    'agent.drafts.dialogTitle': 'Pending draft',
+    'agent.drafts.dialogHint': 'This draft comes from {origin} · {op} with {cites} citations; it is written to the library only after you confirm.',
+    'agent.drafts.deleteTitle': 'Confirm note deletion',
+    'agent.drafts.deleteWarn': 'Deleting removes this note from the library. This is a draft proposal; nothing happens until you click “Confirm delete”.',
+    'agent.drafts.deleteConfirm': 'Confirm delete',
+    'agent.drafts.deleted': 'Note deleted',
+    'agent.drafts.committed': 'Draft confirmed and saved',
     'agent.turn.summary': 'Looked things up {lookups} times · quoted {cites} passages — worth keeping as a note?',
     // Inline search (docs/FEASIBILITY-PDF-JUMP.md §3.2)
     'agent.searchPlaceholder': 'Search sources and notes…',
@@ -8431,9 +8467,1157 @@ var KBViews = (function () {
     );
   }
 
+  // ---------- 学习（真实 daemon /learning/* API） ----------
+  //
+  // 这里只做「取数 + 表单 + 调用真实接口」，图谱本身仍是 client/src/47-learning.js
+  // 的纯展示组件（KBLearning.Graph）。学习线与会话的绑定走 Host /learning/bind，
+  // 由 46-agent.js 的 DockBar 负责；主面板按 daemon 的 /learning/resume 续学。
+
+  var LEARNING_RELATION_OPTIONS = [
+    { value: 'prerequisite', label: '前置（prerequisite）' },
+    { value: 'part_of', label: '组成（part_of）' },
+    { value: 'instantiates', label: '实例化（instantiates）' },
+    { value: 'assesses', label: '测评（assesses）' },
+    { value: 'trains_with', label: '联合训练（trains_with）' },
+    { value: 'related', label: '相关（related）' }
+  ];
+
+  var LEARNING_KIND_OPTIONS = [
+    { value: 'concept', label: '概念' },
+    { value: 'skill', label: '技能' },
+    { value: 'pattern', label: '范式 / pattern' },
+    { value: 'work', label: '作品' }
+  ];
+
+  function learningStatusLabel(status) {
+    var map = (typeof KBLearning !== 'undefined' && KBLearning.STATUS) || {};
+    return map[status] || '未开始';
+  }
+
+  function learningChangeLabel(status) {
+    var map = (typeof KBLearning !== 'undefined' && KBLearning.CHANGE_STATUS) || {};
+    return map[status] || status || '待处理';
+  }
+
+  function learningErrorText(err) {
+    if (!err) return '未知错误';
+    if (err.code === 'network') return '连不上知识管家服务（offline），检查 daemon 后重试。';
+    return errText(err);
+  }
+
+  function Learning(props) {
+    var p = props || {};
+    var store = p.store || p.storeId || p.store_id;
+    var collection = p.collection || p.collectionId || p.collection_id || '';
+
+    var [activeLineId, setActiveLineId] = useState(null);
+    var [selectedDomainId, setSelectedDomainId] = useState(null);
+    var [tick, setTick] = useState(0);
+
+    var [domainTitle, setDomainTitle] = useState('');
+    var [domainSlug, setDomainSlug] = useState('');
+    var [conceptTitle, setConceptTitle] = useState('');
+    var [conceptKind, setConceptKind] = useState('concept');
+    var [edgeSource, setEdgeSource] = useState('');
+    var [edgeTarget, setEdgeTarget] = useState('');
+    var [edgeRelation, setEdgeRelation] = useState('prerequisite');
+    var [memberConceptId, setMemberConceptId] = useState('');
+
+    var [projectTitle, setProjectTitle] = useState('');
+    var [projectDomain, setProjectDomain] = useState('');
+    var [projectGoal, setProjectGoal] = useState('');
+
+    var [formBusy, setFormBusy] = useState(false);
+    var [formError, setFormError] = useState(null);
+
+    var [trainTargets, setTrainTargets] = useState([]);
+    var [trainDelta, setTrainDelta] = useState('0.1');
+    var [trainNote, setTrainNote] = useState('');
+    var [trainBusy, setTrainBusy] = useState(false);
+    var [trainError, setTrainError] = useState(null);
+    var [trainingResults, setTrainingResults] = useState([]);
+    var [undoing, setUndoing] = useState('');
+
+    function reload() {
+      setTick(function (n) {
+        return n + 1;
+      });
+    }
+
+    var load = KBUI.useAsync(
+      function () {
+        var failures = [];
+        function safe(promise, label, fallback) {
+          return promise.catch(function (err) {
+            failures.push({ label: label, error: err });
+            return fallback;
+          });
+        }
+        var resumeQs = KBApi.qs({ store: store, line_id: activeLineId || undefined });
+        return Promise.all([
+          safe(KBApi.req('GET', '/learning/domains' + KBApi.qs({ store: store })), '学习域', { domains: [] }),
+          safe(KBApi.req('GET', '/learning/concepts' + KBApi.qs({ store: store })), '知识点', { concepts: [] }),
+          safe(KBApi.req('GET', '/learning/resume' + resumeQs), '续学位置', { status: 'empty' }),
+          safe(KBApi.req('GET', '/learning/events' + KBApi.qs({ store: store, limit: 20 })), '最近事件', { events: [] }),
+          safe(KBApi.req('GET', '/learning/graph' + KBApi.qs({ store: store, max_nodes: 500 })), '图谱进度', {
+            nodes: [],
+            edges: [],
+            domain_progress: []
+          })
+        ]).then(function (rows) {
+          var resume = rows[2] && typeof rows[2] === 'object' ? rows[2] : { status: 'empty' };
+          var lineId = resume.line && resume.line.line_id ? resume.line.line_id : '';
+          var legacy = Promise.resolve(null);
+          if (lineId && collection) {
+            legacy = KBApi.req('GET', '/lines/' + enc(lineId) + KBApi.qs({ store: store, collection: collection })).catch(
+              function () {
+                return null;
+              }
+            );
+          }
+          return legacy.then(function (lineDetail) {
+            return {
+              domains: Array.isArray(rows[0] && rows[0].domains) ? rows[0].domains : [],
+              concepts: Array.isArray(rows[1] && rows[1].concepts) ? rows[1].concepts : [],
+              resume: resume,
+              events: Array.isArray(rows[3] && rows[3].events) ? rows[3].events : [],
+              progress: Array.isArray(rows[4] && rows[4].domain_progress) ? rows[4].domain_progress : [],
+              graph: rows[4],
+              lineDetail: lineDetail,
+              failures: failures
+            };
+          });
+        });
+      },
+      [store, collection, activeLineId, tick]
+    );
+
+    var data = load.data;
+    var domains = (data && data.domains) || [];
+    var concepts = (data && data.concepts) || [];
+    var events = (data && data.events) || [];
+    var progress = (data && data.progress) || [];
+    var resume = (data && data.resume) || { status: 'empty' };
+    var failures = (data && data.failures) || [];
+
+    useEffect(
+      function () {
+        if (!data) return;
+        var exists = false;
+        for (var i = 0; i < domains.length; i += 1) {
+          if (domains[i].domain_id === selectedDomainId) exists = true;
+        }
+        if (exists) return;
+        var wanted = resume.line && resume.line.current_domain_id ? resume.line.current_domain_id : '';
+        for (var j = 0; j < domains.length; j += 1) {
+          if (domains[j].domain_id === wanted) {
+            setSelectedDomainId(wanted);
+            return;
+          }
+        }
+        if (domains.length) setSelectedDomainId(domains[0].domain_id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      },
+      [data]
+    );
+
+    useEffect(
+      function () {
+        if (!data) return;
+        var withMembers = domains
+          .filter(function (domain) {
+            return concepts.some(function (concept) {
+              return (concept.domains || []).some(function (item) {
+                return item && item.domain_id === domain.domain_id;
+              });
+            });
+          })
+          .map(function (domain) {
+            return domain.domain_id;
+          });
+        setTrainTargets(function (current) {
+          var kept = current.filter(function (id) {
+            return withMembers.indexOf(id) >= 0;
+          });
+          return kept.length ? kept : withMembers;
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      },
+      [data]
+    );
+
+    var progressById = useMemo(
+      function () {
+        var map = {};
+        progress.forEach(function (row) {
+          if (row && row.domain_id) map[row.domain_id] = row;
+        });
+        return map;
+      },
+      [data]
+    );
+
+    var graphDomains = useMemo(
+      function () {
+        if (typeof KBLearning === 'undefined' || !KBLearning.adaptDomains) return [];
+        return KBLearning.adaptDomains({ domains: domains, concepts: concepts, progress: progress, events: events });
+      },
+      [data]
+    );
+
+    var pattern = useMemo(
+      function () {
+        if (typeof KBLearning === 'undefined' || !KBLearning.adaptPattern) {
+          return { id: 'learning', title: '学习项目', description: '', meta: '' };
+        }
+        var title = data && data.lineDetail && data.lineDetail.title ? data.lineDetail.title : '';
+        return KBLearning.adaptPattern({
+          line: resume.line,
+          domains: graphDomains,
+          selectedDomainId: selectedDomainId,
+          title: title
+        });
+      },
+      [data, graphDomains, selectedDomainId]
+    );
+
+    var selectedDomain = useMemo(
+      function () {
+        for (var i = 0; i < domains.length; i += 1) {
+          if (domains[i].domain_id === selectedDomainId) return domains[i];
+        }
+        return null;
+      },
+      [data, selectedDomainId]
+    );
+
+    var memberConcepts = useMemo(
+      function () {
+        if (!selectedDomainId) return [];
+        return concepts.filter(function (concept) {
+          return (concept.domains || []).some(function (item) {
+            return item && item.domain_id === selectedDomainId;
+          });
+        });
+      },
+      [data, selectedDomainId]
+    );
+
+    var trainingData = useMemo(
+      function () {
+        if (!trainingResults.length || typeof KBLearning === 'undefined' || !KBLearning.adaptTraining) return null;
+        return KBLearning.adaptTraining('联合训练结果', trainingResults);
+      },
+      [trainingResults]
+    );
+
+    function scoreOf(domainId) {
+      var row = progressById[domainId];
+      return row ? row.derived_score : null;
+    }
+
+    function titleOf(domainId) {
+      for (var i = 0; i < domains.length; i += 1) {
+        if (domains[i].domain_id === domainId) return domains[i].title || domainId;
+      }
+      return domainId;
+    }
+
+    function membersOf(domainId) {
+      return concepts.filter(function (concept) {
+        return (concept.domains || []).some(function (item) {
+          return item && item.domain_id === domainId;
+        });
+      });
+    }
+
+    function withBusy(fn) {
+      setFormBusy(true);
+      setFormError(null);
+      return Promise.resolve()
+        .then(fn)
+        .then(function () {
+          setFormBusy(false);
+          reload();
+        })
+        .catch(function (err) {
+          setFormBusy(false);
+          setFormError(err);
+        });
+    }
+
+    function createDomain() {
+      var title = String(domainTitle || '').trim();
+      if (!title) {
+        setFormError({ code: 'bad_request', message: '学习域名称不能为空。' });
+        return;
+      }
+      var body = { title: title };
+      if (String(domainSlug || '').trim()) body.slug = String(domainSlug).trim();
+      withBusy(function () {
+        return KBApi.req('POST', '/learning/domains', body).then(function (created) {
+          setDomainTitle('');
+          setDomainSlug('');
+          if (created && created.domain_id) setSelectedDomainId(created.domain_id);
+          toast('ok', '已新建学习域：' + (created && created.title ? created.title : title));
+        });
+      });
+    }
+
+    function createConcept() {
+      var title = String(conceptTitle || '').trim();
+      if (!title) {
+        setFormError({ code: 'bad_request', message: '知识点名称不能为空。' });
+        return;
+      }
+      if (!selectedDomainId) {
+        setFormError({ code: 'bad_request', message: '先在左侧选择一个学习域。' });
+        return;
+      }
+      withBusy(function () {
+        return KBApi.req('POST', '/learning/concepts', {
+          title: title,
+          kind: conceptKind || 'concept',
+          domain_ids: [selectedDomainId]
+        }).then(function () {
+          setConceptTitle('');
+          toast('ok', '知识点已加入当前学习域');
+        });
+      });
+    }
+
+    function createEdge() {
+      if (!edgeSource || !edgeTarget) {
+        setFormError({ code: 'bad_request', message: '请选择关系的起点和终点知识点。' });
+        return;
+      }
+      if (edgeSource === edgeTarget) {
+        setFormError({ code: 'bad_request', message: '关系的起点和终点不能是同一个知识点。' });
+        return;
+      }
+      withBusy(function () {
+        return KBApi.req('POST', '/learning/edges', {
+          source_concept_id: edgeSource,
+          target_concept_id: edgeTarget,
+          relation: edgeRelation
+        }).then(function () {
+          toast('ok', '关系已写入：' + edgeRelation);
+        });
+      });
+    }
+
+    function addMember() {
+      if (!memberConceptId || !selectedDomainId) {
+        setFormError({ code: 'bad_request', message: '选择知识点和当前学习域。' });
+        return;
+      }
+      withBusy(function () {
+        return KBApi.req('POST', '/learning/concepts/' + enc(memberConceptId) + '/domains', {
+          domain_id: selectedDomainId
+        }).then(function () {
+          setMemberConceptId('');
+          toast('ok', '知识点已加入当前学习域');
+        });
+      });
+    }
+
+    function createProject() {
+      var title = String(projectTitle || '').trim();
+      if (!title) {
+        setFormError({ code: 'bad_request', message: '学习项目名称不能为空。' });
+        return;
+      }
+      if (!collection) {
+        setFormError({ code: 'bad_request', message: '面板还没有选择资料库，无法新建学习项目。' });
+        return;
+      }
+      var domainId = projectDomain || selectedDomainId || '';
+      if (!domainId) {
+        setFormError({ code: 'bad_request', message: '先新建一个学习域，再创建学习项目。' });
+        return;
+      }
+      withBusy(function () {
+        return KBApi.req('POST', '/collections/' + enc(collection) + '/lines', {
+          store: store,
+          title: title,
+          goal: String(projectGoal || ''),
+          status: 'active'
+        }).then(function (line) {
+          if (!line || !line.line_id) throw new Error('服务端没有返回学习线 ID');
+          var members = membersOf(domainId);
+          return KBApi.req('PUT', '/learning/lines/' + enc(line.line_id), {
+            status: 'active',
+            current_domain_id: domainId,
+            current_concept_id: members.length ? members[0].concept_id : undefined
+          }).then(function () {
+            setProjectTitle('');
+            setProjectGoal('');
+            setActiveLineId(line.line_id);
+            setSelectedDomainId(domainId);
+            toast('ok', '学习项目已创建：' + title);
+          });
+        });
+      });
+    }
+
+    function chooseLine(lineId) {
+      if (!lineId) return;
+      setActiveLineId(lineId);
+      setFormError(null);
+    }
+
+    function toggleTrainTarget(domainId) {
+      setTrainTargets(function (current) {
+        var at = current.indexOf(domainId);
+        if (at >= 0) {
+          return current.filter(function (id) {
+            return id !== domainId;
+          });
+        }
+        return current.concat([domainId]);
+      });
+    }
+
+    function runTraining() {
+      if (typeof KBLearning === 'undefined' || !KBLearning.statusFromScore) {
+        setTrainError({ code: 'bad_request', message: '图谱适配器不可用，无法训练。' });
+        return;
+      }
+      var value = Number(trainDelta);
+      if (!isFinite(value) || value === 0 || value < -1 || value > 1) {
+        setTrainError({ code: 'bad_request', message: '训练量必须在 [-1,1] 内且不为 0。' });
+        return;
+      }
+      var targets = trainTargets.filter(function (id) {
+        return membersOf(id).length > 0;
+      });
+      if (!targets.length) {
+        setTrainError({ code: 'bad_request', message: '至少勾选一个含知识点的学习域。' });
+        return;
+      }
+      var results = [];
+      setTrainBusy(true);
+      setTrainError(null);
+      setTrainingResults([]);
+      var chain = targets.reduce(function (promise, domainId) {
+        return promise.then(function () {
+          var members = membersOf(domainId);
+          var concept = members[0];
+          var before = scoreOf(domainId);
+          return KBApi.req('POST', '/learning/trainings', {
+            concept_id: concept.concept_id,
+            delta: value,
+            scope_type: 'domain',
+            domain_id: domainId,
+            line_id: resume.line && resume.line.line_id ? resume.line.line_id : undefined,
+            kind: 'practice',
+            evidence: {
+              source: 'learning-ui',
+              summary: String(trainNote || '').trim() || '联合训练：' + titleOf(domainId)
+            },
+            metadata: { ui: 'learning', domain_label: titleOf(domainId) }
+          }).then(
+            function (event) {
+              var effect = event && Array.isArray(event.effects) ? event.effects[0] || {} : {};
+              results.push({
+                domainId: domainId,
+                label: titleOf(domainId),
+                from: KBLearning.percent(before),
+                to: KBLearning.percent(effect.after_score),
+                status: 'applied',
+                eventId: event && event.event_id ? event.event_id : '',
+                message: '已写入事件 ' + (event && event.event_id ? event.event_id : '') + '（原子）',
+                evidence: (typeof KBLearning.evidenceFromRaw === 'function' ? KBLearning.evidenceFromRaw(event.evidence, event, 't') : [])
+              });
+            },
+            function (err) {
+              results.push({
+                domainId: domainId,
+                label: titleOf(domainId),
+                from: KBLearning.percent(before),
+                to: KBLearning.percent(before),
+                status: 'failed',
+                eventId: '',
+                message: learningErrorText(err),
+                evidence: []
+              });
+            }
+          );
+        });
+      }, Promise.resolve());
+      chain.then(function () {
+        setTrainingResults(results.slice());
+        setTrainBusy(false);
+        reload();
+      });
+    }
+
+    function undoChange(change) {
+      if (!change || !change.eventId) return;
+      setUndoing(change.eventId);
+      KBApi.req('POST', '/learning/trainings/' + enc(change.eventId) + '/revert', {
+        reason: 'learning-ui 撤销'
+      }).then(
+        function (event) {
+          setUndoing('');
+          setTrainingResults(function (current) {
+            return current.map(function (row) {
+              if (row.eventId !== change.eventId) return row;
+              return Object.assign({}, row, {
+                status: 'rolled_back',
+                message: '已撤销，补偿事件 ' + (event && event.event_id ? event.event_id : ''),
+                revertEventId: event && event.event_id ? event.event_id : ''
+              });
+            });
+          });
+          toast('ok', '已撤销：' + change.label);
+          reload();
+        },
+        function (err) {
+          setUndoing('');
+          setTrainError(err);
+        }
+      );
+    }
+
+    function resolveDocId(slug) {
+      if (!collection) return Promise.resolve('');
+      return KBApi.req('GET', '/collections/' + enc(collection) + '/docs' + KBApi.qs({ store: store })).then(
+        function (res) {
+          var docs = Array.isArray(res && res.docs) ? res.docs : [];
+          for (var i = 0; i < docs.length; i += 1) {
+            if (String(docs[i].slug || '') === String(slug)) return docs[i].doc_id || docs[i].id || '';
+          }
+          return '';
+        }
+      );
+    }
+
+    function openEvidence(evidence) {
+      if (!evidence) return;
+      if (evidence.kind === 'note' && evidence.noteId) {
+        openNoteNav(p, evidence.noteId);
+        return;
+      }
+      if (evidence.docId || evidence.slug) {
+        var open = function (docId) {
+          if (!docId) {
+            toast('warn', '找不到资料 ' + (evidence.slug || ''));
+            return;
+          }
+          if (typeof KBReader !== 'undefined' && KBReader && typeof KBReader.open === 'function') {
+            KBReader.open({
+              docId: docId,
+              page: evidence.bookPage ? Number(evidence.bookPage) : undefined,
+              pdfPage: evidence.pdfPage ? Number(evidence.pdfPage) : undefined,
+              title: evidence.title || evidence.label
+            });
+          }
+        };
+        if (evidence.docId) open(evidence.docId);
+        else resolveDocId(evidence.slug).then(open);
+        return;
+      }
+      toast('info', evidence.label || '这条证据没有可跳转的目标');
+    }
+
+    function evidenceButtons(list) {
+      var rows = Array.isArray(list) ? list : [];
+      if (!rows.length) return null;
+      return h(
+        'div',
+        { className: 'kb-learning-evidence-links' },
+        rows.slice(0, 6).map(function (evidence, i) {
+          return h(
+            'button',
+            {
+              key: 'ev-' + i,
+              type: 'button',
+              className: 'kb-learning-evidence-link',
+              onClick: function () {
+                openEvidence(evidence);
+              },
+              title: evidence.detail || ''
+            },
+            (evidence.kind === 'note' ? '笔记 · ' : evidence.kind === 'pdf' ? 'PDF · ' : '证据 · ') +
+              (evidence.label || evidence.id || '')
+          );
+        })
+      );
+    }
+
+    function renderResume() {
+      var line = resume.line || null;
+      var candidates = Array.isArray(resume.candidates) ? resume.candidates : [];
+      var body = [];
+      if (line && line.line_id) {
+        var lineTitle = data && data.lineDetail && data.lineDetail.title ? data.lineDetail.title : '';
+        body.push(
+          h(
+            'div',
+            { className: 'kb-learning-resume-current' },
+            h('strong', null, lineTitle || '学习线 ' + line.line_id),
+            h('span', { className: 'kb-mono' }, line.line_id),
+            h('span', null, '状态：' + (line.status || 'active')),
+            resume.current_domain
+              ? h('span', null, '当前域：' + (resume.current_domain.title || resume.current_domain.domain_id || ''))
+              : null,
+            resume.current_concept
+              ? h('span', null, '当前知识点：' + (resume.current_concept.title || resume.current_concept.concept_id || ''))
+              : null,
+            h(
+              KBUI.Btn,
+              {
+                size: 'sm',
+                kind: 'ghost',
+                onClick: function () {
+                  setActiveLineId(null);
+                }
+              },
+              '回到默认续学'
+            )
+          )
+        );
+      }
+      if (resume.status === 'ambiguous') {
+        body.push(
+          h('p', { className: 'kb-learning-hint' }, '有多条活跃学习线，必须明确选择一条；平台不会替你挑。'),
+          h(
+            'div',
+            { className: 'kb-learning-candidates' },
+            candidates.map(function (candidate, i) {
+              var id = candidate.line_id || (candidate.line && candidate.line.line_id) || '';
+              return h(
+                'button',
+                {
+                  key: 'cand-' + i,
+                  type: 'button',
+                  className: 'kb-learning-candidate' + (id === activeLineId ? ' is-active' : ''),
+                  onClick: function () {
+                    chooseLine(id);
+                  }
+                },
+                h('strong', null, id || '未知学习线'),
+                h('span', null, '状态：' + ((candidate.status || (candidate.line && candidate.line.status)) || 'active'))
+              );
+            })
+          )
+        );
+      }
+      if (resume.status === 'empty' || (!line && !candidates.length)) {
+        body.push(
+          h('p', { className: 'kb-learning-hint' }, '还没有可续学的学习线。新建一个学习项目，或直接创建学习域。'),
+          h(
+            'div',
+            { className: 'kb-learning-inline-form' },
+            KBUI.Input
+              ? h(KBUI.Input, {
+                  value: projectTitle,
+                  onChange: function (value) {
+                    setProjectTitle(value);
+                  },
+                  placeholder: '学习项目名称，例如：Partimento 入门'
+                })
+              : null,
+            h(KBUI.Select, {
+              value: projectDomain || selectedDomainId || '',
+              options: domains.map(function (domain) {
+                return { value: domain.domain_id, label: domain.title || domain.domain_id };
+              }),
+              onChange: function (value) {
+                setProjectDomain(value);
+              },
+              placeholder: '初始学习域'
+            }),
+            KBUI.Input
+              ? h(KBUI.Input, {
+                  value: projectGoal,
+                  onChange: function (value) {
+                    setProjectGoal(value);
+                  },
+                  placeholder: '学习目标（可选）'
+                })
+              : null,
+            h(
+              KBUI.Btn,
+              {
+                kind: 'primary',
+                loading: formBusy,
+                disabled: !collection,
+                onClick: createProject,
+                title: collection ? '' : '面板还没有选择资料库'
+              },
+              '新建学习项目'
+            )
+          )
+        );
+      }
+      if (!body.length) {
+        body.push(h('p', { className: 'kb-learning-hint' }, '续学状态：' + (resume.status || 'unknown')));
+      }
+      return h(
+        'section',
+        { className: 'kb-learning-project', 'data-resume-status': resume.status || 'empty' },
+        h('h3', null, '学习项目 / 续学'),
+        body,
+        evidenceButtons(
+          (resume.recent_events || []).reduce(function (all, event) {
+            return all.concat(typeof KBLearning !== 'undefined' ? KBLearning.evidenceFromRaw(event.evidence, event, 'r') : []);
+          }, [])
+        )
+      );
+    }
+
+    function renderDomainsPanel() {
+      return h(
+        'section',
+        { className: 'kb-learning-domains' },
+        h('h3', null, '学习域'),
+        domains.length
+          ? h(
+              'div',
+              { className: 'kb-learning-domain-grid' },
+              domains.map(function (domain) {
+                var row = progressById[domain.domain_id];
+                var members = membersOf(domain.domain_id);
+                return h(
+                  'button',
+                  {
+                    key: domain.domain_id,
+                    type: 'button',
+                    className:
+                      'kb-learning-domain-card' + (domain.domain_id === selectedDomainId ? ' is-active' : ''),
+                    'data-domain-id': domain.domain_id,
+                    onClick: function () {
+                      setSelectedDomainId(domain.domain_id);
+                    }
+                  },
+                  h('strong', null, domain.title || domain.domain_id),
+                  h('span', { className: 'kb-learning-domain-meta' }, (members.length ? members.length : 0) + ' 个知识点'),
+                  h(
+                    'span',
+                    { className: 'kb-learning-domain-meta' },
+                    row ? '派生进度 ' + KBLearning.percent(row.derived_score) : '暂无派生进度'
+                  )
+                );
+              })
+            )
+          : h(KBUI.Empty, {
+              icon: 'book',
+              title: '还没有学习域',
+              desc: '先创建学习域，再往里添加知识点、建关系和联合训练。'
+            }),
+        h(
+          'div',
+          { className: 'kb-learning-inline-form' },
+          h(KBUI.Input, {
+            value: domainTitle,
+            onChange: function (value) {
+              setDomainTitle(value);
+            },
+            placeholder: '新学习域名称'
+          }),
+          h(KBUI.Input, {
+            value: domainSlug,
+            onChange: function (value) {
+              setDomainSlug(value);
+            },
+            placeholder: 'slug（可选）'
+          }),
+          h(KBUI.Btn, { kind: 'primary', loading: formBusy, onClick: createDomain }, '新建学习域')
+        ),
+        formError ? h('div', { className: 'kb-learning-banner kb-learning-banner-error', role: 'alert' }, learningErrorText(formError)) : null
+      );
+    }
+
+    function renderGraph() {
+      if (typeof KBLearning === 'undefined' || !KBLearning.Graph) {
+        return h(KBUI.ErrorBox, { error: { code: 'internal', message: '图谱组件未打进构建（47-learning.js）' } });
+      }
+      return h(
+        'section',
+        { className: 'kb-learning-graph-section' },
+        h(KBLearning.Graph, {
+          data: { pattern: pattern, domains: graphDomains },
+          title: '域学习图谱',
+          subtitle: '节点是学习域，边来自当前 pattern；点击节点查看证据，点证据打开笔记或 PDF。',
+          maxVisibleDomains: 6,
+          onSelectDomain: function (domain) {
+            if (domain && domain.id) setSelectedDomainId(domain.id);
+          },
+          onOpenNote: function (noteId) {
+            openNoteNav(p, noteId);
+          },
+          onOpenCitation: function (evidence) {
+            openEvidence(evidence);
+          },
+          onOpenPdf: function (evidence) {
+            openEvidence(evidence);
+          },
+          onOpenEvidence: function (evidence) {
+            openEvidence(evidence);
+          }
+        }),
+        trainingData
+          ? h(KBLearning.Graph, {
+              data: { pattern: pattern, domains: graphDomains, training: trainingData },
+              title: '最近一次联合训练',
+              defaultExpanded: false,
+              onOpenNote: function (noteId) {
+                openNoteNav(p, noteId);
+              },
+              onOpenPdf: function (evidence) {
+                openEvidence(evidence);
+              },
+              onOpenCitation: function (evidence) {
+                openEvidence(evidence);
+              },
+              onOpenEvidence: function (evidence) {
+                openEvidence(evidence);
+              }
+            })
+          : null
+      );
+    }
+
+    function renderConcepts() {
+      if (!selectedDomain) {
+        return h(KBUI.Empty, { icon: 'book', title: '先选择一个学习域' });
+      }
+      var allForMember = concepts.filter(function (concept) {
+        return !(concept.domains || []).some(function (item) {
+          return item && item.domain_id === selectedDomainId;
+        });
+      });
+      var conceptOptions = concepts.map(function (concept) {
+        return { value: concept.concept_id, label: concept.title || concept.concept_id };
+      });
+      return h(
+        'section',
+        { className: 'kb-learning-concepts' },
+        h('h3', null, '域内容 · ' + (selectedDomain.title || selectedDomain.domain_id)),
+        memberConcepts.length
+          ? h(
+              'ul',
+              { className: 'kb-learning-concept-list' },
+              memberConcepts.map(function (concept) {
+                return h(
+                  'li',
+                  { key: concept.concept_id, 'data-concept-id': concept.concept_id },
+                  h('strong', null, concept.title || concept.concept_id),
+                  h('span', { className: 'kb-learning-concept-kind' }, concept.kind || 'concept'),
+                  evidenceButtons(
+                    typeof KBLearning !== 'undefined'
+                      ? KBLearning.adaptDomain(selectedDomain, {
+                          progress: progressById[selectedDomainId],
+                          concepts: [concept],
+                          events: []
+                        }).evidence
+                      : []
+                  )
+                );
+              })
+            )
+          : h('p', { className: 'kb-learning-hint' }, '当前学习域还没有知识点。'),
+        h(
+          'div',
+          { className: 'kb-learning-forms' },
+          h(
+            'div',
+            { className: 'kb-learning-form' },
+            h('h4', null, '新建知识点'),
+            h(KBUI.Input, {
+              value: conceptTitle,
+              onChange: function (value) {
+                setConceptTitle(value);
+              },
+              placeholder: '知识点名称'
+            }),
+            h(KBUI.Select, {
+              value: conceptKind,
+              options: LEARNING_KIND_OPTIONS,
+              onChange: function (value) {
+                setConceptKind(value);
+              }
+            }),
+            h(KBUI.Btn, { kind: 'primary', loading: formBusy, onClick: createConcept }, '加入当前域')
+          ),
+          h(
+            'div',
+            { className: 'kb-learning-form' },
+            h('h4', null, '编辑关系'),
+            h(KBUI.Select, {
+              value: edgeSource,
+              options: conceptOptions,
+              onChange: function (value) {
+                setEdgeSource(value);
+              },
+              placeholder: '起点知识点'
+            }),
+            h(KBUI.Select, {
+              value: edgeTarget,
+              options: conceptOptions,
+              onChange: function (value) {
+                setEdgeTarget(value);
+              },
+              placeholder: '终点知识点'
+            }),
+            h(KBUI.Select, {
+              value: edgeRelation,
+              options: LEARNING_RELATION_OPTIONS,
+              onChange: function (value) {
+                setEdgeRelation(value);
+              }
+            }),
+            h(KBUI.Btn, { loading: formBusy, onClick: createEdge }, '写入关系')
+          ),
+          h(
+            'div',
+            { className: 'kb-learning-form' },
+            h('h4', null, '把已有知识点加入当前域'),
+            h(KBUI.Select, {
+              value: memberConceptId,
+              options: allForMember.map(function (concept) {
+                return { value: concept.concept_id, label: concept.title || concept.concept_id };
+              }),
+              onChange: function (value) {
+                setMemberConceptId(value);
+              },
+              placeholder: allForMember.length ? '选择知识点' : '没有可加入的知识点'
+            }),
+            h(KBUI.Btn, { loading: formBusy, disabled: !allForMember.length, onClick: addMember }, '加入当前域')
+          )
+        )
+      );
+    }
+
+    function renderTraining() {
+      return h(
+        'section',
+        { className: 'kb-learning-training-form', 'data-training-status': trainingData ? trainingData.status : '' },
+        h('h3', null, '联合训练'),
+        h(
+          'p',
+          { className: 'kb-learning-hint' },
+          '勾选多个学习域后逐域写入原子训练事件；每个域要么成功、要么失败，失败不改进度。'
+        ),
+        h(
+          'div',
+          { className: 'kb-learning-targets' },
+          domains.map(function (domain) {
+            var count = membersOf(domain.domain_id).length;
+            return h(
+              'label',
+              {
+                key: 'target-' + domain.domain_id,
+                className: 'kb-learning-target' + (count ? '' : ' is-disabled'),
+                'data-train-target': domain.domain_id
+              },
+              h('input', {
+                type: 'checkbox',
+                checked: trainTargets.indexOf(domain.domain_id) >= 0,
+                disabled: !count,
+                onChange: function () {
+                  toggleTrainTarget(domain.domain_id);
+                }
+              }),
+              h('span', null, (domain.title || domain.domain_id) + ' · ' + count + ' 个知识点')
+            );
+          })
+        ),
+        h(
+          'div',
+          { className: 'kb-learning-inline-form' },
+          h('input', {
+            className: 'kb-input',
+            type: 'number',
+            step: '0.05',
+            min: '-1',
+            max: '1',
+            value: trainDelta,
+            'aria-label': '训练量',
+            onChange: function (event) {
+              setTrainDelta(event.target.value);
+            }
+          }),
+          h(KBUI.Input, {
+            value: trainNote,
+            onChange: function (value) {
+              setTrainNote(value);
+            },
+            placeholder: '证据说明（写进每个事件）'
+          }),
+          h(
+            KBUI.Btn,
+            { kind: 'primary', loading: trainBusy, disabled: trainBusy, onClick: runTraining },
+            '运行联合训练'
+          )
+        ),
+        trainError
+          ? h('div', { className: 'kb-learning-banner kb-learning-banner-error', role: 'alert' }, learningErrorText(trainError))
+          : null,
+        trainingResults.length
+          ? h(
+              'div',
+              { className: 'kb-learning-training-results' },
+              h('h4', null, '逐域结果'),
+              trainingResults.map(function (change, i) {
+                return h(
+                  'div',
+                  {
+                    key: 'change-' + i,
+                    className: 'kb-learning-change',
+                    'data-change-domain': change.domainId,
+                    'data-change-status': change.status
+                  },
+                  h('strong', null, change.label),
+                  h('span', { className: 'kb-learning-change-status' }, learningChangeLabel(change.status)),
+                  h('span', null, (change.from || '—') + ' → ' + (change.to || '—')),
+                  change.eventId
+                    ? h('code', { className: 'kb-learning-event-id' }, change.eventId)
+                    : h('span', { className: 'kb-learning-hint' }, '无事件 ID（未写入）'),
+                  h('span', { className: 'kb-learning-hint' }, change.message || ''),
+                  change.status === 'applied' && change.eventId
+                    ? h(
+                        KBUI.Btn,
+                        {
+                          size: 'sm',
+                          loading: undoing === change.eventId,
+                          onClick: function () {
+                            undoChange(change);
+                          }
+                        },
+                        '撤销'
+                      )
+                    : null,
+                  evidenceButtons(change.evidence)
+                );
+              })
+            )
+          : null
+      );
+    }
+
+    function renderEvents() {
+      if (!events.length) return null;
+      return h(
+        'section',
+        { className: 'kb-learning-events' },
+        h('h3', null, '最近训练事件'),
+        h(
+          'ul',
+          { className: 'kb-learning-event-list' },
+          events.slice(0, 12).map(function (event) {
+            var row = typeof KBLearning !== 'undefined' ? KBLearning.adaptEvent(event) : { id: event.event_id, kind: event.kind };
+            var evidence = typeof KBLearning !== 'undefined' ? KBLearning.evidenceFromRaw(event.evidence, event, 'e') : [];
+            return h(
+              'li',
+              { key: row.id || 'event', 'data-event-id': row.id, className: 'kb-learning-event' },
+              h('code', null, row.id || '—'),
+              h('span', null, row.kind || ''),
+              h('span', null, lessonTimestamp(row.occurredAt)),
+              row.reversedBy ? h('span', { className: 'kb-learning-badge' }, '已撤销') : null,
+              row.reverses ? h('span', { className: 'kb-learning-badge' }, '补偿事件') : null,
+              evidenceButtons(evidence)
+            );
+          })
+        )
+      );
+    }
+
+    function lessonTimestamp(value) {
+      if (!value) return '';
+      try {
+        return KBUI.fmtTime(value);
+      } catch (e) {
+        return String(value);
+      }
+    }
+
+    var head = h(
+      'div',
+      { className: 'kb-view-head' },
+      h('div', null, h('h2', null, '学习'), h('p', { className: 'kb-view-sub' }, '学习项目、领域图谱与跨域联合训练（真实 /learning API）')),
+      h(
+        'div',
+        { className: 'kb-view-actions' },
+        h(
+          KBUI.Btn,
+          {
+            size: 'sm',
+            kind: 'ghost',
+            icon: 'refresh',
+            onClick: reload
+          },
+          '刷新'
+        )
+      )
+    );
+
+    var banner = null;
+    if (failures.length) {
+      banner = h(
+        'div',
+        { className: 'kb-learning-banner kb-learning-banner-partial', role: 'status' },
+        '部分数据加载失败：' +
+          failures
+            .map(function (item) {
+              return item.label + '（' + learningErrorText(item.error) + '）';
+            })
+            .join('；') +
+          '。页面其余部分仍可用。'
+      );
+    }
+
+    if (load.loading && !data) {
+      return h('div', { className: 'kb-learning-view' }, head, h(KBUI.Loading, { text: '加载学习数据…' }));
+    }
+    if (load.error) {
+      return h(
+        'div',
+        { className: 'kb-learning-view' },
+        head,
+        h(KBUI.ErrorBox, { error: load.error, onRetry: reload }),
+        h(
+          'p',
+          { className: 'kb-learning-hint' },
+          load.error && load.error.code === 'network' ? '当前离线：daemon 不可达。' : '学习数据加载失败。'
+        )
+      );
+    }
+    if (!data || !domains.length) {
+      return h(
+        'div',
+        { className: 'kb-learning-view' },
+        head,
+        banner,
+        h(KBUI.Empty, {
+          icon: 'book',
+          title: '还没有学习域',
+          desc: '先创建一个学习域；也可以先建学习项目，再往里加知识点。'
+        }),
+        renderResume(),
+        renderDomainsPanel()
+      );
+    }
+
+    return h(
+      'div',
+      { className: 'kb-learning-view', 'data-store': store || '', 'data-collection': collection || '' },
+      head,
+      banner,
+      renderResume(),
+      renderDomainsPanel(),
+      renderGraph(),
+      renderConcepts(),
+      renderTraining(),
+      renderEvents()
+    );
+  }
+
   // useOcrBatches 也要导出：面板顶栏要能显示「批量 OCR 47%」的常驻入口，
   // 否则用户切到别的页就看不到后台跑到哪了。
-  return { Sources: Sources, Notes: Notes, Lines: Lines, Search: Search, OcrBatches: OcrBatches, useOcrBatches: useOcrBatches, Pending: Pending, PendingQueue: PendingQueue, usePending: usePending };
+  return { Sources: Sources, Notes: Notes, Lines: Lines, Search: Search, Learning: Learning, OcrBatches: OcrBatches, useOcrBatches: useOcrBatches, Pending: Pending, PendingQueue: PendingQueue, usePending: usePending };
 })();
 
 
@@ -8491,16 +9675,33 @@ var KBShell = (function () { 'use strict';
     { key: 'sources', label: '资料', icon: 'doc' },
     { key: 'notes', label: '笔记', icon: 'note' },
     { key: 'lines', label: '学习线', icon: 'line' },
+    { key: 'learning', label: '学习', labelEn: 'Learning', icon: 'line' },
     { key: 'settings', label: '设置', icon: 'gear' }
   ];
 
-  var VIEW_LABEL = { Sources: '资料', Notes: '笔记', Lines: '学习线', Pending: '待处理', Search: '搜索' };
+  // 新增路由若还没有对应 i18n 键，按 <html lang> 给一个英文后备，避免 en 界面混进中文。
+  function navLabel(item) {
+    var fallback = item.label;
+    try {
+      var attr =
+        typeof document !== 'undefined' && document && document.documentElement
+          ? String(document.documentElement.getAttribute('lang') || '').toLowerCase()
+          : '';
+      if (attr.indexOf('en') === 0 && item.labelEn) fallback = item.labelEn;
+    } catch (err) {
+      /* 非浏览器环境保持中文 */
+    }
+    return t('nav.' + item.key, fallback);
+  }
+
+  var VIEW_LABEL = { Sources: '资料', Notes: '笔记', Lines: '学习线', Learning: '学习', Pending: '待处理', Search: '搜索' };
   var ROUTE_TITLE = {
     overview: '概览',
     pending: '待处理',
     sources: '资料',
     notes: '笔记',
     lines: '学习线',
+    learning: '学习',
     settings: '设置',
     search: '搜索'
   };
@@ -11667,7 +12868,7 @@ var KBShell = (function () { 'use strict';
         label: t('agent.tools.label', '把知识库挂给每个 agent'),
         hint: t(
           'agent.tools.hint',
-          '开启后，所有会话都能调用 kb_search / kb_get / kb_note_save / kb_jump 四个工具。'
+          '开启后，所有会话可调用 kb_search / kb_get / kb_jump / kb_note_save / kb_note_append / kb_note_patch 六个工具；笔记工具只生成草稿。'
         )
       },
       {
@@ -11680,10 +12881,10 @@ var KBShell = (function () { 'use strict';
       },
       {
         key: 'noteSuggest',
-        label: t('agent.noteSuggest.label', '允许 agent 主动存笔记'),
+        label: t('agent.noteSuggest.label', '允许 agent 提议保存笔记草稿'),
         hint: t(
           'agent.noteSuggest.hint',
-          '讨论出结论时，agent 可以把要点整理进知识库（正文带引用，不抄对话）。'
+          '讨论出结论时，agent 可以整理草稿并请你确认；只有你在 UI 点击「保存笔记」才会正式写入。'
         )
       },
       {
@@ -12309,6 +13510,8 @@ var KBShell = (function () { 'use strict';
             ? 'Notes'
             : route === 'lines'
               ? 'Lines'
+              : route === 'learning'
+                ? 'Learning'
               : route === 'pending'
                 ? 'Pending'
                 : null;
@@ -12342,12 +13545,12 @@ var KBShell = (function () { 'use strict';
             setRoute(item.key);
             setNavDrawer(false);
           },
-          title: t('nav.' + item.key, item.label),
-          'aria-label': t('nav.' + item.key, item.label),
+          title: navLabel(item),
+          'aria-label': navLabel(item),
           'aria-current': active ? 'page' : undefined
         },
         h(UI.Icon, { name: item.icon, size: 17 }),
-        h('span', { className: 'kb-nav-label' }, t('nav.' + item.key, item.label)),
+        h('span', { className: 'kb-nav-label' }, navLabel(item)),
         item.key === 'pending' && pendingCount > 0
           ? h(
               'span',
@@ -12969,6 +14172,9 @@ var KBReader = (function () {
     if (cap > 0 && next > cap) next = cap;
     if (next === tab.page) return;
     tab.page = next;
+    // explicit pdfPage 只属于 open(jump) 的初始定位；翻页后必须按新书页重算，
+    // 否则 iframe 的 #page 会一直停在旧 PDF 页，annotations 也会错位。
+    tab.pdfPage = 0;
     emit();
   }
 
@@ -14087,24 +15293,47 @@ var KBAgentUI = (function () {
   }
 
   // ---------- 存笔记弹窗 ----------
+  // 两种入口共用：① 一条回答后的「存成笔记」（先取摘要草稿）；
+  // ② 状态条「草稿 N」收件箱里点进来（Host agent / MCP 的待确认提案）。
+  var DRAFT_OPERATION_LABEL = {
+    create: '新建笔记',
+    append: '追加到笔记',
+    patch: '修改笔记',
+    delete: '删除笔记',
+    capture: '记录问答',
+    session_log: '记录学习会话'
+  };
+  var DRAFT_ORIGIN_LABEL = { mcp: 'MCP', 'host-agent': 'Agent', summary: '摘要', ui: '界面' };
+
   function NoteDialog(props) {
-    var sessionId = props.sessionId;
-    var messageId = props.messageId;
+    var inboxDraft = props.draft || null;
+    var draftPayload = (inboxDraft && inboxDraft.payload) || {};
+    var operation = (inboxDraft && inboxDraft.operation) || 'create';
+    var isDelete = operation === 'delete';
+    var sessionId = props.sessionId || (inboxDraft && inboxDraft.session_id) || '';
+    var messageId = props.messageId || (inboxDraft && inboxDraft.message_id) || '';
     var state = useSessionState(sessionId);
     var collections = (state && state.collections) || [];
     var initial = currentCollection(state, props.collection);
 
-    var text = React.useState('');
-    var title = React.useState(props.title || '');
-    var type = React.useState('concept');
+    var text = React.useState(draftPayload.body || (draftPayload.note && draftPayload.note.body) || '');
+    var title = React.useState(props.title || draftPayload.title || '');
+    var type = React.useState(draftPayload.type || (operation === 'capture' ? 'answer' : operation === 'session_log' ? 'session' : 'concept'));
     var collection = React.useState(initial);
-    var tags = React.useState('');
+    var tags = React.useState(Array.isArray(draftPayload.tags) ? draftPayload.tags.join(', ') : '');
     var busy = React.useState(false);
     var error = React.useState(null);
     // 「这条回答」的原文：摘要不满意时可以一键换回整段原文再手动改。
     var rawHook = React.useState('');
     var loadingRaw = React.useState(false);
     var summaryHook = React.useState(null);
+    var sourcesHook = React.useState(
+      Array.isArray(draftPayload.sources)
+        ? draftPayload.sources.slice()
+        : Array.isArray(draftPayload.citations)
+          ? draftPayload.citations.slice()
+          : []
+    );
 
     React.useEffect(
       function () {
@@ -14113,17 +15342,42 @@ var KBAgentUI = (function () {
       [initial]
     );
 
+    // 收件箱里可能连续打开不同的草稿：同一位置复用时要把表单换成新提案的内容，
+    // 否则上一条的用户输入会被带到下一条（真 React 里 key 会重建，这里也显式同步）。
+    React.useEffect(
+      function () {
+        if (!inboxDraft) return;
+        var next = inboxDraft.payload || {};
+        text[1](next.body || (next.note && next.note.body) || '');
+        title[1](next.title || inboxDraft.title || '');
+        type[1](next.type || (inboxDraft.operation === 'capture' ? 'answer' : inboxDraft.operation === 'session_log' ? 'session' : 'concept'));
+        tags[1](Array.isArray(next.tags) ? next.tags.join(', ') : '');
+        sourcesHook[1](
+          Array.isArray(next.sources)
+            ? next.sources.slice()
+            : Array.isArray(next.citations)
+              ? next.citations.slice()
+              : []
+        );
+        error[1](null);
+        busy[1](false);
+      },
+      [inboxDraft && inboxDraft.draft_id]
+    );
+
     // 取笔记草稿：宿主把这条回答整理成「结论 + 要点 + 引用」（src/host/summary.js）。
     // 之前这里直接把整条回答原样塞进正文，存进去的是对话抄本而不是笔记。
     React.useEffect(
       function () {
-        if (!messageId || !sessionId) return undefined;
+        // 收件箱里的草稿已经带全内容，不再重新生成摘要（避免覆盖用户/Agent 的提案）。
+        if (inboxDraft || !messageId || !sessionId) return undefined;
         var stopped = false;
         API.req('GET', '/session/' + encodeURIComponent(sessionId) + '/message/' + encodeURIComponent(messageId) + '/summary')
           .then(function (data) {
             if (stopped) return;
             summaryHook[1](data || null);
             text[1]((data && data.body) || '');
+            if (data && data.payload && Array.isArray(data.payload.sources)) sourcesHook[1](data.payload.sources.slice());
             if (!title[0] && data && data.title) title[1](data.title);
             else if (!title[0] && data && data.body) title[1](firstLine(data.body, 60));
             if (data && data.type) type[1](data.type);
@@ -14177,31 +15431,143 @@ var KBAgentUI = (function () {
     }
 
     function submit() {
+      if (!sessionId || (!messageId && !inboxDraft)) {
+        error[1]('请从一条具体回答后的「存成笔记」进入，才能绑定并确认草稿');
+        return;
+      }
       var cid = collection[0] || initial;
-      if (!cid) {
+      if (!cid && operation === 'create') {
         error[1]('还没有可用的资料库');
         return;
       }
       var body = String(text[0] || '').trim();
-      if (!body) {
+      if (!isDelete && operation !== 'patch' && !body) {
         error[1]('正文不能为空');
         return;
       }
+      var tagsList = String(tags[0] || '')
+        .split(',')
+        .map(function (s) {
+          return s.trim();
+        })
+        .filter(Boolean);
       busy[1](true);
       error[1](null);
+
+      if (inboxDraft) {
+        var binding = {
+          session_id: inboxDraft.session_id || sessionId,
+          message_id: inboxDraft.message_id || messageId || '',
+          dedupe_key: inboxDraft.dedupe_key
+        };
+        var commitBody = Object.assign({}, binding, {
+          draft_id: inboxDraft.draft_id,
+          draft_hash: inboxDraft.draft_hash
+        });
+        var prepared;
+        if (isDelete) {
+          // 删除不需要先改内容：用户点「确认删除」就是最终决定。
+          prepared = Promise.resolve(inboxDraft);
+        } else {
+          var payload;
+          if (operation === 'append' || operation === 'patch') {
+            payload = Object.assign({}, draftPayload);
+            if (operation === 'append') {
+              payload.body = body;
+            } else {
+              if (draftPayload.body !== undefined || body) payload.body = body;
+              var nextTitle = String(title[0] || '').trim();
+              if (nextTitle) payload.title = nextTitle;
+              payload.type = type[0] || payload.type;
+              payload.tags = tagsList;
+              if (Array.isArray(draftPayload.sources)) payload.sources = sourcesHook[0];
+            }
+          } else if (operation === 'session_log') {
+            payload = Object.assign({}, draftPayload, {
+              note: Object.assign({}, draftPayload.note || {}, {
+                title: String(title[0] || '').trim(),
+                body: body,
+                type: type[0] || 'session',
+                tags: tagsList
+              })
+            });
+            payload.sources = sourcesHook[0];
+          } else {
+            payload = {
+              title: String(title[0] || '').trim() || firstLine(body, 60) || '未命名笔记',
+              body: body,
+              type: type[0] || (operation === 'capture' ? 'answer' : 'concept'),
+              tags: tagsList,
+              sources: sourcesHook[0],
+              status: 'active'
+            };
+          }
+          prepared = API.req('POST', '/note-drafts/' + encodeURIComponent(inboxDraft.draft_id), {
+            ...binding,
+            draft_hash: inboxDraft.draft_hash,
+            payload: payload
+          });
+        }
+        prepared
+          .then(function (draft) {
+            var current = draft || inboxDraft;
+            return API.req(
+              'POST',
+              '/notes/commit',
+              Object.assign({}, binding, { draft_id: current.draft_id, draft_hash: current.draft_hash })
+            );
+          })
+          .then(function (data) {
+            busy[1](false);
+            var mid = inboxDraft.message_id || messageId;
+            if (mid && data && data.note_id) {
+              savedByMessage[String(sessionId) + '|' + String(mid)] = data.note_id;
+              capKeys(savedByMessage, SAVED_MAX);
+            }
+            UI.notify(
+              'ok',
+              isDelete
+                ? UI.t('agent.drafts.deleted', '已删除这条笔记')
+                : data && data.duplicate_of
+                  ? '这条已经存过了'
+                  : UI.t('agent.drafts.committed', '草稿已确认保存')
+            );
+            emit();
+            if (props.onDone) props.onDone(data);
+          })
+          .catch(function (err) {
+            busy[1](false);
+            error[1]((err && err.message) || '保存失败');
+          });
+        return;
+      }
+
       var payload = {
         title: String(title[0] || '').trim() || firstLine(body, 60) || '未命名笔记',
         body: body,
         type: type[0] || 'concept',
-        tags: String(tags[0] || '')
-          .split(',')
-          .map(function (s) {
-            return s.trim();
-          })
-          .filter(Boolean)
+        tags: tagsList,
+        sources: sourcesHook[0],
+        status: 'active'
       };
-      if (messageId) payload.dedupe_key = dedupeKey(sessionId, messageId);
-      API.req('POST', '/notes', payload)
+      var existingDraft = summaryHook[0] && summaryHook[0].draft_id ? summaryHook[0] : null;
+      var key = (existingDraft && existingDraft.dedupe_key) || dedupeKey(sessionId, messageId);
+      var binding = { session_id: sessionId, message_id: messageId, dedupe_key: key };
+      var draftRequest = existingDraft
+        ? API.req('POST', '/note-drafts/' + encodeURIComponent(existingDraft.draft_id), {
+            ...binding,
+            draft_hash: existingDraft.draft_hash,
+            payload: payload
+          })
+        : API.req('POST', '/note-drafts', { ...binding, payload: payload });
+      draftRequest
+        .then(function (draft) {
+          return API.req('POST', '/notes/commit', {
+            ...binding,
+            draft_id: draft.draft_id,
+            draft_hash: draft.draft_hash
+          });
+        })
         .then(function (data) {
           busy[1](false);
           if (messageId && data && data.note_id) {
@@ -14223,28 +15589,48 @@ var KBAgentUI = (function () {
     });
 
     var summaryInfo = summaryHook[0] || null;
-    var bodyHint = summaryInfo
+    var draftLabel = inboxDraft ? DRAFT_OPERATION_LABEL[operation] || operation : '';
+    var originLabel = inboxDraft ? DRAFT_ORIGIN_LABEL[inboxDraft.origin] || inboxDraft.origin || '' : '';
+    var sourceCount = (sourcesHook[0] || []).length;
+    var bodyHint = inboxDraft
       ? UI.tmpl(
-          UI.t('agent.summaryHint', '已按「结论 + 要点 + 引用」整理（{cites} 处引用）；保存前可以随便改。'),
-          { cites: (summaryInfo.citations || []).length }
+          UI.t('agent.drafts.dialogHint', '这份草稿来自 {origin} · {op}，带 {cites} 处引用；只有你点确认后才会写入正式库。'),
+          { origin: originLabel || '未知来源', op: draftLabel, cites: sourceCount }
         )
-      : messageId
-        ? UI.t('agent.summaryLoading', '正在整理这条回答…')
-        : UI.t('agent.bodyHint', '引用写成 slug p.N，点开可跳到原文对应页');
+      : summaryInfo
+        ? UI.tmpl(
+            UI.t('agent.summaryHint', '草稿（尚未保存）：已按「结论 + 要点 + 引用」整理（{cites} 处引用）；请检查后再点击保存。'),
+            { cites: (summaryInfo.citations || []).length }
+          )
+        : messageId
+          ? UI.t('agent.summaryLoading', '正在整理这条回答…')
+          : UI.t('agent.bodyHint', '引用写成 slug p.N，点开可跳到原文对应页');
+
+    var lineId = inboxDraft && (inboxDraft.line_id || (draftPayload.progress && draftPayload.progress.line_id));
+    var metaBits = [];
+    if (inboxDraft && originLabel) metaBits.push('来源 ' + originLabel);
+    if (inboxDraft && draftLabel) metaBits.push(draftLabel);
+    if (inboxDraft && operation !== 'create' && (inboxDraft.note_id || draftPayload.note_id)) {
+      metaBits.push('笔记 ' + (inboxDraft.note_id || draftPayload.note_id) + (inboxDraft.base_rev ? ' @' + inboxDraft.base_rev : ''));
+    }
+    if (lineId) metaBits.push('学习线 ' + lineId);
+    if (inboxDraft && inboxDraft.expires_at) metaBits.push('草稿到期 ' + new Date(inboxDraft.expires_at).toLocaleString());
+    var deleteTarget = draftPayload.slug || (inboxDraft && inboxDraft.note_id) || (inboxDraft && inboxDraft.payload && inboxDraft.payload.note_id) || '';
+    var noteIdLabel = (inboxDraft && (inboxDraft.note_id || draftPayload.note_id)) || '';
 
     // UI.Modal 自己会 portal 到 body 并带上 .kb-portal（--kb-* 变量随之外移），
     // 这里再包一层 .kb-root 只会留下一个空壳 div。
     return h(
       UI.Modal,
       {
-        title: '存进知识管家',
+        title: isDelete ? UI.t('agent.drafts.deleteTitle', '确认删除笔记') : inboxDraft ? UI.t('agent.drafts.dialogTitle', '待确认草稿') : '存进知识管家',
         width: 620,
         onClose: busy[0] ? noop : props.onClose,
         footer: h(
           'div',
           { className: 'kb-modal-actions' },
           // 摘要是「重新组织」过的草稿；不满意就一键换成整段原文。
-          messageId && props.showUseRaw !== false
+          !inboxDraft && messageId && props.showUseRaw !== false
             ? h(
                 UI.Btn,
                 { size: 'sm', kind: 'ghost', loading: loadingRaw[0], onClick: useRawText },
@@ -14255,52 +15641,74 @@ var KBAgentUI = (function () {
           h(UI.Btn, { onClick: props.onClose, disabled: busy[0] }, UI.t('action.cancel', '取消')),
           h(
             UI.Btn,
-            { kind: 'primary', icon: 'check', loading: busy[0], onClick: submit },
-            UI.t('agent.saveConfirm', '保存笔记')
+            { kind: isDelete ? 'danger' : 'primary', icon: isDelete ? 'trash' : 'check', loading: busy[0], onClick: submit },
+            isDelete ? UI.t('agent.drafts.deleteConfirm', '确认删除') : UI.t('agent.saveConfirm', '保存笔记')
           )
         )
       },
       h(
         'div',
-        { className: 'kba-form' },
-        h(
-          UI.Field,
-          { label: '标题' },
-          h(UI.Input, { value: title[0], onChange: title[1], placeholder: '一句话说清这条笔记在讲什么' })
-        ),
-        h(
-          'div',
-          { className: 'kba-form-row' },
-          h(
-            UI.Field,
-            { label: '类型' },
-            h(UI.Select, {
-              value: type[0],
-              onChange: type[1],
-              options: [
-                { value: 'concept', label: '概念' },
-                { value: 'answer', label: '问答' },
-                { value: 'plan', label: '计划' },
-                { value: 'speculation', label: '推测' }
-              ]
-            })
-          ),
-          h(
-            UI.Field,
-            { label: '资料库' },
-            h(UI.Select, { value: collection[0] || '', onChange: collection[1], options: collOptions })
-          )
-        ),
-        h(
-          UI.Field,
-          { label: '标签', hint: '逗号分隔，最多 4 个' },
-          h(UI.Input, { value: tags[0], onChange: tags[1], placeholder: 'partimento, cadence' })
-        ),
-        h(
-          UI.Field,
-          { label: '正文', hint: bodyHint },
-          h(UI.Textarea, { value: text[0], onChange: text[1], rows: 12, placeholder: '把结论写清楚：现象、依据、可复核的引用' })
-        ),
+        { className: 'kba-form' + (inboxDraft ? ' kba-draft-form' : '') },
+        metaBits.length
+          ? h('div', { className: 'kba-draft-meta', style: { fontSize: 12, opacity: 0.72, marginBottom: 10 } }, metaBits.join(' · '))
+          : null,
+        isDelete
+          ? h(
+              'div',
+              { className: 'kba-draft-delete' },
+              h('p', null, UI.t('agent.drafts.deleteWarn', '删除会从知识库里移除这条笔记；这是草稿提案，只有你点「确认删除」后才会生效。')),
+              deleteTarget
+                ? h('p', { className: 'kba-draft-target', style: { fontFamily: 'monospace', fontSize: 13 } }, '目标：' + deleteTarget)
+                : null
+            )
+          : null,
+        isDelete
+          ? null
+          : h(
+              UI.Field,
+              { label: operation === 'append' ? '追加内容（整篇正文）' : '标题' },
+              h(UI.Input, { value: title[0], onChange: title[1], placeholder: operation === 'append' ? (noteIdLabel || '') : '一句话说清这条笔记在讲什么' })
+            ),
+        isDelete
+          ? null
+          : h(
+              'div',
+              { className: 'kba-form-row' },
+              h(
+                UI.Field,
+                { label: '类型' },
+                h(UI.Select, {
+                  value: type[0],
+                  onChange: type[1],
+                  options: [
+                    { value: 'concept', label: '概念' },
+                    { value: 'answer', label: '问答' },
+                    { value: 'plan', label: '计划' },
+                    { value: 'speculation', label: '推测' },
+                    { value: 'session', label: '会话记录' }
+                  ]
+                })
+              ),
+              h(
+                UI.Field,
+                { label: '资料库' },
+                h(UI.Select, { value: collection[0] || '', onChange: collection[1], options: collOptions })
+              )
+            ),
+        isDelete
+          ? null
+          : h(
+              UI.Field,
+              { label: '标签', hint: '逗号分隔，最多 4 个' },
+              h(UI.Input, { value: tags[0], onChange: tags[1], placeholder: 'partimento, cadence' })
+            ),
+        isDelete
+          ? null
+          : h(
+              UI.Field,
+              { label: operation === 'patch' ? '正文（不需要修改可留空）' : '正文', hint: bodyHint },
+              h(UI.Textarea, { value: text[0], onChange: text[1], rows: operation === 'delete' ? 2 : 12, placeholder: '把结论写清楚：现象、依据、可复核的引用' })
+            ),
         error[0] ? h(UI.ErrorBox, { error: { message: error[0] } }) : null
       )
     );
@@ -14350,12 +15758,452 @@ var KBAgentUI = (function () {
     );
   }
 
+  /** dock 右侧的「草稿 N」：Host agent / MCP 的待确认提案都收在这里。 */
+  function DraftButton(props) {
+    var p = props || {};
+    var total = Number(p.total) || 0;
+    var label = UI.t('agent.drafts.button', '草稿');
+    var aria = UI.tmpl(UI.t('agent.drafts.buttonAria', '本对话待确认草稿 {n} 份'), { n: total });
+    return h(
+      'button',
+      {
+        type: 'button',
+        className: 'kba-bar-act kba-draft-btn' + (p.active ? ' is-active' : '') + (total ? '' : ' is-empty'),
+        title: aria,
+        'aria-label': aria,
+        'aria-haspopup': 'dialog',
+        'aria-expanded': p.active ? 'true' : 'false',
+        onClick: p.onClick
+      },
+      h(UI.Icon, { name: 'note', size: 13 }),
+      h('span', { className: 'kba-bar-act-label' }, label),
+      h('b', { className: 'kba-jump-n' }, String(total))
+    );
+  }
+
+  /** dock 右侧的「学习」：显示 Host 学习绑定状态，点开可绑定/解除并跳学习面板。 */
+  function LearnButton(props) {
+    var p = props || {};
+    var bound = !!p.bound;
+    var label = UI.t('agent.learn.button', '学习');
+    var aria = bound
+      ? UI.t('agent.learn.boundAria', '已绑定学习线，查看学习状态')
+      : UI.t('agent.learn.unboundAria', '尚未绑定学习线');
+    return h(
+      'button',
+      {
+        type: 'button',
+        className: 'kba-bar-act kba-learn-btn' + (p.active ? ' is-active' : '') + (bound ? '' : ' is-empty'),
+        title: aria,
+        'aria-label': aria,
+        'aria-haspopup': 'dialog',
+        'aria-expanded': p.active ? 'true' : 'false',
+        onClick: p.onClick
+      },
+      h(UI.Icon, { name: 'line', size: 13 }),
+      h('span', { className: 'kba-bar-act-label' }, label),
+      h('b', { className: 'kba-jump-n' }, bound ? '●' : '—')
+    );
+  }
+
+  /** 学习绑定浮层：绑定/解除走 Host /learning/bind|unbind，状态复用 /session state 的 learning 字段。 */
+  function LearnPopover(props) {
+    var sessionId = props.sessionId;
+    var anchorEl = props.anchorEl;
+    var onClose = props.onClose;
+    var learning = props.learning || null;
+    var boxRef = React.useRef(null);
+    var lineRef = React.useState('');
+    var busyRef = React.useState(false);
+    var errorRef = React.useState(null);
+    var lineId = lineRef[0];
+    var busy = busyRef[0];
+    var error = errorRef[0];
+    useDismiss(boxRef, { current: anchorEl }, onClose);
+
+    var binding = null;
+    if (learning) {
+      var boundLine = learning.line_id || (learning.line && learning.line.line_id) || '';
+      if (boundLine) {
+        binding = {
+          lineId: boundLine,
+          source: learning.source || '',
+          status: learning.status || '',
+          currentConcept: learning.current_concept || null,
+          currentDomain: learning.current_domain || null,
+          progress: Array.isArray(learning.progress) ? learning.progress : [],
+          candidates: Array.isArray(learning.candidates) ? learning.candidates : []
+        };
+      } else if (learning.status === 'needs_choice' && Array.isArray(learning.candidates)) {
+        binding = { lineId: '', source: '', status: 'needs_choice', candidates: learning.candidates, progress: [] };
+      }
+    }
+
+    function bind(line) {
+      if (!line || busy) return;
+      busyRef[1](true);
+      errorRef[1](null);
+      API.req('POST', '/learning/bind', { session_id: sessionId, line_id: line }).then(
+        function () {
+          busyRef[1](false);
+          lineRef[1]('');
+          UI.notify('ok', '已绑定学习线：' + line);
+          loadState(sessionId);
+        },
+        function (err) {
+          busyRef[1](false);
+          errorRef[1]((err && err.message) || '绑定学习线失败');
+        }
+      );
+    }
+
+    function unbind() {
+      if (busy) return;
+      busyRef[1](true);
+      errorRef[1](null);
+      API.req('POST', '/learning/unbind', { session_id: sessionId }).then(
+        function () {
+          busyRef[1](false);
+          UI.notify('ok', '已解除学习线绑定');
+          loadState(sessionId);
+        },
+        function (err) {
+          busyRef[1](false);
+          errorRef[1]((err && err.message) || '解除绑定失败');
+        }
+      );
+    }
+
+    var body;
+    if (!binding) {
+      body = h(
+        'div',
+        { className: 'kba-pop-state is-empty' },
+        h(UI.Icon, { name: 'line', size: 18 }),
+        h(
+          'span',
+          null,
+          UI.t(
+            'agent.learn.empty',
+            '本会话还没有绑定学习线。输入学习线 ID 绑定后，面板与训练事件会续到同一条线。'
+          )
+        )
+      );
+    } else if (binding.lineId) {
+      body = h(
+        'div',
+        { className: 'kba-learn-body' },
+        h(
+          'div',
+          { className: 'kba-learn-row' },
+          h('span', { className: 'kba-learn-k' }, '学习线'),
+          h('code', null, binding.lineId)
+        ),
+        binding.status ? h('div', { className: 'kba-learn-row' }, h('span', { className: 'kba-learn-k' }, '状态'), h('span', null, binding.status)) : null,
+        binding.source ? h('div', { className: 'kba-learn-row' }, h('span', { className: 'kba-learn-k' }, '来源'), h('span', null, binding.source)) : null,
+        binding.currentDomain
+          ? h(
+              'div',
+              { className: 'kba-learn-row' },
+              h('span', { className: 'kba-learn-k' }, '当前域'),
+              h('span', null, binding.currentDomain.title || binding.currentDomain.domain_id || '')
+            )
+          : null,
+        binding.currentConcept
+          ? h(
+              'div',
+              { className: 'kba-learn-row' },
+              h('span', { className: 'kba-learn-k' }, '当前知识点'),
+              h('span', null, binding.currentConcept.title || binding.currentConcept.concept_id || '')
+            )
+          : null,
+        binding.progress.length
+          ? h(
+              'div',
+              { className: 'kba-learn-progress' },
+              binding.progress.slice(0, 3).map(function (row, i) {
+                return h(
+                  'div',
+                  { key: 'p-' + i, className: 'kba-learn-row' },
+                  h('span', { className: 'kba-learn-k' }, row.scope_key || row.scope_type || '进度'),
+                  h('span', null, String(Math.round(Number(row.effective_score || 0) * 100)) + '%')
+                );
+              })
+            )
+          : null,
+        h(
+          UI.Btn,
+          { size: 'sm', kind: 'ghost', loading: busy, onClick: unbind },
+          UI.t('agent.learn.unbind', '解除绑定')
+        )
+      );
+    } else {
+      body = h(
+        'div',
+        { className: 'kba-learn-body' },
+        h(
+          'div',
+          { className: 'kba-pop-state is-empty' },
+          h(UI.Icon, { name: 'line', size: 18 }),
+          h('span', null, '这条会话有多个候选学习线，请明确选一条（平台不替你挑）。')
+        ),
+        (binding.candidates || []).map(function (candidate, i) {
+          var id = candidate.line_id || (candidate.line && candidate.line.line_id) || '';
+          return h(
+            UI.Btn,
+            {
+              key: 'lc-' + i,
+              size: 'sm',
+              loading: busy,
+              disabled: !id,
+              onClick: function () {
+                bind(id);
+              }
+            },
+            id || '未知学习线'
+          );
+        })
+      );
+    }
+
+    return h(
+      'div',
+      {
+        className: 'kb-root kba-learn-pop',
+        ref: boxRef,
+        role: 'dialog',
+        'aria-label': UI.t('agent.learn.title', '学习绑定'),
+        style: overlayPosition(anchorEl, 380, 440)
+      },
+      h(
+        'div',
+        { className: 'kba-pop-head' },
+        h(
+          'div',
+          { className: 'kba-pop-title' },
+          h(UI.Icon, { name: 'line', size: 14 }),
+          h('span', null, UI.t('agent.learn.title', '学习绑定'))
+        ),
+        h(
+          UI.Btn,
+          { size: 'sm', kind: 'ghost', icon: 'refresh', onClick: function () { loadState(sessionId); } },
+          UI.t('agent.learn.refresh', '刷新')
+        )
+      ),
+      h('div', { className: 'kba-pop-body' }, body),
+      error ? h('div', { className: 'kba-pop-state is-error', role: 'alert' }, error) : null,
+      h(
+        'div',
+        { className: 'kba-learn-bind' },
+        h(UI.Input, {
+          value: lineId,
+          onChange: function (value) {
+            lineRef[1](value);
+          },
+          placeholder: '学习线 ID（line_…）'
+        }),
+        h(UI.Btn, { size: 'sm', kind: 'primary', loading: busy, disabled: !lineId, onClick: function () { bind(lineId); } }, '绑定')
+      ),
+      h(
+        'div',
+        { className: 'kba-pop-foot' },
+        h(
+          UI.Btn,
+          {
+            size: 'sm',
+            onClick: function () {
+              openPanel('learning');
+              onClose();
+            }
+          },
+          UI.t('agent.learn.open', '打开学习面板')
+        )
+      )
+    );
+  }
+
+  /** 待确认草稿列表：点一份 → 打开同一个 NoteDialog 预览/修改/确认。 */
+  function DraftPopover(props) {
+    var sessionId = props.sessionId;
+    var anchorEl = props.anchorEl;
+    var onClose = props.onClose;
+    var onPick = props.onPick;
+    var boxRef = React.useRef(null);
+    var aliveRef = React.useRef(true);
+    var rowsHook = React.useState([]);
+    var loadingHook = React.useState(true);
+    var errorHook = React.useState(null);
+    var openingHook = React.useState('');
+    var rows = rowsHook[0];
+    var loading = loadingHook[0];
+    var error = errorHook[0];
+    var opening = openingHook[0];
+
+    useDismiss(boxRef, { current: anchorEl }, onClose);
+
+    function load() {
+      if (!sessionId) return Promise.resolve(null);
+      return API.req('GET', '/note-drafts?session_id=' + encodeURIComponent(sessionId) + '&limit=50')
+        .then(function (res) {
+          if (!aliveRef.current) return null;
+          rowsHook[1]((res && res.drafts) || []);
+          loadingHook[1](false);
+          errorHook[1](null);
+          return res;
+        })
+        .catch(function (err) {
+          if (!aliveRef.current) return null;
+          loadingHook[1](false);
+          errorHook[1](err && err.message ? String(err.message) : String(err || ''));
+          return null;
+        });
+    }
+
+    React.useEffect(
+      function () {
+        aliveRef.current = true;
+        load();
+        return function () {
+          aliveRef.current = false;
+        };
+      },
+      [sessionId]
+    );
+
+    function open(row) {
+      if (!row || opening) return;
+      openingHook[1](row.draft_id);
+      errorHook[1](null);
+      API.req('GET', '/note-drafts/' + encodeURIComponent(row.draft_id) + '?session_id=' + encodeURIComponent(sessionId))
+        .then(function (draft) {
+          if (!aliveRef.current) return null;
+          if (!draft || !draft.draft_id) throw new Error('草稿已过期或被移除');
+          openingHook[1]('');
+          onPick(draft);
+          return null;
+        })
+        .catch(function (err) {
+          if (!aliveRef.current) return;
+          openingHook[1]('');
+          errorHook[1]((err && err.message) || '读取草稿失败');
+        });
+    }
+
+    var body = null;
+    if (loading && !rows.length) {
+      body = h('div', { className: 'kba-pop-state' }, h(UI.Loading, { text: UI.t('agent.drafts.loading', '正在读取待确认草稿…') }));
+    } else if (error && !rows.length) {
+      body = h(
+        'div',
+        { className: 'kba-pop-state is-error', role: 'alert' },
+        h(UI.Icon, { name: 'warn', size: 14 }),
+        h('span', null, UI.t('agent.drafts.loadFail', '草稿列表没能加载')),
+        h(
+          UI.Btn,
+          {
+            size: 'sm',
+            onClick: function () {
+              loadingHook[1](true);
+              errorHook[1](null);
+              load();
+            }
+          },
+          UI.t('reader.retry', '重试')
+        )
+      );
+    } else if (!rows.length) {
+      body = h(
+        'div',
+        { className: 'kba-pop-state is-empty' },
+        h(UI.Icon, { name: 'note', size: 18 }),
+        h(
+          'span',
+          null,
+          UI.t(
+            'agent.drafts.empty',
+            '本对话没有待确认草稿。Agent / MCP 想存笔记时会先放到这里，只有你点确认才会落库。'
+          )
+        )
+      );
+    } else {
+      body = h(
+        'div',
+        { className: 'kba-draft-list', style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+        rows.map(function (row) {
+          var op = DRAFT_OPERATION_LABEL[row.operation] || row.operation || '';
+          var origin = DRAFT_ORIGIN_LABEL[row.origin] || row.origin || '';
+          var preview = (row.payload && (row.payload.body_preview || row.payload.title)) || '';
+          var isDelete = row.operation === 'delete';
+          return h(
+            'div',
+            {
+              className: 'kba-draft-row',
+              key: row.draft_id,
+              'data-draft-id': row.draft_id,
+              style: { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderBottom: '1px solid rgba(127,127,127,0.18)' }
+            },
+            h(
+              'div',
+              { className: 'kba-draft-row-main' },
+              h(
+                'div',
+                { className: 'kba-draft-row-head' },
+                h('b', null, op),
+                origin ? h('span', { className: 'kba-draft-origin' }, origin) : null,
+                isDelete ? h('span', { className: 'kba-draft-op is-danger' }, '删除') : null
+              ),
+              h('div', { className: 'kba-draft-row-preview', style: { fontSize: 12, opacity: 0.75, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 300 } }, preview || '（无标题预览）')
+            ),
+            h(
+              UI.Btn,
+              { size: 'sm', kind: isDelete ? 'danger' : 'default', loading: opening === row.draft_id, onClick: function () { open(row); } },
+              isDelete ? UI.t('agent.drafts.viewDelete', '确认删除') : UI.t('agent.drafts.view', '查看')
+            )
+          );
+        })
+      );
+    }
+
+    return h(
+      'div',
+      {
+        className: 'kb-root kba-draft-pop',
+        ref: boxRef,
+        role: 'dialog',
+        'aria-label': UI.tmpl(UI.t('agent.drafts.title', '待确认草稿 {n} 份'), { n: rows.length }),
+        style: overlayPosition(anchorEl, 440, 480)
+      },
+      h(
+        'div',
+        { className: 'kba-pop-head' },
+        h(
+          'div',
+          { className: 'kba-pop-title' },
+          h(UI.Icon, { name: 'note', size: 14 }),
+          h('span', null, UI.tmpl(UI.t('agent.drafts.title', '待确认草稿 {n} 份'), { n: rows.length }))
+        ),
+        h(
+          UI.Btn,
+          { size: 'sm', kind: 'ghost', icon: 'refresh', loading: loading, onClick: load, style: { marginLeft: 'auto' } },
+          UI.t('agent.drafts.refresh', '刷新')
+        )
+      ),
+      h('div', { className: 'kba-pop-body' }, body),
+      h(
+        'div',
+        { className: 'kba-pop-foot' },
+        h('span', { className: 'kba-draft-foot-hint' }, UI.t('agent.drafts.footHint', '只有点开并确认的那一份会写进正式库'))
+      )
+    );
+  }
+
   function DockBar(props) {
     var sessionId = props && props.sessionId;
     var state = useSessionState(sessionId);
     var dialog = React.useState(false);
+    var picked = React.useState(null);
     var scopeBusy = React.useState(false);
-    // 两个浮层互斥：同一时刻只开一个（null | 'search' | 'jumps'）。
+    // 四个浮层互斥：同一时刻只开一个（null | 'search' | 'jumps' | 'drafts' | 'learning'）。
     var panel = React.useState(null);
     var barRef = React.useRef(null);
     if (!sessionId) return null;
@@ -14385,6 +16233,10 @@ var KBAgentUI = (function () {
     var dot = indexDot({ collection: col });
     var jumpsInfo = (state && state.jumps) || {};
     var jumpTotal = Number(jumpsInfo.total) || 0;
+    var draftsInfo = (state && state.drafts) || {};
+    var draftPending = Number(draftsInfo.pending) || 0;
+    var learning = (state && state.learning) || null;
+    var learningBound = !!(learning && (learning.line_id || (learning.line && learning.line.line_id)));
 
     function togglePanel(name) {
       panel[1](panel[0] === name ? null : name);
@@ -14490,7 +16342,22 @@ var KBAgentUI = (function () {
             title: UI.t('agent.noteTitle', '把这次结论写成一条笔记'),
             onClick: function () {
               panel[1](null);
+              picked[1](null);
               dialog[1](true);
+            }
+          }),
+          h(DraftButton, {
+            total: draftPending,
+            active: panel[0] === 'drafts',
+            onClick: function () {
+              togglePanel('drafts');
+            }
+          }),
+          h(LearnButton, {
+            bound: learningBound,
+            active: panel[0] === 'learning',
+            onClick: function () {
+              togglePanel('learning');
             }
           })
         )
@@ -14519,15 +16386,49 @@ var KBAgentUI = (function () {
             })
           )
         : null,
+      panel[0] === 'drafts'
+        ? portal(
+            h(DraftPopover, {
+              key: 'kba-draft-popover',
+              sessionId: sessionId,
+              anchorEl: barRef.current,
+              onClose: function () {
+                panel[1](null);
+              },
+              onPick: function (draft) {
+                panel[1](null);
+                picked[1](draft);
+                dialog[1](true);
+              }
+            })
+          )
+        : null,
+      panel[0] === 'learning'
+        ? portal(
+            h(LearnPopover, {
+              key: 'kba-learn-popover',
+              sessionId: sessionId,
+              anchorEl: barRef.current,
+              learning: learning,
+              onClose: function () {
+                panel[1](null);
+              }
+            })
+          )
+        : null,
       dialog[0]
         ? h(NoteDialog, {
+            key: picked[0] ? picked[0].draft_id : 'kba-note-new',
+            draft: picked[0],
             sessionId: sessionId,
             collection: cid,
             onClose: function () {
               dialog[1](false);
+              picked[1](null);
             },
             onDone: function () {
               dialog[1](false);
+              picked[1](null);
               loadState(sessionId);
             }
           })
@@ -15324,6 +17225,7 @@ var KBAgentUI = (function () {
       dialog[0]
         ? h(NoteDialog, {
             sessionId: sessionId,
+            messageId: props.messageId || props.message_id || props.assistantMessageId || '',
             onClose: function () {
               dialog[1](false);
             },
@@ -15342,7 +17244,10 @@ var KBAgentUI = (function () {
   function slotInject(value) {
     if (typeof value === 'string' && value) return { sessionId: value };
     if (value && typeof value === 'object' && typeof value.sessionId === 'string' && value.sessionId) {
-      return { sessionId: value.sessionId };
+      return {
+        sessionId: value.sessionId,
+        messageId: value.messageId || value.message_id || value.assistantMessageId || ''
+      };
     }
     return {};
   }
@@ -15508,6 +17413,790 @@ var KBAgentUI = (function () {
       // P2-05 的轮询暂停只发生在 hook 里，导出给测试渲染一个探针组件用。
       useSessionState: useSessionState
     }
+  };
+})();
+
+
+    /* ---- 47-learning.js · KBLearning（学习域图谱 / 联合训练展示） ---- */
+/**
+ * 知识管家 · 独立学习脉络图（展示层）
+ *
+ * 依赖：构建作用域里的 React；KBUI 仅用于可选的文案翻译。
+ * 边界：不读取 KBApi、不请求网络、不修改学习线。所有数据与打开动作都由 props 注入。
+ * 集成：KBLearning.Graph；DTO 与回调见 docs/LEARNING-UI.md。
+ */
+var KBLearning = (function () {
+  'use strict';
+
+  var h = React.createElement;
+  var useState = React.useState;
+  var useRef = React.useRef;
+  var STATUS = {
+    not_started: '未开始',
+    learning: '学习中',
+    review: '待复习',
+    mastered: '已掌握'
+  };
+  var TRAINING_STATUS = {
+    complete: '联合训练已完成',
+    partial: '联合训练部分完成',
+    failed: '联合训练未应用',
+    rolled_back: '联合训练已回滚',
+    pending: '联合训练待确认'
+  };
+  var CHANGE_STATUS = {
+    applied: '已应用',
+    failed: '应用失败',
+    rolled_back: '已回滚',
+    pending: '待确认',
+    skipped: '未执行'
+  };
+  var EVIDENCE_KIND = {
+    training: '训练证据',
+    note: '笔记',
+    citation: '引用',
+    pdf: 'PDF'
+  };
+
+  function T(key, fallback) {
+    if (typeof KBUI !== 'undefined' && KBUI && typeof KBUI.t === 'function') {
+      return KBUI.t(key, fallback);
+    }
+    return fallback;
+  }
+
+  function text(value, fallback) {
+    if (value === undefined || value === null || value === '') return fallback || '';
+    return String(value);
+  }
+
+  function array(value) {
+    return Array.isArray(value) ? value : [];
+  }
+
+  function token(value, fallback) {
+    var normalized = text(value, fallback || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s-]+/g, '_');
+    return normalized || fallback || '';
+  }
+
+  function status(value) {
+    var key = token(value, 'not_started');
+    if (key === 'in_progress' || key === 'active') key = 'learning';
+    if (key === 'needs_review' || key === 'due_review') key = 'review';
+    if (key === 'done' || key === 'complete') key = 'mastered';
+    return STATUS[key] ? key : 'not_started';
+  }
+
+  function statusText(value) {
+    var key = status(value);
+    return STATUS[key] || text(value, STATUS.not_started);
+  }
+
+  function changeStatus(value) {
+    var key = token(value, 'pending');
+    return CHANGE_STATUS[key] ? key : 'pending';
+  }
+
+  function trainingStatus(value) {
+    var key = token(value, 'pending');
+    if (key === 'success' || key === 'applied') key = 'complete';
+    if (key === 'partial_failure' || key === 'partially_applied') key = 'partial';
+    if (key === 'rollback' || key === 'reverted') key = 'rolled_back';
+    return TRAINING_STATUS[key] ? key : 'pending';
+  }
+
+  function evidenceKind(value) {
+    var key = token(value, 'training');
+    if (key === 'reference' || key === 'citation_pdf') key = 'citation';
+    if (key === 'score' || key === 'example') key = 'pdf';
+    return EVIDENCE_KIND[key] ? key : 'training';
+  }
+
+  function normalizePattern(raw) {
+    var source = raw && typeof raw === 'object' ? raw : {};
+    return Object.assign({}, source, {
+      id: text(source.id, 'pattern'),
+      title: text(source.title, T('learning.pattern.untitled', '未命名 practical pattern')),
+      description: text(source.description, ''),
+      meta: text(source.meta, '')
+    });
+  }
+
+  function normalizeRelation(raw) {
+    var source = raw && typeof raw === 'object' ? raw : {};
+    if (typeof raw === 'string') source = { type: raw, label: raw };
+    var type = token(source.type, 'direct');
+    return {
+      type: type,
+      label: text(source.label, type === 'derived' ? '派生关联' : '直接训练')
+    };
+  }
+
+  function normalizeEvidence(raw, index) {
+    var source = raw && typeof raw === 'object' ? raw : {};
+    var kind = evidenceKind(source.kind);
+    return Object.assign({}, source, {
+      id: text(source.id, 'evidence-' + (index + 1)),
+      kind: kind,
+      label: text(source.label, EVIDENCE_KIND[kind]),
+      detail: text(source.detail, '')
+    });
+  }
+
+  function normalizeDomains(rawDomains) {
+    var used = {};
+    return array(rawDomains).map(function (raw, index) {
+      var source = raw && typeof raw === 'object' ? raw : {};
+      var baseId = text(source.id, 'domain-' + (index + 1));
+      var id = baseId;
+      var suffix = 2;
+      while (used[id]) {
+        id = baseId + '-' + suffix;
+        suffix += 1;
+      }
+      used[id] = true;
+      var progressSource = token(source.progressSource, 'direct') === 'derived' ? 'derived' : 'direct';
+      return Object.assign({}, source, {
+        id: id,
+        label: text(source.label, T('learning.domain.untitled', '未命名学习域') + ' ' + (index + 1)),
+        status: status(source.status),
+        summary: text(source.summary, ''),
+        progressSource: progressSource,
+        progressLabel: text(source.progressLabel, ''),
+        relation: normalizeRelation(source.relation),
+        evidence: array(source.evidence).map(normalizeEvidence)
+      });
+    });
+  }
+
+  function normalizeTraining(raw, domains) {
+    if (!raw || typeof raw !== 'object') return null;
+    var overall = trainingStatus(raw.status);
+    var changes = array(raw.changes).map(function (rawChange, index) {
+      var source = rawChange && typeof rawChange === 'object' ? rawChange : {};
+      var domainId = text(source.domainId, '');
+      var domain = domains.find(function (item) { return item.id === domainId; });
+      return Object.assign({}, source, {
+        id: text(source.id, 'change-' + (index + 1)),
+        domainId: domainId,
+        label: text(source.label, domain ? domain.label : T('learning.domain.unknown', '未知学习域')),
+        from: source.from === undefined || source.from === null ? '' : status(source.from),
+        to: source.to === undefined || source.to === null ? '' : status(source.to),
+        status: changeStatus(source.status),
+        message: text(source.message, '')
+      });
+    });
+    return Object.assign({}, raw, {
+      title: text(raw.title, T('learning.training.title', '联合训练结果')),
+      status: overall,
+      summary: text(raw.summary, TRAINING_STATUS[overall]),
+      changes: changes
+    });
+  }
+
+  function StatusBadge(props) {
+    var value = status(props.status);
+    return h(
+      'span',
+      { className: 'kb-learning-badge kb-learning-status-' + value },
+      T('learning.status.' + value, STATUS[value])
+    );
+  }
+
+  function progressText(domain) {
+    var base = domain.progressSource === 'derived'
+      ? T('learning.progress.derived', '派生进度')
+      : T('learning.progress.direct', '直接训练进度');
+    return domain.progressLabel ? base + ' · ' + domain.progressLabel : base;
+  }
+
+  function positionAt(index, count) {
+    var angle = (-90 + index * 360 / Math.max(count, 1)) * Math.PI / 180;
+    return {
+      x: 500 + Math.cos(angle) * 350,
+      y: 310 + Math.sin(angle) * 220
+    };
+  }
+
+  function nodeStyle(position, expanded) {
+    if (expanded) return undefined;
+    return {
+      left: position.x / 10 + '%',
+      top: position.y / 6.2 + '%'
+    };
+  }
+
+  function renderLegend() {
+    return h(
+      'div',
+      { className: 'kb-learning-legend', 'aria-label': T('learning.legend', '图例') },
+      h(
+        'div',
+        { className: 'kb-learning-legend-statuses' },
+        Object.keys(STATUS).map(function (key) {
+          return h(StatusBadge, { key: key, status: key });
+        })
+      ),
+      h(
+        'div',
+        { className: 'kb-learning-legend-relations' },
+        h('span', { className: 'kb-learning-line-sample kb-learning-line-direct', 'aria-hidden': 'true' }),
+        h('span', null, T('learning.relation.direct', '直接关系')),
+        h('span', { className: 'kb-learning-line-sample kb-learning-line-derived', 'aria-hidden': 'true' }),
+        h('span', null, T('learning.relation.derived', '派生关系'))
+      )
+    );
+  }
+
+  function renderPattern(pattern, onSelectPattern) {
+    var children = [
+      h('span', { key: 'kind', className: 'kb-learning-pattern-kind' }, 'practical pattern'),
+      h('strong', { key: 'title' }, pattern.title),
+      pattern.description ? h('span', { key: 'description', className: 'kb-learning-pattern-description' }, pattern.description) : null,
+      pattern.meta ? h('span', { key: 'meta', className: 'kb-learning-pattern-meta' }, pattern.meta) : null
+    ];
+    var className = 'kb-learning-pattern';
+    if (typeof onSelectPattern === 'function') {
+      return h(
+        'button',
+        {
+          type: 'button',
+          className: className + ' kb-learning-is-actionable',
+          'data-pattern-id': pattern.id,
+          onClick: function () { onSelectPattern(pattern); }
+        },
+        children
+      );
+    }
+    return h('div', { className: className, 'data-pattern-id': pattern.id }, children);
+  }
+
+  function renderEvidence(props, pattern, domain) {
+    var evidence = domain.evidence;
+    return h(
+      'section',
+      {
+        className: 'kb-learning-detail',
+        'aria-label': domain.label + ' · ' + T('learning.evidence.title', '训练证据'),
+        'aria-live': 'polite'
+      },
+      h(
+        'div',
+        { className: 'kb-learning-detail-head' },
+        h('h3', null, domain.label + ' · ' + T('learning.evidence.title', '训练证据')),
+        h(StatusBadge, { status: domain.status })
+      ),
+      h('p', { className: 'kb-learning-detail-meta' }, progressText(domain) + ' · ' + domain.relation.label),
+      domain.summary ? h('p', { className: 'kb-learning-detail-summary' }, domain.summary) : null,
+      evidence.length ? h(
+        'ul',
+        { className: 'kb-learning-evidence-list' },
+        evidence.map(function (item) {
+          var callback = null;
+          if (item.kind === 'note' && typeof props.onOpenNote === 'function') callback = props.onOpenNote;
+          else if (item.kind === 'citation' && typeof props.onOpenCitation === 'function') callback = props.onOpenCitation;
+          else if (item.kind === 'pdf' && typeof props.onOpenPdf === 'function') callback = props.onOpenPdf;
+          else if (typeof props.onOpenEvidence === 'function') callback = props.onOpenEvidence;
+          var context = { pattern: pattern, domain: domain, kind: item.kind };
+          var content = [
+            h('span', { key: 'kind', className: 'kb-learning-evidence-kind' }, T('learning.evidence.' + item.kind, EVIDENCE_KIND[item.kind])),
+            h('span', { key: 'label', className: 'kb-learning-evidence-label' }, item.label),
+            item.detail ? h('span', { key: 'detail', className: 'kb-learning-evidence-detail' }, item.detail) : null
+          ];
+          return h(
+            'li',
+            { key: item.id },
+            callback ? h(
+              'button',
+              {
+                type: 'button',
+                className: 'kb-learning-evidence kb-learning-is-actionable',
+                'data-evidence-id': item.id,
+                'data-evidence-kind': item.kind,
+                onClick: function () { callback(item, context); }
+              },
+              content
+            ) : h(
+              'div',
+              {
+                className: 'kb-learning-evidence',
+                'data-evidence-id': item.id,
+                'data-evidence-kind': item.kind
+              },
+              content
+            )
+          );
+        })
+      ) : h('p', { className: 'kb-learning-detail-empty' }, T('learning.evidence.empty', '这个学习域还没有训练证据。'))
+    );
+  }
+
+  function renderTraining(training) {
+    if (!training) return null;
+    return h(
+      'section',
+      {
+        className: 'kb-learning-training kb-learning-training-' + training.status,
+        'data-training-status': training.status,
+        'aria-label': training.title,
+        'aria-live': 'polite'
+      },
+      h('h3', null, training.title),
+      h('p', { className: 'kb-learning-training-summary', role: 'status' }, training.summary),
+      training.changes.length ? h(
+        'ul',
+        { className: 'kb-learning-change-list' },
+        training.changes.map(function (change) {
+          var transition = change.from && change.to
+            ? statusText(change.from) + (change.to !== change.from ? ' → ' + statusText(change.to) : '')
+            : (change.from || change.to
+              ? statusText(change.from || change.to)
+              : T('learning.training.no_transition', '状态未变化'));
+          return h(
+            'li',
+            {
+              key: change.id,
+              className: 'kb-learning-change kb-learning-change-' + change.status,
+              'data-change-domain': change.domainId,
+              'data-change-status': change.status
+            },
+            h(
+              'div',
+              { className: 'kb-learning-change-head' },
+              h('strong', null, change.label),
+              h('span', { className: 'kb-learning-change-transition' }, transition),
+              h('span', { className: 'kb-learning-change-status' }, T('learning.change.' + change.status, CHANGE_STATUS[change.status]))
+            ),
+            change.message ? h('p', { className: 'kb-learning-change-message' }, change.message) : null
+          );
+        })
+      ) : null
+    );
+  }
+
+  function renderEmpty(props, pattern) {
+    var title = props.title || T('learning.title', '学习脉络');
+    var message = props.emptyMessage || (pattern
+      ? T('learning.empty.domains', '这个 practical pattern 还没有关联学习域。')
+      : T('learning.empty', '还没有可显示的学习脉络。'));
+    return h(
+      'section',
+      { className: 'kb-learning ' + text(props.className, ''), 'aria-label': title },
+      h('div', { className: 'kb-learning-empty', role: 'status' },
+        h('h2', null, pattern ? pattern.title : title),
+        h('p', null, message)
+      )
+    );
+  }
+
+  // ---------- 真实 API DTO 适配（纯函数，便于测试） ----------
+  //
+  // daemon 的 /learning/* DTO（Domain / Concept / DomainProgress / TrainingEvent）
+  // 在这里收敛成 Graph 的展示 DTO；网络请求与撤销动作在 30-data.js 的视图里，
+  // 组件本身仍然不读 KBApi、不发请求。
+
+  var LEVEL_TO_STATUS = {
+    unassessed: 'not_started',
+    introduced: 'learning',
+    developing: 'learning',
+    practicing: 'review',
+    secure: 'mastered',
+    mastered: 'mastered'
+  };
+  var RELATION_LABEL = {
+    part_of: '组成关系',
+    prerequisite: '前置关系',
+    related: '相关关系',
+    instantiates: '实例化',
+    assesses: '测评',
+    trains_with: '联合训练'
+  };
+
+  function percent(score) {
+    var number = Number(score);
+    if (!isFinite(number)) return '—';
+    return Math.round(Math.max(0, Math.min(1, number)) * 100) + '%';
+  }
+
+  function statusFromScore(score, level) {
+    var key = token(level, '');
+    if (LEVEL_TO_STATUS[key]) return LEVEL_TO_STATUS[key];
+    var number = Number(score);
+    if (!isFinite(number)) return 'not_started';
+    if (number >= 0.95) return 'mastered';
+    if (number >= 0.75) return 'review';
+    if (number >= 0.25) return 'learning';
+    return 'not_started';
+  }
+
+  function relationLabel(type) {
+    var key = token(type, '');
+    return RELATION_LABEL[key] || text(type, '直接训练');
+  }
+
+  function baseEvidence(kind, id, label, detail, extra) {
+    return Object.assign({ id: id, kind: kind, label: label, detail: detail }, extra || {});
+  }
+
+  /** 训练事件 evidence JSON → 可点击的笔记/PDF/引用/训练证据。 */
+  function evidenceFromRaw(raw, event, index) {
+    if (!raw) return [];
+    if (Array.isArray(raw)) {
+      var collected = [];
+      raw.forEach(function (item, i) {
+        collected = collected.concat(evidenceFromRaw(item, event, index + '-' + i));
+      });
+      return collected;
+    }
+    var eventId = event && event.event_id ? event.event_id : 'event';
+    var kind = event && event.kind ? event.kind : 'training';
+    if (typeof raw === 'string') {
+      return [baseEvidence('training', 'evt-' + eventId + '-' + index, raw, eventId)];
+    }
+    if (typeof raw !== 'object') return [];
+    var noteId = raw.note_id || raw.noteId;
+    var docId = raw.doc_id || raw.docId || raw.document_id;
+    var slug = raw.slug || raw.doc_slug;
+    var bookPage = raw.book_page || raw.bookPage || raw.page;
+    var pdfPage = raw.pdf_page || raw.pdfPage;
+    if (noteId) {
+      return [baseEvidence('note', 'note-' + noteId + '-' + eventId, text(raw.label, '笔记 ' + noteId), text(raw.detail, raw.title || raw.quote || ''), {
+        noteId: String(noteId),
+        eventId: eventId
+      })];
+    }
+    if (docId || slug) {
+      var page = text(bookPage, '') || text(pdfPage, '');
+      var evidenceKind = page ? 'pdf' : 'citation';
+      return [baseEvidence(evidenceKind, 'doc-' + (docId || slug) + '-' + eventId, text(raw.label, text(raw.title, slug || docId)), text(raw.detail, page ? '书页 ' + page : ''), {
+        docId: docId ? String(docId) : '',
+        slug: slug ? String(slug) : '',
+        bookPage: bookPage || '',
+        pdfPage: pdfPage || '',
+        title: text(raw.title, ''),
+        eventId: eventId
+      })];
+    }
+    var summary = raw.summary || raw.quote || raw.text || raw.detail;
+    if (!summary) return [];
+    return [baseEvidence('training', 'evt-' + eventId + '-' + index, String(summary), kind + ' · ' + eventId)];
+  }
+
+  function conceptEvidence(concept) {
+    var metadata = concept && concept.metadata && typeof concept.metadata === 'object' ? concept.metadata : {};
+    var out = evidenceFromRaw(metadata.evidence, { event_id: concept.concept_id, kind: 'concept' }, 'c');
+    if (metadata.sources && metadata.sources.length) {
+      array(metadata.sources).forEach(function (source, index) {
+        out = out.concat(evidenceFromRaw({ slug: String(source).split('#')[0], label: String(source), book_page: String(source).indexOf('#p') >= 0 ? String(source).split('#p')[1] : '' }, { event_id: concept.concept_id, kind: 'citation' }, 's' + index));
+      });
+    }
+    if (metadata.note_id || metadata.doc_id || metadata.slug) {
+      out = out.concat(evidenceFromRaw(metadata, { event_id: concept.concept_id, kind: 'concept' }, 'm'));
+    }
+    return out;
+  }
+
+  function domainEvents(events, domainId) {
+    return array(events).filter(function (event) {
+      var source = event && event.source && typeof event.source === 'object' ? event.source : {};
+      return source.domain_id === domainId;
+    });
+  }
+
+  function adaptEvent(event) {
+    var source = event && event.source && typeof event.source === 'object' ? event.source : {};
+    var evidence = evidenceFromRaw(event && event.evidence, event, 'e');
+    return {
+      id: text(event && event.event_id, ''),
+      kind: text(event && event.kind, 'practice'),
+      conceptId: text(event && event.concept_id, ''),
+      domainId: text(source.domain_id, ''),
+      lineId: text(source.line_id, ''),
+      occurredAt: text(event && (event.occurred_at || event.created_at), ''),
+      reversedBy: text(event && event.reversed_by, ''),
+      reverses: text(event && event.reverses_event_id, ''),
+      evidence: evidence
+    };
+  }
+
+  /**
+   * 领域 DTO + 派生进度 + 成员概念 + 事件 → Graph 的 domain DTO。
+   * progress 来自 GET /learning/domains/{id}/progress 或 graph.domain_progress。
+   */
+  function adaptDomain(domain, options) {
+    var opts = options || {};
+    var source = domain && typeof domain === 'object' ? domain : {};
+    var progress = opts.progress && typeof opts.progress === 'object' ? opts.progress : null;
+    var concepts = array(opts.concepts);
+    var events = domainEvents(opts.events, source.domain_id);
+    var score = progress ? progress.derived_score : null;
+    var evidence = [];
+    concepts.forEach(function (concept) {
+      var items = conceptEvidence(concept);
+      if (!items.length) {
+        items = [baseEvidence('training', 'concept-' + text(concept.concept_id, ''), text(concept.title, '知识点'), text(concept.kind, 'concept'))];
+      }
+      evidence = evidence.concat(items);
+    });
+    events.forEach(function (event) {
+      evidence = evidence.concat(evidenceFromRaw(event.evidence, event, 'd'));
+    });
+    var status = statusFromScore(score);
+    return {
+      id: text(source.domain_id, ''),
+      label: text(source.title, text(source.slug, '未命名学习域')),
+      status: status,
+      progressSource: 'derived',
+      progressLabel: percent(score) + ' · ' + concepts.length + ' 个知识点',
+      summary: text(source.summary, concepts.length ? concepts.map(function (c) { return text(c.title, ''); }).filter(Boolean).slice(0, 3).join(' / ') : ''),
+      relation: { type: 'derived', label: '域派生进度' },
+      evidence: evidence.slice(0, 12)
+    };
+  }
+
+  function adaptDomains(input) {
+    var opts = input || {};
+    var allConcepts = array(opts.concepts);
+    var progressById = {};
+    array(opts.progress).forEach(function (row) {
+      if (row && row.domain_id) progressById[row.domain_id] = row;
+    });
+    return array(opts.domains)
+      .map(function (domain) {
+        var domainId = text(domain && domain.domain_id, '');
+        var concepts = allConcepts.filter(function (concept) {
+          return array(concept.domains).some(function (item) { return item && item.domain_id === domainId; });
+        });
+        return adaptDomain(domain, { progress: progressById[domainId], concepts: concepts, events: opts.events });
+      })
+      .filter(function (domain) { return !!domain.id; });
+  }
+
+  function adaptPattern(input) {
+    var opts = input || {};
+    var line = opts.line && typeof opts.line === 'object' ? opts.line : null;
+    var domains = array(opts.domains);
+    var selected = null;
+    for (var i = 0; i < domains.length; i += 1) {
+      if (domains[i].id === opts.selectedDomainId) selected = domains[i];
+    }
+    if (!selected && domains.length) selected = domains[0];
+    var title = opts.title || (selected ? selected.label : '学习项目');
+    var description = opts.description || (selected && selected.summary ? selected.summary : '');
+    var meta = '';
+    if (line && line.line_id) {
+      meta = '学习线 ' + line.line_id + ' · ' + text(line.status, 'active');
+      if (line.last_active_at) meta += ' · 最近 ' + text(line.last_active_at, '');
+      if (!title) title = '学习线 ' + line.line_id;
+    }
+    return {
+      id: line && line.line_id ? line.line_id : (selected ? 'domain:' + selected.id : 'learning'),
+      title: title,
+      description: description,
+      meta: meta
+    };
+  }
+
+  /** 联合训练逐域结果 → Graph 的 training DTO。失败与部分失败都保留原始 message。 */
+  function adaptTraining(title, results) {
+    var rows = array(results);
+    var changes = rows.map(function (row, index) {
+      var item = row && typeof row === 'object' ? row : {};
+      return {
+        id: text(item.id, 'change-' + (index + 1)),
+        domainId: text(item.domainId, ''),
+        label: text(item.label, text(item.domainId, '未知学习域')),
+        // from/to 由调用方给可读文本（如「25%」「学习中」）；这里不再二次归一化，
+        // 否则真实 API 的百分比会被当成未知状态。
+        from: text(item.from, '—'),
+        to: text(item.to, '—'),
+        status: changeStatus(item.status),
+        message: text(item.message, ''),
+        eventId: text(item.eventId, ''),
+        evidence: array(item.evidence)
+      };
+    });
+    var applied = changes.filter(function (change) { return change.status === 'applied'; }).length;
+    var failed = changes.filter(function (change) { return change.status === 'failed'; }).length;
+    var overall = failed === 0 ? (changes.length ? 'complete' : 'failed') : applied === 0 ? 'failed' : 'partial';
+    var summary;
+    if (overall === 'complete') summary = '联合训练已完成：' + applied + ' 个学习域各写入 1 条原子训练事件。';
+    else if (overall === 'partial') summary = '联合训练部分完成：' + applied + ' 个学习域已写入，' + failed + ' 个失败；失败域没有改进度。';
+    else summary = '联合训练未应用：所有学习域都失败了，进度没有变化。';
+    return {
+      title: text(title, '联合训练结果'),
+      status: overall,
+      summary: summary,
+      changes: changes
+    };
+  }
+
+  /**
+   * 公开组件。domain/evidence 回调接收保留原字段的规范化 DTO；组件自身不发请求。
+   */
+  function Graph(props) {
+    props = props || {};
+    var expandedState = useState(!!props.defaultExpanded);
+    var expanded = expandedState[0];
+    var setExpanded = expandedState[1];
+    var selectedState = useState(null);
+    var selectedId = selectedState[0];
+    var setSelectedId = selectedState[1];
+    var domainRefs = useRef([]);
+
+    if (!props.data || !props.data.pattern || !array(props.data.domains).length) {
+      return renderEmpty(props, props.data && props.data.pattern ? normalizePattern(props.data.pattern) : null);
+    }
+
+    var pattern = normalizePattern(props.data.pattern);
+    var domains = normalizeDomains(props.data.domains);
+    var training = normalizeTraining(props.data.training, domains);
+    var requestedMax = parseInt(props.maxVisibleDomains, 10);
+    var maxVisible = isFinite(requestedMax) && requestedMax > 0 ? Math.max(3, requestedMax) : 6;
+    var visible = expanded ? domains : domains.slice(0, maxVisible);
+    var selected = visible.find(function (domain) { return domain.id === selectedId; }) || visible[0];
+    var positions = visible.map(function (_, index) { return positionAt(index, visible.length); });
+    domainRefs.current = domainRefs.current.slice(0, visible.length);
+
+    function selectDomain(domain, index) {
+      setSelectedId(domain.id);
+      if (typeof props.onSelectDomain === 'function') {
+        props.onSelectDomain(domain, { pattern: pattern, index: index });
+      }
+    }
+
+    function onDomainKeyDown(event, index) {
+      var next = -1;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % visible.length;
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + visible.length) % visible.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = visible.length - 1;
+      if (next < 0) return;
+      event.preventDefault();
+      var target = domainRefs.current[next];
+      if (target && typeof target.focus === 'function') target.focus();
+    }
+
+    var title = props.title || T('learning.title', '学习脉络');
+    var subtitle = props.subtitle || pattern.description || T('learning.subtitle', '以 practical pattern 连接学习域，区分直接训练与派生进度。');
+    var stageClass = 'kb-learning-stage' + (expanded ? ' kb-learning-stage-expanded' : '');
+    var rootClass = 'kb-learning ' + text(props.className, '');
+
+    return h(
+      'section',
+      { className: rootClass, 'aria-label': title },
+      h(
+        'header',
+        { className: 'kb-learning-header' },
+        h('div', { className: 'kb-learning-heading' },
+          h('h2', null, title),
+          h('p', null, subtitle)
+        ),
+        domains.length > maxVisible ? h(
+          'button',
+          {
+            type: 'button',
+            className: 'kb-btn kb-btn-sm kb-learning-expand',
+            'aria-expanded': expanded,
+            onClick: function () { setExpanded(!expanded); }
+          },
+          expanded
+            ? T('learning.collapse', '折叠学习域') + ' · ' + maxVisible + '/' + domains.length
+            : T('learning.expand', '展开全部学习域') + ' · ' + domains.length
+        ) : null
+      ),
+      renderLegend(),
+      domains.length > maxVisible && !expanded ? h(
+        'p',
+        { className: 'kb-learning-fold-note', role: 'status' },
+        T('learning.fold_note', '大数据量已折叠，仅显示部分学习域。') + ' ' + visible.length + '/' + domains.length
+      ) : null,
+      h(
+        'div',
+        {
+          className: stageClass,
+          role: 'group',
+          'aria-label': T('learning.graph.group', '学习脉络图：Tab 选择节点，方向键在学习域之间移动')
+        },
+        renderPattern(pattern, props.onSelectPattern),
+        !expanded ? h(
+          'svg',
+          { className: 'kb-learning-edges', viewBox: '0 0 1000 620', 'aria-hidden': 'true', focusable: 'false' },
+          visible.map(function (domain, index) {
+            var point = positions[index];
+            var derived = domain.progressSource === 'derived' || domain.relation.type === 'derived';
+            return h('line', {
+              key: domain.id,
+              x1: 500,
+              y1: 310,
+              x2: point.x,
+              y2: point.y,
+              className: 'kb-learning-edge ' + (derived ? 'kb-learning-edge-derived' : 'kb-learning-edge-direct') + (selected.id === domain.id ? ' kb-learning-edge-selected' : ''),
+              'data-relation-type': domain.relation.type,
+              vectorEffect: 'non-scaling-stroke'
+            });
+          })
+        ) : null,
+        !expanded ? visible.map(function (domain, index) {
+          var point = positions[index];
+          return h(
+            'span',
+            {
+              key: 'label-' + domain.id,
+              className: 'kb-learning-edge-label',
+              style: { left: (500 + (point.x - 500) * 0.58) / 10 + '%', top: (310 + (point.y - 310) * 0.58) / 6.2 + '%' }
+            },
+            domain.relation.label
+          );
+        }) : null,
+        visible.map(function (domain, index) {
+          return h(
+            'button',
+            {
+              key: domain.id,
+              type: 'button',
+              ref: function (node) { domainRefs.current[index] = node; },
+              className: 'kb-learning-node kb-learning-status-' + domain.status + (selected.id === domain.id ? ' kb-learning-node-selected' : ''),
+              style: nodeStyle(positions[index], expanded),
+              'data-domain-id': domain.id,
+              'data-progress-source': domain.progressSource,
+              'aria-pressed': selected.id === domain.id,
+              'aria-label': domain.label + '，' + statusText(domain.status) + '，' + progressText(domain) + '，' + domain.relation.label,
+              onClick: function () { selectDomain(domain, index); },
+              onKeyDown: function (event) { onDomainKeyDown(event, index); }
+            },
+            h('span', { className: 'kb-learning-node-top' },
+              h('strong', null, domain.label),
+              h(StatusBadge, { status: domain.status })
+            ),
+            h('span', { className: 'kb-learning-node-relation' }, domain.relation.label),
+            h('span', { className: 'kb-learning-node-progress' }, progressText(domain))
+          );
+        })
+      ),
+      renderEvidence(props, pattern, selected),
+      renderTraining(training)
+    );
+  }
+
+  return {
+    Graph: Graph,
+    // 真实 API DTO 适配：30-data.js 的 KBViews.Learning 调这些纯函数再渲染 Graph。
+    adaptDomains: adaptDomains,
+    adaptDomain: adaptDomain,
+    adaptPattern: adaptPattern,
+    adaptTraining: adaptTraining,
+    adaptEvent: adaptEvent,
+    statusFromScore: statusFromScore,
+    percent: percent,
+    relationLabel: relationLabel,
+    evidenceFromRaw: evidenceFromRaw,
+    STATUS: Object.assign({}, STATUS),
+    TRAINING_STATUS: Object.assign({}, TRAINING_STATUS),
+    CHANGE_STATUS: Object.assign({}, CHANGE_STATUS)
   };
 })();
 

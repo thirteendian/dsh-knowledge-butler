@@ -129,7 +129,8 @@ class Collection:
             effective["model"] = DEFAULT_RERANK["model"]
         if not effective.get("base_url"):
             effective["base_url"] = DEFAULT_RERANK["base_url"]
-        effective["enabled"] = bool(effective.get("enabled", True))
+        # "false" 字符串在 bool() 下是真值，会让关掉的 rerank 复活。
+        effective["enabled"] = util.coerce_bool(effective.get("enabled"), True)
         return effective
 
     def write_meta(self):

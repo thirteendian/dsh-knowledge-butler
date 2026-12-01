@@ -999,6 +999,255 @@ class Handler(BaseHTTPRequestHandler):
             return self._shutdown
         if length == 2 and parts[0] == "provider" and parts[1] == "test" and method == "POST":
             return lambda: svc.provider_test()
+        if length >= 1 and parts[0] == "learning":
+            return self._learning_route(method, parts, query)
+        return None
+
+    # ---- 学习图谱 / 训练事件（/learning/*） ---------------------------
+
+    def _learning_route(self, method, parts, query):
+        svc = self.server.service
+        body = self._json_body() if method in ("POST", "PUT", "PATCH") else {}
+        store = self._store_param(body, query)
+        rest = list(parts[1:])
+
+        def q(name, default=None):
+            values = query.get(name)
+            return values[0] if values else default
+
+        def number(name, default=None):
+            raw = q(name)
+            if raw is None or str(raw).strip() == "":
+                return default
+            try:
+                return int(str(raw).strip())
+            except (TypeError, ValueError):
+                raise bad_request("%s 必须是整数" % name)
+
+        def body_number(name, default=None):
+            value = body.get(name)
+            if value is None or value == "":
+                return default
+            if isinstance(value, bool):
+                raise bad_request("%s 必须是数字" % name)
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                raise bad_request("%s 必须是数字" % name)
+
+        def body_int(name):
+            value = body.get(name)
+            if value is None or value == "":
+                return None
+            if isinstance(value, bool):
+                raise bad_request("%s 必须是整数" % name)
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                raise bad_request("%s 必须是整数" % name)
+
+        def relations():
+            values = query.get("relation_types") or []
+            out = []
+            for value in values:
+                out.extend(
+                    item.strip() for item in str(value).split(",") if item.strip()
+                )
+            return out or None
+
+        length = len(rest)
+
+        # Domain
+        if length == 1 and rest[0] == "domains":
+            if method == "GET":
+                return lambda: svc.list_learning_domains(store)
+            if method == "POST":
+                return lambda: svc.upsert_learning_domain(
+                    body.get("title"),
+                    store_selector=store,
+                    domain_id=body.get("domain_id"),
+                    slug=body.get("slug"),
+                    parent_id=body.get("parent_id"),
+                    metadata=body.get("metadata"),
+                )
+        if length == 2 and rest[0] == "domains" and method == "GET":
+            return lambda: svc.get_learning_domain(rest[1], store)
+        if (
+            length == 3
+            and rest[0] == "domains"
+            and rest[2] == "progress"
+            and method == "GET"
+        ):
+            return lambda: svc.get_learning_domain_progress(rest[1], store)
+
+        # Concept / ConceptDomain
+        if length == 1 and rest[0] == "concepts":
+            if method == "GET":
+                return lambda: svc.list_learning_concepts(
+                    store, domain_id=q("domain_id")
+                )
+            if method == "POST":
+                return lambda: svc.upsert_learning_concept(
+                    body.get("title"),
+                    store_selector=store,
+                    concept_id=body.get("concept_id"),
+                    slug=body.get("slug"),
+                    kind=body.get("kind"),
+                    domain_ids=body.get("domain_ids"),
+                    metadata=body.get("metadata"),
+                )
+        if length == 2 and rest[0] == "concepts" and method == "GET":
+            return lambda: svc.get_learning_concept(rest[1], store)
+        if (
+            length == 3
+            and rest[0] == "concepts"
+            and rest[2] == "domains"
+            and method == "POST"
+        ):
+            return lambda: svc.assign_learning_concept_domain(
+                rest[1],
+                body.get("domain_id"),
+                store,
+                role=body.get("role") or "member",
+            )
+
+        # Edge
+        if length == 1 and rest[0] == "edges" and method == "POST":
+            return lambda: svc.link_learning_concepts(
+                body.get("source_concept_id") or body.get("src"),
+                body.get("target_concept_id") or body.get("dst"),
+                body.get("relation"),
+                store_selector=store,
+                edge_id=body.get("edge_id"),
+                metadata=body.get("metadata"),
+            )
+
+        # Sync policy
+        if length == 1 and rest[0] == "policies" and method == "POST":
+            return lambda: svc.create_learning_policy(
+                body.get("name"),
+                body.get("target_scope_type"),
+                store_selector=store,
+                policy_id=body.get("policy_id"),
+                relation=body.get("relation"),
+                source_domain_id=body.get("source_domain_id"),
+                target_domain_id=body.get("target_domain_id"),
+                target_line_id=body.get("target_line_id"),
+                weight=body_number("weight", 1.0),
+                enabled=body.get("enabled") if "enabled" in body else True,
+                metadata=body.get("metadata"),
+            )
+        if length == 2 and rest[0] == "policies" and method == "GET":
+            return lambda: svc.get_learning_policy(rest[1], store)
+
+        # Progress / graph / resume
+        if length == 1 and rest[0] == "progress" and method == "GET":
+            return lambda: svc.get_learning_progress(
+                store,
+                concept_id=q("concept_id"),
+                scope_type=q("scope_type"),
+                domain_id=q("domain_id"),
+                line_id=q("line_id"),
+            )
+        if length == 1 and rest[0] == "graph" and method == "GET":
+            return lambda: svc.learning_graph(
+                store,
+                root_concept_id=q("root_concept_id"),
+                domain_id=q("domain_id"),
+                depth=number("depth", 1),
+                relation_types=relations(),
+                direction=q("direction", "both"),
+                max_nodes=number("max_nodes", 200),
+            )
+        if length == 1 and rest[0] == "resume" and method == "GET":
+            return lambda: svc.learning_resume(
+                store,
+                line_id=q("line_id") or q("line"),
+                session_id=q("session_id"),
+                workspace_id=q("workspace_id"),
+            )
+
+        # TrainingEvent
+        if length == 1 and rest[0] == "trainings" and method == "POST":
+            return lambda: svc.record_learning_training(
+                body.get("concept_id"),
+                body_number("delta"),
+                store_selector=store,
+                event_id=body.get("event_id"),
+                scope_type=body.get("scope_type") or "shared",
+                domain_id=body.get("domain_id"),
+                line_id=body.get("line_id"),
+                kind=body.get("kind") or "practice",
+                session_id=body.get("session_id"),
+                workspace_id=body.get("workspace_id"),
+                evidence=body.get("evidence"),
+                metadata=body.get("metadata"),
+                policy_ids=body.get("policy_ids"),
+                occurred_at=body.get("occurred_at"),
+            )
+        if (
+            length == 3
+            and rest[0] == "trainings"
+            and rest[2] == "revert"
+            and method == "POST"
+        ):
+            return lambda: svc.revert_learning_training(
+                rest[1],
+                body.get("revert_event_id"),
+                store_selector=store,
+                reason=body.get("reason") or "",
+            )
+        if length == 1 and rest[0] == "events" and method == "GET":
+            return lambda: svc.list_learning_events(
+                store,
+                line_id=q("line_id") or q("line"),
+                concept_id=q("concept_id"),
+                limit=number("limit", 20),
+            )
+        if length == 2 and rest[0] == "events" and method == "GET":
+            return lambda: svc.get_learning_event(rest[1], store)
+
+        # LineState
+        if length == 2 and rest[0] == "lines" and method == "GET":
+            return lambda: svc.get_learning_line_state(rest[1], store)
+        if length == 2 and rest[0] == "lines" and method == "PUT":
+            return lambda: svc.upsert_learning_line_state(
+                rest[1],
+                store,
+                current_concept_id=body.get("current_concept_id"),
+                current_domain_id=body.get("current_domain_id"),
+                current_position=body.get("current_position"),
+                status=body.get("status"),
+                last_active_at=body.get("last_active_at"),
+                expected_rev=body_int("expected_rev"),
+                session_id=body.get("session_id"),
+                workspace_id=body.get("workspace_id"),
+            )
+        if (
+            length == 3
+            and rest[0] == "lines"
+            and rest[2] == "bind"
+            and method == "POST"
+        ):
+            return lambda: svc.bind_learning_session(
+                body.get("session_id"),
+                rest[1],
+                store,
+                workspace_id=body.get("workspace_id"),
+            )
+
+        # 旧学习线映射
+        if rest == ["legacy", "import"] and method == "POST":
+            return lambda: svc.import_learning_legacy(
+                body.get("domain_id"),
+                store,
+                line=body.get("line"),
+                items=body.get("items"),
+                field=body.get("field") or "topic",
+                collection_selector=body.get("collection") or q("collection"),
+                line_id=body.get("line_id") or "",
+                mastered=bool(body.get("mastered")),
+            )
         return None
 
     def _search_params(self, query):

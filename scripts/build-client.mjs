@@ -34,10 +34,11 @@ const JS_PARTS = [
   ['30-data.js', 'KBViews（资料 / 笔记 / 学习线 / 搜索）'],
   ['40-shell.js', 'KBShell（面板外壳 / 概览 / 设置）'],
   ['45-reader.js', 'KBReader（内嵌 PDF 阅读器）'],
-  ['46-agent.js', 'KBAgentUI（对话页：状态条 / 存笔记 / turn 提示）']
+  ['46-agent.js', 'KBAgentUI（对话页：状态条 / 存笔记 / turn 提示）'],
+  ['47-learning.js', 'KBLearning（学习域图谱 / 联合训练展示）']
 ];
 
-const CSS_PARTS = ['20-common.css', '30-data.css', '40-shell.css', '45-reader.css', '46-agent.css'];
+const CSS_PARTS = ['20-common.css', '30-data.css', '40-shell.css', '45-reader.css', '46-agent.css', '47-learning.css'];
 
 const PANEL_ID = 'knowledge-butler';
 const NS = 'knowledge-butler';

@@ -25,6 +25,25 @@ EMBED_CACHE_MAX_AGE_S = 180 * 24 * 3600
 # 连接池上限（每个 collection 最多缓存多少条连接）
 _POOL_MAX = 6
 
+# 已经「不算数」的笔记生命周期状态：检索默认只召回 active/open/conjecture，
+# refuted/superseded/archived 必须显式 include_inactive 或 status 才能召回。
+# 这里与 global_notes.py 的 _validate_status / 检索 SQL 保持同一口径。
+INACTIVE_NOTE_STATUSES = ("refuted", "superseded", "archived")
+
+
+def _note_active_sql(doc_alias, note_alias, params):
+    """「不是笔记，或者是仍未失效的笔记」条件。
+
+    资料（kind='source'）永远通过；笔记要看 note.status。note 表缺行
+    （旧库/损坏）时按 active 处理，宁可召回也不静默漏掉整篇笔记。
+    """
+    placeholders = ",".join("?" for _ in INACTIVE_NOTE_STATUSES)
+    params.extend(INACTIVE_NOTE_STATUSES)
+    return (
+        "(%s.kind!='note' OR COALESCE(%s.status,'active') NOT IN (%s))"
+        % (doc_alias, note_alias, placeholders)
+    )
+
 
 def _chunk_uid(doc_id, page, heading, char_start, char_end, text):
     """内容指纹：同一 doc 的同一段文本，即使重插也得到同一个 uid。
@@ -591,7 +610,9 @@ class CollectionDB:
             status = "model_mismatch"
         elif vecs < chunks:
             status = "partial"
-        elif expected_dim is not None and dims and int(expected_dim) not in dims:
+        elif expected_dim is not None and dims and any(
+            dim != int(expected_dim) for dim in dims
+        ):
             status = "dim_mismatch"
         else:
             status = "ok"
@@ -656,7 +677,9 @@ class CollectionDB:
                 status = "model_mismatch"
             elif vectors < chunks:
                 status = "partial"
-            elif expected_dim is not None and entry["dims"] and int(expected_dim) not in entry["dims"]:
+            elif expected_dim is not None and entry["dims"] and any(
+                dim != int(expected_dim) for dim in entry["dims"]
+            ):
                 status = "dim_mismatch"
             else:
                 status = "ok"
@@ -681,18 +704,28 @@ class CollectionDB:
         except sqlite3.Error:
             return {}
 
-    def docs_missing_vec(self):
-        """"有 chunk 但没有向量" 的 doc_id 列表（按 id 排序，便于增量补算）。"""
+    def docs_missing_vec(self, expected_dim=None):
+        """"有 chunk 但没有可用向量" 的 doc_id 列表（按 id 排序，便于增量补算）。
+
+        给了 ``expected_dim`` 时，维度对不上的旧向量也算「缺」：换过维度或
+        混进过别的维度的库，补算才能真正修好，而不是永远报 partial。
+        """
+        if expected_dim is None:
+            where = "v.chunk_id IS NULL"
+            params = []
+        else:
+            where = "(v.chunk_id IS NULL OR v.dim != ?)"
+            params = [int(expected_dim)]
         sql = (
             "SELECT c.doc_id AS doc_id, COUNT(*) AS n FROM chunk c"
             " LEFT JOIN vec v ON v.chunk_id = c.id"
-            " WHERE v.chunk_id IS NULL GROUP BY c.doc_id ORDER BY c.doc_id"
+            " WHERE " + where + " GROUP BY c.doc_id ORDER BY c.doc_id"
         )
         try:
             with self.connection() as conn:
                 return [
                     (row["doc_id"], int(row["n"]))
-                    for row in conn.execute(sql).fetchall()
+                    for row in conn.execute(sql, params).fetchall()
                 ]
         except sqlite3.Error:
             return []
@@ -777,17 +810,97 @@ class CollectionDB:
             (chunk_id, dim, blob, model),
         )
 
-    def vec_rows(self, dim=None):
+    def vec_rows(
+        self,
+        dim=None,
+        chunk_ids=None,
+        target="all",
+        line=None,
+        active_notes_only=False,
+    ):
+        """返回向量行；可选在打分前应用 chunk/doc 范围过滤。
+
+        ``target``/``line`` 与检索关键词通道使用同一口径。过滤必须发生在
+        Top-N 之前，否则不属于当前 scope 的高分向量会挤掉真正的候选。
+        ``chunk_ids`` 用于取回少量已排序向量的原始相似度，不影响旧调用。
+        ``active_notes_only`` 只对「可能返回笔记」的 scope 生效，用来排除
+        refuted/superseded/archived；显式要读失效笔记的调用方不要开它。
+        """
+        if chunk_ids is not None and not chunk_ids:
+            return []
+        scoped = target in ("sources", "notes") or line is not None
+        notes_scope = bool(active_notes_only) and target in ("all", "notes")
         sql = "SELECT vec.chunk_id AS chunk_id, vec.v AS v FROM vec"
+        if scoped or notes_scope:
+            sql += " JOIN chunk c ON c.id=vec.chunk_id JOIN doc d ON d.doc_id=c.doc_id"
+        if notes_scope:
+            sql += " LEFT JOIN note n ON n.note_id=d.doc_id"
         params = []
+        where = []
         if dim is not None:
-            sql += " WHERE vec.dim=?"
+            where.append("vec.dim=?")
             params.append(dim)
+        if chunk_ids is not None:
+            ids = [int(chunk_id) for chunk_id in chunk_ids]
+            where.append("vec.chunk_id IN (%s)" % ",".join("?" for _ in ids))
+            params.extend(ids)
+        if target == "sources":
+            where.append("d.kind='source'")
+        elif target == "notes":
+            where.append("d.kind='note'")
+        if line is not None:
+            # 与 search._filter_sql 一致：学习线只约束 notes，不过滤资料。
+            where.append("(d.kind='source' OR d.line_id=?)")
+            params.append(line)
+        if notes_scope:
+            where.append(_note_active_sql("d", "n", params))
+        if where:
+            sql += " WHERE " + " AND ".join(where)
         with self.connection() as conn:
             return [
                 (row["chunk_id"], row["v"])
                 for row in conn.execute(sql, params).fetchall()
             ]
+
+    def has_notes(self):
+        """库里是否存在笔记（决定检索是否必须走生命周期过滤）。"""
+        try:
+            with self.connection() as conn:
+                row = conn.execute(
+                    "SELECT 1 FROM doc WHERE kind='note' LIMIT 1"
+                ).fetchone()
+                return row is not None
+        except sqlite3.Error:
+            return False
+
+    def chunk_ids_for_scope(self, target="all", line=None):
+        """当前 scope 允许参与向量打分的 chunk_id 集合。
+
+        与 ``vec_rows(target=..., line=...)`` 同一口径，只是不取 BLOB；
+        供 numpy 矩阵打分做掩码，避免把不属于 scope 的高分行算进 Top-N。
+        """
+        sql = (
+            "SELECT c.id AS chunk_id FROM chunk c"
+            " JOIN doc d ON d.doc_id=c.doc_id"
+        )
+        notes_scope = target in ("all", "notes") or line is not None
+        if notes_scope:
+            sql += " LEFT JOIN note n ON n.note_id=d.doc_id"
+        params = []
+        where = []
+        if target == "sources":
+            where.append("d.kind='source'")
+        elif target == "notes":
+            where.append("d.kind='note'")
+        if line is not None:
+            where.append("(d.kind='source' OR d.line_id=?)")
+            params.append(line)
+        if notes_scope:
+            where.append(_note_active_sql("d", "n", params))
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        with self.connection() as conn:
+            return [int(row["chunk_id"]) for row in conn.execute(sql, params).fetchall()]
 
     def embed_cache_get(self, model, text_hash):
         with self.connection() as conn:

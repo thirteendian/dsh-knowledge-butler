@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import argparse
 import atexit
+import concurrent.futures
+import hashlib
 import json
 import os
 import random
@@ -62,6 +64,10 @@ HTTP_TIMEOUT = 60          # 普通请求超时（秒）
 # 本机 daemon 一律绕过系统代理：macOS 的系统代理会把 127.0.0.1 也劫持成 503。
 _NO_PROXY = urlrequest.build_opener(urlrequest.ProxyHandler({}))
 HTTP_SEARCH_TIMEOUT = 120  # kb_search / kb_get 允许更久（秒）
+# 跨库检索：所有 collection 并行；整个 fan-out 有明确总预算，慢库不能无限拖。
+MCP_CROSS_SEARCH_BUDGET = 30.0
+# 跨库结果只按库内名次做 RRF 融合，绝不直接混排各库的局部（rerank）score。
+RRF_K = 60
 SPAWN_TIMEOUT = 8          # 自动拉起 daemon 最多等待（秒）
 SELFTEST_SPAWN_TIMEOUT = 15
 
@@ -558,33 +564,130 @@ def list_docs(client: DaemonClient, store_id, collection_id):
     return docs if isinstance(docs, list) else []
 
 
-def find_doc_by_slug(client: DaemonClient, slug, store=None):
-    """按 slug（或 doc_id）在 store/collection 中定位文档。"""
+def _collection_matches(selector, coll):
+    if selector in (None, ""):
+        return True
+    wanted = str(selector).strip()
+    return wanted in {
+        str(coll.get("collection_id") or ""),
+        str(coll.get("name") or ""),
+    }
+
+
+def _doc_scope_label(store_obj, coll):
+    return "%s / %s" % (
+        (store_obj or {}).get("name") or (store_obj or {}).get("store_id") or "?",
+        (coll or {}).get("name") or (coll or {}).get("collection_id") or "?",
+    )
+
+
+def _ambiguous(kind, selector, matches):
+    detail = [
+        {
+            "store": store_obj.get("name"),
+            "collection": coll.get("name"),
+            "collection_id": coll.get("collection_id"),
+            "doc_id": doc.get("doc_id"),
+            "slug": doc.get("slug"),
+            "title": doc.get("title"),
+        }
+        for store_obj, coll, doc in matches
+    ]
+    places = "、".join(
+        "%s（doc_id %s）" % (_doc_scope_label(store_obj, coll), doc.get("doc_id"))
+        for store_obj, coll, doc in matches
+    )
+    raise ToolError(
+        kind,
+        "%s「%s」在 %d 个 collection 中都存在：%s；请用 collection 指定范围。"
+        % (
+            "slug" if kind == "ambiguous_slug" else "doc_id",
+            selector,
+            len(matches),
+            places,
+        ),
+        {"matches": detail},
+    )
+
+
+def find_doc_by_slug(client: DaemonClient, slug, store=None, collection=None):
+    """按 slug（或 doc_id）在 store/collection 中定位文档。
+
+    collection 给定时只在该 collection 里找；跨 collection 同名时不再静默取第一个。
+    """
     if store:
         stores = [resolve_store(client, store)]
     else:
         stores = list_stores(client)
     wanted = str(slug).strip()
+    matches = []
+    seen = set()
     for store_obj in stores:
         for coll in list_collections(client, store_obj.get("store_id")):
+            if not _collection_matches(collection, coll):
+                continue
             for doc in list_docs(
                 client, store_obj.get("store_id"), coll.get("collection_id")
             ):
-                if doc.get("slug") == wanted or str(doc.get("doc_id")) == wanted:
-                    return store_obj, coll, doc
-    raise ToolError("not_found", "找不到 slug/doc_id 为「%s」的资料" % slug)
+                if doc.get("slug") != wanted and str(doc.get("doc_id")) != wanted:
+                    continue
+                key = (
+                    store_obj.get("store_id"),
+                    coll.get("collection_id"),
+                    doc.get("doc_id"),
+                )
+                if key in seen:
+                    continue
+                seen.add(key)
+                matches.append((store_obj, coll, doc))
+    if not matches:
+        raise ToolError(
+            "not_found",
+            "找不到 slug/doc_id 为「%s」的资料%s"
+            % (
+                slug,
+                "（限定 collection：%s）" % collection
+                if collection not in (None, "")
+                else "",
+            ),
+        )
+    if len(matches) > 1:
+        _ambiguous("ambiguous_slug", slug, matches)
+    return matches[0]
 
 
-def find_doc_location(client: DaemonClient, doc_id):
-    """已知 doc_id 但缺 store/collection 时定位它（用于 404 兜底）。"""
-    for store_obj in list_stores(client):
+def find_doc_location(client: DaemonClient, doc_id, store=None, collection=None):
+    """已知 doc_id 但缺 store/collection 时定位它（用于 404 兜底）。
+
+    collection 给定时只在该 collection 里找；跨 collection 同 doc_id 视为歧义。
+    """
+    if store:
+        stores = [resolve_store(client, store)]
+    else:
+        stores = list_stores(client)
+    matches = []
+    seen = set()
+    for store_obj in stores:
         for coll in list_collections(client, store_obj.get("store_id")):
+            if not _collection_matches(collection, coll):
+                continue
             for doc in list_docs(
                 client, store_obj.get("store_id"), coll.get("collection_id")
             ):
-                if str(doc.get("doc_id")) == str(doc_id):
-                    return store_obj, coll, doc
-    return None
+                if str(doc.get("doc_id")) != str(doc_id):
+                    continue
+                key = (
+                    store_obj.get("store_id"),
+                    coll.get("collection_id"),
+                    doc.get("doc_id"),
+                )
+                if key in seen:
+                    continue
+                seen.add(key)
+                matches.append((store_obj, coll, doc))
+    if len(matches) > 1:
+        _ambiguous("ambiguous_doc_id", doc_id, matches)
+    return matches[0] if matches else None
 
 
 def find_note_location(client: DaemonClient, note_id):
@@ -740,6 +843,225 @@ def _sources_block(sources):
 
 
 # ---------------------------------------------------------------------------
+# 笔记写入口的草稿（proposal）机制
+#
+# 所有笔记写工具（kb_note_create / kb_note_append / kb_note_patch /
+# kb_note_delete / kb_capture / kb_session_log）都只返回待确认草稿：
+# 绝不 POST / PATCH / DELETE /notes，kb_session_log 也绝不 PATCH /lines。
+# 真正的落库只能由用户在知识管家 UI 里点击确认后发生。
+# ---------------------------------------------------------------------------
+
+DRAFT_MESSAGE = (
+    "草稿未保存：本工具只生成待确认草稿，不会直接写入 daemon；"
+    "只有在知识管家 UI 中由用户点击确认后才会落库。"
+)
+
+
+def _canonical_json(value) -> str:
+    """稳定序列化：同一份内容在任何进程里都得到同一个哈希输入。"""
+    return json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+
+
+def _sha256_hex(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _draft_id(operation, payload, dedupe_key):
+    """draft_hash 绑定 operation+payload+dedupe_key；draft_id 是它的稳定派生。"""
+    draft_hash = _sha256_hex(
+        _canonical_json(
+            {
+                "operation": operation,
+                "payload": payload,
+                "dedupe_key": dedupe_key,
+            }
+        )
+    )
+    return "draft-" + draft_hash[:24], draft_hash
+
+
+def _draft(args, operation, payload, dedupe_key=None, extra=None):
+    """构造一份不会被持久化的待确认草稿。
+
+    - draft_hash：拟议内容的 SHA-256（同一份提案恒定）；
+    - draft_id：``draft-`` + draft_hash 前 24 位，稳定、可重复；
+    - dedupe_key：调用方未传时按拟议内容派生，绝不凭空编造；
+    - session_id / message_id：只回显调用方参数，缺失时为空字符串。
+    """
+    payload = dict(payload) if isinstance(payload, dict) else payload
+    if not dedupe_key and isinstance(payload, dict):
+        dedupe_key = payload.get("dedupe_key") or None
+    if not dedupe_key:
+        base = (
+            {k: v for k, v in payload.items() if k != "dedupe_key"}
+            if isinstance(payload, dict)
+            else payload
+        )
+        dedupe_key = "auto:" + _sha256_hex(
+            _canonical_json({"operation": operation, "payload": base})
+        )[:32]
+    if isinstance(payload, dict) and "dedupe_key" in payload:
+        payload["dedupe_key"] = dedupe_key
+
+    draft_id, draft_hash = _draft_id(operation, payload, dedupe_key)
+    draft = {
+        "status": "draft",
+        "draft_id": draft_id,
+        "draft_hash": draft_hash,
+        "operation": operation,
+        "payload": payload,
+        "dedupe_key": dedupe_key,
+        "requires_ui_confirmation": True,
+        "persisted": False,
+        "session_id": _str_arg(args, "session_id", max_len=200) or "",
+        "message_id": _str_arg(args, "message_id", max_len=200) or "",
+        "message": DRAFT_MESSAGE,
+    }
+    if extra:
+        draft.update(extra)
+    return draft
+
+
+DRAFT_QUEUE_DIRNAME = "note-drafts"
+DRAFT_RECEIPT_DIRNAME = "receipts"
+DRAFT_TTL_MS = 30 * 60 * 1000
+DRAFT_WRITE_TOOLS = frozenset(
+    {
+        "kb_note_create",
+        "kb_note_append",
+        "kb_note_patch",
+        "kb_note_delete",
+        "kb_capture",
+        "kb_session_log",
+    }
+)
+QUEUED_MESSAGE = (
+    "草稿已按 session_id 进入会话收件箱：等待用户在知识管家 UI 里确认后才会正式落库；"
+    "persisted=false。"
+)
+UNQUEUED_MESSAGE = (
+    "缺少 session_id：草稿没有进入会话收件箱，UI 无法绑定确认；"
+    "请带上 session_id 重新生成，或把草稿内容转给用户手工保存。"
+)
+
+
+def _draft_queue_dir(client):
+    try:
+        return client.runtime_dir() / DRAFT_QUEUE_DIRNAME
+    except Exception:  # 运行目录不可用不应让工具崩掉
+        return None
+
+
+def _read_json_file(path):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _atomic_json_write(directory, name, record):
+    """同目录临时文件 + os.replace：读到一半的草稿永远不会出现。"""
+    directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd, tmp_name = tempfile.mkstemp(prefix=".tmp-", dir=str(directory))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(record, handle, ensure_ascii=False, sort_keys=True, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, 0o600)
+        os.replace(tmp_name, str(directory / name))
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _queue_draft(client, draft):
+    """把 MCP 草稿写成收件箱里的一个提案文件；Host 仍是唯一确认权威。
+
+    只有调用方提供了 session_id 才入队：没有会话归属的草稿 UI 无法绑定，
+    写进去只会变成永远没人确认的垃圾。已确认（回执存在）或 Host 正在提交
+    / 用户已修订的版本绝不覆盖。
+    """
+    session_id = (draft.get("session_id") or "").strip()
+    draft_id = draft.get("draft_id") or ""
+    if not session_id:
+        draft["queued"] = False
+        draft["queue_note"] = UNQUEUED_MESSAGE
+        return draft
+    directory = _draft_queue_dir(client)
+    if directory is None:
+        draft["queued"] = False
+        draft["queue_note"] = "运行目录不可用：草稿未入队，但仍未写入正式库。"
+        return draft
+    receipt_path = directory / DRAFT_RECEIPT_DIRNAME / ("%s.json" % draft_id)
+    receipt = _read_json_file(receipt_path)
+    if receipt:
+        draft["queued"] = False
+        draft["committed"] = True
+        draft["persisted"] = True
+        draft["requires_ui_confirmation"] = False
+        draft["receipt"] = receipt
+        draft["queue_note"] = "这份提案已经由用户在 UI 确认提交，见 receipt。"
+        return draft
+
+    existing = _read_json_file(directory / ("%s.json" % draft_id))
+    if existing and (
+        existing.get("status") in ("committing", "committed")
+        or existing.get("host_revised")
+    ):
+        draft["queued"] = False
+        draft["queue_note"] = (
+            "收件箱里已有同一份提案的更新版本（用户修订或正在提交），未覆盖。"
+        )
+        return draft
+
+    created = int(time.time() * 1000)
+    payload = draft.get("payload") if isinstance(draft.get("payload"), dict) else {}
+    record = {
+        "schema": 1,
+        "source": "mcp",
+        "draft_id": draft_id,
+        "draft_hash": draft.get("draft_hash"),
+        "proposal_hash": draft.get("draft_hash"),
+        "operation": draft.get("operation"),
+        "payload": payload,
+        "dedupe_key": draft.get("dedupe_key"),
+        "session_id": session_id,
+        "message_id": draft.get("message_id") or "",
+        "note_id": draft.get("note_id") or payload.get("note_id") or "",
+        "base_rev": draft.get("base_rev") or payload.get("base_rev") or 0,
+        "origin": "mcp",
+        "status": "draft",
+        "persisted": False,
+        "requires_ui_confirmation": True,
+        "created_at": created,
+        "expires_at": created + DRAFT_TTL_MS,
+        "target": draft.get("target"),
+        "progress_target": draft.get("progress_target"),
+        "line_id": draft.get("line_id"),
+        "citations": draft.get("citations"),
+    }
+    try:
+        _atomic_json_write(directory, "%s.json" % draft_id, record)
+    except OSError as exc:
+        draft["queued"] = False
+        draft["queue_note"] = "草稿收件箱写入失败（%s）；仍未写入正式库。" % exc.__class__.__name__
+        return draft
+    draft["queued"] = True
+    draft["queue_note"] = QUEUED_MESSAGE
+    draft["queued_until"] = record["expires_at"]
+    return draft
+
+
+# ---------------------------------------------------------------------------
 # 15 个工具的实现
 # ---------------------------------------------------------------------------
 
@@ -795,6 +1117,230 @@ def tool_kb_list(args, client):
     }
 
 
+def _num(value):
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _real_flags(flags):
+    """去掉空 lane 的 no_match，只留真正的降级原因。"""
+    out = []
+    for flag in flags or []:
+        text = str(flag)
+        if text and text != "no_match" and text not in out:
+            out.append(text)
+    return out
+
+
+def _rrf_fuse(groups):
+    """按库内名次融合：score = 1/(RRF_K + rank)。"""
+    rows = []
+    for group_index, group in enumerate(groups):
+        for rank, hit in enumerate(group.get("hits") or [], 1):
+            if not isinstance(hit, dict):
+                continue
+            row = dict(hit)
+            row["collection"] = group.get("name") or group.get("id")
+            row["collection_id"] = group.get("id")
+            row["local_score"] = _num(hit.get("score"))
+            row["local_rank"] = rank
+            row["score"] = 1.0 / (RRF_K + rank)
+            row["score_kind"] = "rrf"
+            rows.append((group_index, row))
+    rows.sort(key=lambda item: (-item[1]["score"], item[0], item[1]["local_rank"]))
+    return [row for _group_index, row in rows]
+
+
+def _run_parallel(fetchers, deadline):
+    """并行跑 fetchers，返回与输入同序的 [(result, ToolError|None)]。
+
+    到了总预算还没回来的，一律记 timeout；已完成的照常返回。
+    """
+    outcomes = [(None, None)] * len(fetchers)
+    if not fetchers:
+        return outcomes
+    pending = {}
+    pool = concurrent.futures.ThreadPoolExecutor(
+        max_workers=max(1, min(len(fetchers), 8))
+    )
+    try:
+        for index, fetcher in enumerate(fetchers):
+            pending[pool.submit(fetcher)] = index
+        while pending:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            done, _not_done = concurrent.futures.wait(
+                list(pending), timeout=remaining
+            )
+            if not done:
+                break
+            for future in done:
+                index = pending.pop(future)
+                try:
+                    outcomes[index] = (future.result(), None)
+                except ToolError as exc:
+                    outcomes[index] = (None, exc)
+                except Exception as exc:  # noqa: BLE001 - 单库异常不能打挂整次检索
+                    outcomes[index] = (None, ToolError("internal", str(exc)))
+        for future, index in list(pending.items()):
+            future.cancel()
+            outcomes[index] = (
+                None,
+                ToolError(
+                    "timeout",
+                    "跨库检索超出总预算（%.0f 秒）" % MCP_CROSS_SEARCH_BUDGET,
+                ),
+            )
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    return outcomes
+
+
+def _assemble_cross_results(groups, note_result, k):
+    """Host/MCP 共用的跨库合并口径（RRF + 分 collection/section 状态）。"""
+    limit = max(1, min(int(k or 6), 12))
+    normalized = []
+    for group in groups:
+        hits = [
+            hit for hit in (group.get("hits") or []) if isinstance(hit, dict)
+        ]
+        error = group.get("error") or None
+        flags = _real_flags(group.get("degraded"))
+        normalized.append(
+            {
+                "id": group.get("id"),
+                "name": group.get("name") or group.get("id"),
+                "hits": hits,
+                "degraded": flags,
+                "error": error,
+                "state": "error" if error else ("ok" if hits else "no_match"),
+            }
+        )
+    fused = _rrf_fuse(normalized)
+    errors = [
+        {"collection": group["name"], "message": group["error"]}
+        for group in normalized
+        if group["error"]
+    ]
+
+    note_given = note_result is not None
+    note_hits_all = []
+    note_flags = []
+    note_error = None
+    if note_given:
+        note_hits_all = [
+            dict(hit)
+            for hit in (note_result.get("hits") or [])
+            if isinstance(hit, dict)
+        ]
+        for hit in note_hits_all:
+            hit["collection"] = "笔记"
+        note_flags = _real_flags(note_result.get("degraded"))
+        note_error = note_result.get("error") or None
+
+    q_note = int(limit * 0.25) if limit >= 4 else 0
+    q_note = max(0, min(len(note_hits_all), q_note))
+    source_hits = fused[: max(0, limit - q_note)]
+    merged = []
+    si = ni = 0
+    while len(merged) < limit and (si < len(source_hits) or ni < q_note):
+        if si < len(source_hits):
+            merged.append(source_hits[si])
+            si += 1
+        if ni < q_note and (si % 3 == 0 or si >= len(source_hits)):
+            merged.append(note_hits_all[ni])
+            ni += 1
+        if si >= len(source_hits) and ni >= q_note:
+            break
+
+    degraded = []
+    for group in normalized:
+        for flag in group["degraded"]:
+            if flag not in degraded:
+                degraded.append(flag)
+    for flag in note_flags:
+        if flag not in degraded:
+            degraded.append(flag)
+    if errors:
+        degraded.append("partial_errors")
+    if not merged and not errors and normalized:
+        degraded.append("no_match")
+
+    failed = sum(1 for group in normalized if group["state"] == "error")
+    empty = sum(1 for group in normalized if group["state"] == "no_match")
+    succeeded = sum(1 for group in normalized if group["state"] == "ok")
+    source_degraded = []
+    for group in normalized:
+        for flag in group["degraded"]:
+            if flag not in source_degraded:
+                source_degraded.append(flag)
+    # sources 的状态只看资料 lane：只有笔记命中时，资料来源仍是 no_match。
+    if source_hits:
+        source_state = "partial" if failed else "ok"
+    elif normalized and failed == len(normalized):
+        source_state = "error"
+    else:
+        source_state = "no_match"
+
+    return {
+        "results": merged,
+        "sections": {
+            "sources": source_hits,
+            "notes": note_hits_all[:q_note],
+        },
+        "collections": [
+            {
+                "collection_id": group["id"],
+                "collection": group["name"],
+                "state": group["state"],
+                "count": len(group["hits"]),
+                "degraded": group["degraded"],
+                "error": group["error"],
+            }
+            for group in normalized
+        ],
+        "section_status": {
+            "sources": {
+                "state": source_state,
+                "count": len(source_hits),
+                "collections": len(normalized),
+                "ok": succeeded,
+                "no_match": empty,
+                "failed": failed,
+                "degraded": source_degraded,
+            },
+            "notes": (
+                {
+                    "state": (
+                        "error"
+                        if note_error
+                        else "ok"
+                        if note_hits_all
+                        else "no_match"
+                    ),
+                    "count": len(note_hits_all),
+                    "used": q_note,
+                    "degraded": note_flags,
+                    "error": note_error,
+                }
+                if note_given
+                else {
+                    "state": "skipped",
+                    "count": 0,
+                    "used": 0,
+                    "degraded": [],
+                    "error": None,
+                }
+            ),
+        },
+        "degraded": degraded,
+        "errors": errors,
+    }
+
+
 def tool_kb_search(args, client):
     query = _str_arg(args, "query", required=True)
     target = _enum_arg(args, "target", ("all", "sources", "notes"), "all")
@@ -832,95 +1378,138 @@ def tool_kb_search(args, client):
 
     if all_collections:
         store_obj = resolve_store(client, args.get("store"))
-        collections = list_collections(client, store_obj.get("store_id"))
+        if args.get("collection"):
+            # 显式 collection 就是 scope：all_collections 也不能越界查别的库。
+            store_obj, only_coll = resolve_collection(
+                client, args.get("store"), args.get("collection")
+            )
+            collections = [only_coll]
+        else:
+            collections = list_collections(client, store_obj.get("store_id"))
         if not collections:
             raise ToolError("invalid_collection", "该 store 下没有任何 collection")
-        merged = []
-        degraded = set()
-        errors = []
-        for coll in collections:
+        deadline = time.monotonic() + MCP_CROSS_SEARCH_BUDGET
+        base_query = {
+            "store": store_obj.get("store_id"),
+            "q": query,
+            "k": k,
+            "mode": mode,
+            "target": "sources" if target == "all" else target,
+            "line": line,
+            "debug": debug,
+            "include_superseded": include_superseded,
+            "status": status,
+            "expand_links": expand_links,
+        }
+
+        def fetch_collection(coll):
             path = "/collections/%s/search" % urlparse.quote(
                 str(coll.get("collection_id")), safe=""
             )
-            try:
-                data = client.request(
-                    "GET",
-                    path,
-                    query={
-                        "store": store_obj.get("store_id"),
-                        "q": query,
-                        "k": k,
-                        "mode": mode,
-                        "target": "sources" if target == "all" else target,
-                        "line": line,
-                        "debug": debug,
-                        "include_superseded": include_superseded,
-                        "status": status,
-                        "expand_links": expand_links,
-                    },
-                    timeout=HTTP_SEARCH_TIMEOUT,
-                )
-            except ToolError as exc:
+            timeout = max(
+                1.0,
+                min(float(HTTP_SEARCH_TIMEOUT), deadline - time.monotonic()),
+            )
+            return client.request(
+                "GET", path, query=dict(base_query), timeout=timeout
+            )
+
+        def fetch_notes():
+            timeout = max(
+                1.0,
+                min(float(HTTP_SEARCH_TIMEOUT), deadline - time.monotonic()),
+            )
+            return client.request(
+                "GET",
+                "/notes/search",
+                query={
+                    "q": query,
+                    "k": max(1, int(k * 0.25)),
+                    "mode": mode,
+                    "debug": debug,
+                    "include_superseded": include_superseded,
+                    "status": status,
+                    "expand_links": expand_links,
+                },
+                timeout=timeout,
+            )
+
+        fetchers = [(coll, (lambda c=coll: fetch_collection(c))) for coll in collections]
+        if target == "all":
+            # 笔记与各 collection 一起并行；空笔记只记 notes 状态，不污染 sources。
+            fetchers.append((None, fetch_notes))
+        outcomes = _run_parallel([item[1] for item in fetchers], deadline)
+
+        groups = []
+        errors = []
+        note_result = None
+        for index, coll in enumerate(collections):
+            data, exc = outcomes[index]
+            name = coll.get("name") or coll.get("collection_id")
+            if exc is not None:
                 if exc.code == "no_match":
+                    groups.append(
+                        {
+                            "id": coll.get("collection_id"),
+                            "name": name,
+                            "hits": [],
+                            "degraded": ["no_match"],
+                            "error": None,
+                        }
+                    )
                     continue
+                groups.append(
+                    {
+                        "id": coll.get("collection_id"),
+                        "name": name,
+                        "hits": [],
+                        "degraded": [],
+                        "error": exc.message,
+                    }
+                )
                 errors.append(
                     {
-                        "collection": coll.get("name"),
+                        "collection": name,
                         "code": exc.code,
                         "message": exc.message,
                     }
                 )
                 continue
-            for item in data.get("results") or []:
+            hits = []
+            for item in (data or {}).get("results") or []:
                 row = dict(item)
                 row["store"] = store_obj.get("name")
-                row["collection"] = coll.get("name")
-                merged.append(row)
-            for flag in data.get("degraded") or []:
-                degraded.add(str(flag))
-        merged.sort(key=lambda row: float(row.get("score") or 0), reverse=True)
-        note_hits = []
+                row["collection"] = name
+                hits.append(row)
+            groups.append(
+                {
+                    "id": coll.get("collection_id"),
+                    "name": name,
+                    "hits": hits,
+                    "degraded": [str(flag) for flag in (data or {}).get("degraded") or []],
+                    "error": None,
+                }
+            )
+
         if target == "all":
-            q_note = int(k * 0.25) if k >= 4 else 0
-            if q_note:
-                try:
-                    notes_data = client.request(
-                        "GET",
-                        "/notes/search",
-                        query={
-                            "q": query,
-                            "k": q_note,
-                            "mode": mode,
-                            "debug": debug,
-                            "include_superseded": include_superseded,
-                            "status": status,
-                            "expand_links": expand_links,
-                        },
-                        timeout=HTTP_SEARCH_TIMEOUT,
-                    )
-                    note_hits = list(notes_data.get("results") or [])[:q_note]
-                    for flag in notes_data.get("degraded") or []:
-                        degraded.add(str(flag))
-                except ToolError as exc:
-                    if exc.code != "no_match":
-                        raise
-            source_hits = merged[: max(1, k - len(note_hits))] if merged else []
-            merged = []
-            si = ni = 0
-            while len(merged) < k and (si < len(source_hits) or ni < len(note_hits)):
-                if si < len(source_hits):
-                    merged.append(source_hits[si])
-                    si += 1
-                if ni < len(note_hits) and (si % 3 == 0 or si >= len(source_hits)):
-                    merged.append(note_hits[ni])
-                    ni += 1
-                if si >= len(source_hits) and ni >= len(note_hits):
-                    break
-            merged = merged[:k]
-        else:
-            merged = merged[:k]
-        if errors:
-            degraded.add("partial_errors")
+            notes_data, notes_exc = outcomes[len(collections)]
+            if notes_exc is not None:
+                note_result = {
+                    "hits": [],
+                    "degraded": ["no_match"] if notes_exc.code == "no_match" else [],
+                    "error": None if notes_exc.code == "no_match" else notes_exc.message,
+                }
+            else:
+                note_result = {
+                    "hits": list((notes_data or {}).get("results") or []),
+                    "degraded": [
+                        str(flag) for flag in (notes_data or {}).get("degraded") or []
+                    ],
+                    "error": None,
+                }
+
+        assembled = _assemble_cross_results(groups, note_result, k)
+        merged = assembled["results"]
         if not merged:
             if errors and len(errors) == len(collections):
                 # 全部 collection 都失败：如实报错，不能伪装成“无命中”
@@ -928,25 +1517,46 @@ def tool_kb_search(args, client):
                     errors[0]["code"],
                     "全部 %d 个 collection 检索失败：%s"
                     % (len(collections), errors[0]["message"]),
-                    errors,
+                    {
+                        "collections": assembled["collections"],
+                        "collection_errors": errors,
+                        "section_status": assembled["section_status"],
+                    },
                 )
+            status_parts = [
+                "%s 无命中" % row["collection"]
+                for row in assembled["collections"]
+                if row["state"] == "no_match"
+            ]
+            notes_status = assembled["section_status"]["notes"]
+            if notes_status["state"] == "no_match":
+                status_parts.append("笔记无命中")
+            elif notes_status["state"] == "error":
+                status_parts.append("笔记检索失败")
             raise ToolError(
                 "no_match",
-                "在 %d 个 collection 中没有检索到与「%s」匹配的内容%s"
+                "在 %d 个 collection 中没有检索到与「%s」匹配的内容%s；不要编造引用。"
                 % (
                     len(collections),
                     query,
-                    ("（降级：%s）" % "、".join(sorted(degraded)))
-                    if degraded
-                    else "",
+                    ("（%s）" % "；".join(status_parts)) if status_parts else "",
                 ),
+                {
+                    "collections": assembled["collections"],
+                    "section_status": assembled["section_status"],
+                    "collection_errors": errors,
+                    "degraded": assembled["degraded"],
+                },
             )
         return {
             "query": query,
             "store": store_obj.get("name"),
             "all_collections": True,
-            "degraded": sorted(degraded),
+            "degraded": assembled["degraded"],
             "collection_errors": errors,
+            "collections": assembled["collections"],
+            "section_status": assembled["section_status"],
+            "sections": assembled["sections"],
             "results": merged,
         }
 
@@ -1044,7 +1654,11 @@ def tool_kb_get(args, client):
                 timeout=HTTP_SEARCH_TIMEOUT,
             )
         except ToolError as exc:
-            if exc.code != "not_found" or args.get("store"):
+            if (
+                exc.code != "not_found"
+                or args.get("store")
+                or args.get("collection")
+            ):
                 raise
             # chunk 可能在非默认 store：逐个 store/collection 兜底定位
             data = None
@@ -1090,7 +1704,9 @@ def tool_kb_get(args, client):
     location = None
     if not doc_id:
         try:
-            store_obj, coll, doc = find_doc_by_slug(client, slug, args.get("store"))
+            store_obj, coll, doc = find_doc_by_slug(
+                client, slug, args.get("store"), args.get("collection")
+            )
             doc_id = doc.get("doc_id")
             location = (store_obj, coll, doc)
         except ToolError as exc:
@@ -1151,7 +1767,25 @@ def tool_kb_get(args, client):
                 raise
         if location:
             raise
-        found = find_doc_location(client, doc_id)
+        if args.get("collection"):
+            # 显式 collection 就是 scope：别的库里有也不兜底，避免越界取资料。
+            raise ToolError(
+                "not_found",
+                "doc_id「%s」不在指定的 collection「%s」中%s"
+                % (
+                    doc_id,
+                    args.get("collection"),
+                    "（store：%s）" % args.get("store")
+                    if args.get("store")
+                    else "",
+                ),
+                {
+                    "doc_id": doc_id,
+                    "store": args.get("store"),
+                    "collection": args.get("collection"),
+                },
+            )
+        found = find_doc_location(client, doc_id, args.get("store"))
         if not found:
             raise
         params["store"] = found[0].get("store_id")
@@ -1507,26 +2141,23 @@ def tool_kb_note_create(args, client):
     sources = _sources(args)
     status = _str_arg(args, "status", max_len=24) or None
     # 幂等键：同一个 key 重复提交只会有一条笔记（httpd 侧按唯一索引去重）。
-    dedupe_key = _str_arg(args, "dedupe_key", max_len=128)
-
-    data = client.request(
-        "POST",
-        "/notes",
-        body={
-            "title": title,
-            "body": body,
-            "type": note_type,
-            "tags": tags,
-            "sources": sources,
-            "status": status,
-            "dedupe_key": dedupe_key,
-        },
+    dedupe_key = _str_arg(args, "dedupe_key", max_len=128) or None
+    payload = {
+        "title": title,
+        "body": body,
+        "type": note_type,
+        "tags": tags,
+        "sources": sources,
+        "status": status,
+        "dedupe_key": dedupe_key,
+    }
+    return _draft(
+        args,
+        "note.create",
+        payload,
+        dedupe_key=dedupe_key,
+        extra={"target": {"method": "POST", "path": "/notes"}},
     )
-    data.setdefault("scope", "global")
-    data["sources"] = sources
-    if data.get("slug"):
-        data.setdefault("citation", "[[%s]]" % data["slug"])
-    return data
 
 
 def tool_kb_note_append(args, client):
@@ -1534,6 +2165,8 @@ def tool_kb_note_append(args, client):
     body = _str_arg(args, "body", required=True)
     _bytes_check(body, "body", 100 * 1024)
     sources = _sources(args)
+    dedupe_key = _str_arg(args, "dedupe_key", max_len=128) or None
+    # 只读 GET：读取当前正文与 rev 来组提案，绝不 PATCH。
     note = get_note(client, note_id)
     old_body = str(note.get("body") or "")
     rev = note.get("rev")
@@ -1545,20 +2178,33 @@ def tool_kb_note_append(args, client):
         _sources_block(sources),
     )
     new_body = old_body + addition
-    patch_body = {"body": new_body, "base_rev": rev}
-    data = client.request(
-        "PATCH",
-        "/notes/%s" % urlparse.quote(str(note_id), safe=""),
-        body=patch_body,
+    payload = {
+        "note_id": note_id,
+        "slug": note.get("slug"),
+        "base_rev": rev,
+        "body": new_body,
+        "appended_chars": len(body),
+    }
+    return _draft(
+        args,
+        "note.append",
+        payload,
+        dedupe_key=dedupe_key,
+        extra={
+            "note_id": note_id,
+            "slug": note.get("slug"),
+            "target": {
+                "method": "PATCH",
+                "path": "/notes/%s" % urlparse.quote(str(note_id), safe=""),
+            },
+        },
     )
-    data.setdefault("note_id", note_id)
-    data.setdefault("slug", note.get("slug"))
-    data["appended_chars"] = len(body)
-    return data
 
 
 def tool_kb_note_patch(args, client):
     note_id = _str_arg(args, "note_id", required=True)
+    dedupe_key = _str_arg(args, "dedupe_key", max_len=128) or None
+    # 只读 GET：读取当前 rev 来组提案，绝不 PATCH。
     note = get_note(client, note_id)
     rev = args.get("base_rev")
     if rev is None:
@@ -1586,32 +2232,55 @@ def tool_kb_note_patch(args, client):
         body["status"] = _str_arg(args, "status", max_len=24)
     if not body:
         raise ToolError("bad_request", "没有可修改的字段")
-    body["base_rev"] = rev
-    data = client.request(
-        "PATCH",
-        "/notes/%s" % urlparse.quote(str(note_id), safe=""),
-        body=body,
+    payload = {
+        "note_id": note_id,
+        "slug": note.get("slug"),
+        "base_rev": rev,
+    }
+    payload.update(body)
+    return _draft(
+        args,
+        "note.patch",
+        payload,
+        dedupe_key=dedupe_key,
+        extra={
+            "note_id": note_id,
+            "slug": note.get("slug"),
+            "target": {
+                "method": "PATCH",
+                "path": "/notes/%s" % urlparse.quote(str(note_id), safe=""),
+            },
+        },
     )
-    data.setdefault("note_id", note_id)
-    data.setdefault("slug", note.get("slug"))
-    return data
 
 
 def tool_kb_note_delete(args, client):
     note_id = _str_arg(args, "note_id", required=True)
+    dedupe_key = _str_arg(args, "dedupe_key", max_len=128) or None
+    # 只读 GET：读取 slug / rev 来组提案，绝不 DELETE。
     note = get_note(client, note_id)
-    body = {}
-    if args.get("base_rev") is not None:
-        body["base_rev"] = args.get("base_rev")
-    data = client.request(
-        "DELETE",
-        "/notes/%s" % urlparse.quote(str(note_id), safe=""),
-        body=body or None,
+    rev = args.get("base_rev")
+    if rev is None:
+        rev = note.get("rev")
+    payload = {
+        "note_id": note_id,
+        "slug": note.get("slug"),
+        "base_rev": rev,
+    }
+    return _draft(
+        args,
+        "note.delete",
+        payload,
+        dedupe_key=dedupe_key,
+        extra={
+            "note_id": note_id,
+            "slug": note.get("slug"),
+            "target": {
+                "method": "DELETE",
+                "path": "/notes/%s" % urlparse.quote(str(note_id), safe=""),
+            },
+        },
     )
-    data.setdefault("note_id", note_id)
-    data.setdefault("slug", note.get("slug"))
-    data["deleted"] = True
-    return data
 
 
 def tool_kb_note_claims(args, client):
@@ -1645,6 +2314,7 @@ def tool_kb_capture(args, client):
     query = _str_arg(args, "query", required=True)
     answer = _str_arg(args, "answer", required=True)
     _bytes_check(answer, "answer", 100 * 1024)
+    dedupe_key = _str_arg(args, "dedupe_key", max_len=128) or None
     citations = _sources({"sources": args.get("citations")})
     tags = _str_list_arg(args, "tags", default=None) or []
     title = _str_arg(args, "title", max_len=200) or (
@@ -1657,21 +2327,24 @@ def tool_kb_capture(args, client):
         now_iso(),
     )
     _bytes_check(body, "body", 200 * 1024)
-    data = client.request(
-        "POST",
-        "/notes",
-        body={
-            "title": title,
-            "body": body,
-            "type": "answer",
-            "tags": tags,
+    payload = {
+        "title": title,
+        "body": body,
+        "type": "answer",
+        "tags": tags,
+        "citations": citations,
+        "dedupe_key": dedupe_key,
+    }
+    return _draft(
+        args,
+        "note.capture",
+        payload,
+        dedupe_key=dedupe_key,
+        extra={
+            "citations": citations,
+            "target": {"method": "POST", "path": "/notes"},
         },
     )
-    data.setdefault("scope", "global")
-    data["citations"] = citations
-    if data.get("slug"):
-        data.setdefault("citation", "[[%s]]" % data["slug"])
-    return data
 
 
 def tool_kb_session_log(args, client):
@@ -1685,7 +2358,9 @@ def tool_kb_session_log(args, client):
     next_actions = _str_list_arg(args, "next_actions", default=None) or []
     artifacts = _str_list_arg(args, "artifacts", default=None) or []
     date = _str_arg(args, "date") or today_iso()
+    dedupe_key = _str_arg(args, "dedupe_key", max_len=128) or None
 
+    # 只读：读取学习线当前 rev 来组拟议进度，绝不 PATCH /lines。
     line_obj = get_line(client, store_obj, coll, line_name)
     line_id = line_obj.get("line_id") or line_name
     body_parts = [
@@ -1707,57 +2382,46 @@ def tool_kb_session_log(args, client):
     body = "\n".join(body_parts)
     _bytes_check(body, "body", 200 * 1024)
 
-    note = client.request(
-        "POST",
-        "/notes",
-        body={
-            "title": "学习会话 · %s · %s" % (date, summary[:40]),
-            "body": body,
-            "type": "session",
-            "tags": ["session"],
-        },
-    )
-
-    result = {
-        "note_id": note.get("note_id"),
-        "note_slug": note.get("slug"),
-        "line_id": line_id,
-        "date": date,
-        "progress_updated": False,
-    }
     session_entry = {
         "date": date,
         "summary": summary,
-        "note_id": note.get("note_id"),
     }
     if artifacts:
         session_entry["artifacts"] = artifacts
     patch = {"sessions": [session_entry]}
     if next_actions:
         patch["next_actions"] = {"set": [{"action": item} for item in next_actions]}
-    try:
-        updated = client.request(
-            "PATCH",
-            "/lines/%s" % urlparse.quote(str(line_id), safe=""),
-            body={
-                "store": store_obj.get("store_id"),
-                "collection": coll.get("collection_id"),
-                "rev": line_obj.get("rev"),
-                "patch": patch,
+    payload = {
+        "note": {
+            "title": "学习会话 · %s · %s" % (date, summary[:40]),
+            "body": body,
+            "type": "session",
+            "tags": ["session"],
+        },
+        "progress": {
+            "line_id": line_id,
+            "store": store_obj.get("store_id"),
+            "collection": coll.get("collection_id"),
+            "rev": line_obj.get("rev"),
+            "patch": patch,
+        },
+    }
+    return _draft(
+        args,
+        "session.log",
+        payload,
+        dedupe_key=dedupe_key,
+        extra={
+            "line_id": line_id,
+            "date": date,
+            "progress_updated": False,
+            "target": {"method": "POST", "path": "/notes"},
+            "progress_target": {
+                "method": "PATCH",
+                "path": "/lines/%s" % urlparse.quote(str(line_id), safe=""),
             },
-        )
-        result["progress_updated"] = True
-        result["rev"] = updated.get("rev")
-        result["line"] = updated
-    except ToolError as exc:
-        # 笔记已写入，不能因为进度冲突让调用方重试而写重；用 warning 暴露。
-        result["warning"] = {
-            "code": exc.code,
-            "message": "会话笔记已创建，但学习线进度未更新：%s" % exc.message,
-        }
-    if note.get("slug"):
-        result["citation"] = "[[%s]]" % note["slug"]
-    return result
+        },
+    )
 
 
 def _normalize_milestones(items):
@@ -2244,6 +2908,456 @@ def tool_kb_line_create(args, client):
     return data
 
 
+# ---- 学习图谱 / 训练事件（kb_learning_*） ---------------------------
+#
+# 学习数据按 store 隔离（store 根级 learning.sqlite）；训练事件只更新学习进度，
+# 绝不写正式笔记。kb_note_* / kb_capture / kb_session_log 的草稿语义保持不变。
+
+LEARNING_RELATIONS = (
+    "part_of",
+    "prerequisite",
+    "related",
+    "instantiates",
+    "assesses",
+    "trains_with",
+)
+LEARNING_SCOPES = ("shared", "domain", "line")
+
+
+def _learning_store(client, args):
+    return resolve_store(client, _str_arg(args, "store"))
+
+
+def _learning_float_arg(args, name, required=False):
+    value = args.get(name)
+    if value is None or value == "":
+        if required:
+            raise ToolError("bad_request", "缺少必填参数 %s" % name)
+        return None
+    if isinstance(value, bool):
+        raise ToolError("bad_request", "参数 %s 必须是数字" % name)
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise ToolError("bad_request", "参数 %s 必须是数字" % name)
+
+
+def _learning_dict_arg(args, name):
+    value = args.get(name)
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ToolError("bad_request", "参数 %s 必须是对象" % name)
+    return value
+
+
+def _learning_required_enum(args, name, allowed):
+    value = _enum_arg(args, name, allowed)
+    if not value:
+        raise ToolError("bad_request", "缺少必填参数 %s" % name)
+    return value
+
+
+def _learning_payload(data, store):
+    if isinstance(data, dict):
+        data = dict(data)
+        data["store"] = store.get("name")
+        return data
+    return {"store": store.get("name"), "data": data}
+
+
+def tool_kb_learning_domains(args, client):
+    store = _learning_store(client, args)
+    data = client.request(
+        "GET", "/learning/domains", query={"store": store["store_id"]}
+    )
+    return {"store": store.get("name"), "domains": data.get("domains") or []}
+
+
+def tool_kb_learning_upsert_domain(args, client):
+    store = _learning_store(client, args)
+    body = {
+        "store": store["store_id"],
+        "title": _str_arg(args, "title", required=True, max_len=200),
+    }
+    for key in ("domain_id", "slug", "parent_id"):
+        value = _str_arg(args, key, max_len=200)
+        if value:
+            body[key] = value
+    metadata = _learning_dict_arg(args, "metadata")
+    if metadata is not None:
+        body["metadata"] = metadata
+    data = client.request(
+        "POST",
+        "/learning/domains",
+        query={"store": store["store_id"]},
+        body=body,
+    )
+    return _learning_payload(data, store)
+
+
+def tool_kb_learning_concepts(args, client):
+    store = _learning_store(client, args)
+    query = {"store": store["store_id"]}
+    domain_id = _str_arg(args, "domain_id")
+    if domain_id:
+        query["domain_id"] = domain_id
+    data = client.request("GET", "/learning/concepts", query=query)
+    return {"store": store.get("name"), "concepts": data.get("concepts") or []}
+
+
+def tool_kb_learning_upsert_concept(args, client):
+    store = _learning_store(client, args)
+    body = {
+        "store": store["store_id"],
+        "title": _str_arg(args, "title", required=True, max_len=300),
+    }
+    for key in ("concept_id", "slug", "kind"):
+        value = _str_arg(args, key, max_len=200)
+        if value:
+            body[key] = value
+    domain_ids = _str_list_arg(args, "domain_ids", default=None)
+    if domain_ids:
+        body["domain_ids"] = domain_ids
+    metadata = _learning_dict_arg(args, "metadata")
+    if metadata is not None:
+        body["metadata"] = metadata
+    data = client.request(
+        "POST",
+        "/learning/concepts",
+        query={"store": store["store_id"]},
+        body=body,
+    )
+    return _learning_payload(data, store)
+
+
+def tool_kb_learning_concept_domain(args, client):
+    store = _learning_store(client, args)
+    concept_id = _str_arg(args, "concept_id", required=True)
+    domain_id = _str_arg(args, "domain_id", required=True)
+    data = client.request(
+        "POST",
+        "/learning/concepts/%s/domains" % urlparse.quote(concept_id, safe=""),
+        query={"store": store["store_id"]},
+        body={
+            "store": store["store_id"],
+            "domain_id": domain_id,
+            "role": _str_arg(args, "role") or "member",
+        },
+    )
+    return _learning_payload(data, store)
+
+
+def tool_kb_learning_link(args, client):
+    store = _learning_store(client, args)
+    body = {
+        "store": store["store_id"],
+        "source_concept_id": _str_arg(args, "source_concept_id", required=True),
+        "target_concept_id": _str_arg(args, "target_concept_id", required=True),
+        "relation": _learning_required_enum(args, "relation", LEARNING_RELATIONS),
+    }
+    edge_id = _str_arg(args, "edge_id")
+    if edge_id:
+        body["edge_id"] = edge_id
+    metadata = _learning_dict_arg(args, "metadata")
+    if metadata is not None:
+        body["metadata"] = metadata
+    data = client.request(
+        "POST", "/learning/edges", query={"store": store["store_id"]}, body=body
+    )
+    return _learning_payload(data, store)
+
+
+def tool_kb_learning_policy_create(args, client):
+    store = _learning_store(client, args)
+    body = {
+        "store": store["store_id"],
+        "name": _str_arg(args, "name", required=True, max_len=200),
+        "target_scope_type": _learning_required_enum(
+            args, "target_scope_type", LEARNING_SCOPES
+        ),
+    }
+    relation = _enum_arg(args, "relation", LEARNING_RELATIONS)
+    if relation in ("related", "part_of"):
+        raise ToolError(
+            "bad_request", "同步策略不接受 related / part_of（它们不产生迁移）"
+        )
+    if relation:
+        body["relation"] = relation
+    for key in ("policy_id", "source_domain_id", "target_domain_id", "target_line_id"):
+        value = _str_arg(args, key)
+        if value:
+            body[key] = value
+    weight = _learning_float_arg(args, "weight")
+    if weight is not None:
+        body["weight"] = weight
+    if "enabled" in args:
+        body["enabled"] = _bool_arg(args, "enabled", True)
+    metadata = _learning_dict_arg(args, "metadata")
+    if metadata is not None:
+        body["metadata"] = metadata
+    data = client.request(
+        "POST", "/learning/policies", query={"store": store["store_id"]}, body=body
+    )
+    return _learning_payload(data, store)
+
+
+def tool_kb_learning_progress(args, client):
+    store = _learning_store(client, args)
+    query = {"store": store["store_id"]}
+    concept_id = _str_arg(args, "concept_id")
+    domain_id = _str_arg(args, "domain_id")
+    line_id = _str_arg(args, "line_id") or _str_arg(args, "line")
+    scope = _enum_arg(args, "scope_type", LEARNING_SCOPES)
+    if concept_id:
+        query["concept_id"] = concept_id
+        if scope:
+            query["scope_type"] = scope
+        if domain_id:
+            query["domain_id"] = domain_id
+        if line_id:
+            query["line_id"] = line_id
+        data = client.request("GET", "/learning/progress", query=query)
+        data["store"] = store.get("name")
+        return data
+    if domain_id:
+        query["domain_id"] = domain_id
+    if line_id:
+        query["line_id"] = line_id
+    data = client.request("GET", "/learning/progress", query=query)
+    return {"store": store.get("name"), "progress": data.get("progress") or []}
+
+
+def tool_kb_learning_domain_progress(args, client):
+    store = _learning_store(client, args)
+    domain_id = _str_arg(args, "domain_id", required=True)
+    data = client.request(
+        "GET",
+        "/learning/domains/%s/progress" % urlparse.quote(domain_id, safe=""),
+        query={"store": store["store_id"]},
+    )
+    return _learning_payload(data, store)
+
+
+def tool_kb_learning_graph(args, client):
+    store = _learning_store(client, args)
+    query = {
+        "store": store["store_id"],
+        "depth": _int_arg(args, "depth", default=1, minimum=0, maximum=8),
+        "max_nodes": _int_arg(
+            args, "max_nodes", default=200, minimum=1, maximum=1000
+        ),
+        "direction": _enum_arg(
+            args, "direction", ("out", "in", "both"), default="both"
+        ),
+    }
+    for key in ("root_concept_id", "domain_id"):
+        value = _str_arg(args, key)
+        if value:
+            query[key] = value
+    relations = _str_list_arg(args, "relation_types", default=None)
+    if relations:
+        query["relation_types"] = ",".join(relations)
+    data = client.request("GET", "/learning/graph", query=query)
+    return _learning_payload(data, store)
+
+
+def tool_kb_learning_resume(args, client):
+    store = _learning_store(client, args)
+    query = {"store": store["store_id"]}
+    line_id = _str_arg(args, "line_id") or _str_arg(args, "line")
+    for key, value in (
+        ("line_id", line_id),
+        ("session_id", _str_arg(args, "session_id")),
+        ("workspace_id", _str_arg(args, "workspace_id")),
+    ):
+        if value:
+            query[key] = value
+    data = client.request("GET", "/learning/resume", query=query)
+    return _learning_payload(data, store)
+
+
+def tool_kb_learning_record(args, client):
+    store = _learning_store(client, args)
+    body = {
+        "store": store["store_id"],
+        "concept_id": _str_arg(args, "concept_id", required=True),
+        "delta": _learning_float_arg(args, "delta", required=True),
+    }
+    event_id = _str_arg(args, "event_id")
+    if event_id:
+        body["event_id"] = event_id
+    scope = _enum_arg(args, "scope_type", LEARNING_SCOPES)
+    if scope:
+        body["scope_type"] = scope
+    for key in (
+        "domain_id",
+        "line_id",
+        "kind",
+        "session_id",
+        "workspace_id",
+        "occurred_at",
+    ):
+        value = _str_arg(args, key)
+        if value:
+            body[key] = value
+    for key in ("evidence", "metadata"):
+        value = _learning_dict_arg(args, key)
+        if value is not None:
+            body[key] = value
+    policy_ids = _str_list_arg(args, "policy_ids", default=None)
+    if policy_ids:
+        body["policy_ids"] = policy_ids
+    data = client.request(
+        "POST",
+        "/learning/trainings",
+        query={"store": store["store_id"]},
+        body=body,
+    )
+    return _learning_payload(data, store)
+
+
+def tool_kb_learning_revert(args, client):
+    store = _learning_store(client, args)
+    event_id = _str_arg(args, "event_id", required=True)
+    body = {"store": store["store_id"]}
+    revert_event_id = _str_arg(args, "revert_event_id")
+    if revert_event_id:
+        body["revert_event_id"] = revert_event_id
+    reason = _str_arg(args, "reason")
+    if reason:
+        body["reason"] = reason
+    data = client.request(
+        "POST",
+        "/learning/trainings/%s/revert" % urlparse.quote(event_id, safe=""),
+        query={"store": store["store_id"]},
+        body=body,
+    )
+    return _learning_payload(data, store)
+
+
+def tool_kb_learning_events(args, client):
+    store = _learning_store(client, args)
+    query = {
+        "store": store["store_id"],
+        "limit": _int_arg(args, "limit", default=20, minimum=1, maximum=100),
+    }
+    line_id = _str_arg(args, "line_id") or _str_arg(args, "line")
+    if line_id:
+        query["line_id"] = line_id
+    concept_id = _str_arg(args, "concept_id")
+    if concept_id:
+        query["concept_id"] = concept_id
+    data = client.request("GET", "/learning/events", query=query)
+    return {"store": store.get("name"), "events": data.get("events") or []}
+
+
+def tool_kb_learning_line_state(args, client):
+    store = _learning_store(client, args)
+    line_id = _str_arg(args, "line_id", required=True)
+    data = client.request(
+        "GET",
+        "/learning/lines/%s" % urlparse.quote(line_id, safe=""),
+        query={"store": store["store_id"]},
+    )
+    return _learning_payload(data, store)
+
+
+def tool_kb_learning_update_line_state(args, client):
+    store = _learning_store(client, args)
+    line_id = _str_arg(args, "line_id", required=True)
+    body = {"store": store["store_id"]}
+    for key in (
+        "current_concept_id",
+        "current_domain_id",
+        "status",
+        "last_active_at",
+        "session_id",
+        "workspace_id",
+    ):
+        value = _str_arg(args, key)
+        if value:
+            body[key] = value
+    position = _learning_dict_arg(args, "current_position")
+    if position is not None:
+        body["current_position"] = position
+    expected_rev = _int_arg(args, "expected_rev", minimum=0)
+    if expected_rev is not None:
+        body["expected_rev"] = expected_rev
+    data = client.request(
+        "PUT",
+        "/learning/lines/%s" % urlparse.quote(line_id, safe=""),
+        query={"store": store["store_id"]},
+        body=body,
+    )
+    return _learning_payload(data, store)
+
+
+def tool_kb_learning_bind_session(args, client):
+    store = _learning_store(client, args)
+    line_id = _str_arg(args, "line_id", required=True)
+    body = {
+        "store": store["store_id"],
+        "session_id": _str_arg(args, "session_id", required=True),
+    }
+    workspace_id = _str_arg(args, "workspace_id")
+    if workspace_id:
+        body["workspace_id"] = workspace_id
+    data = client.request(
+        "POST",
+        "/learning/lines/%s/bind" % urlparse.quote(line_id, safe=""),
+        query={"store": store["store_id"]},
+        body=body,
+    )
+    return _learning_payload(data, store)
+
+
+def tool_kb_learning_import_legacy(args, client):
+    store = _learning_store(client, args)
+    domain_id = _str_arg(args, "domain_id", required=True)
+    line = args.get("line")
+    items = args.get("items")
+    line_id = _str_arg(args, "line_id")
+    if line is not None and not isinstance(line, dict):
+        raise ToolError("bad_request", "参数 line 必须是对象")
+    if line is None and items is None and line_id:
+        # 只读旧学习线详情，不 PATCH 旧 line
+        try:
+            line = client.request(
+                "GET",
+                "/lines/%s" % urlparse.quote(line_id, safe=""),
+                query={"store": store["store_id"]},
+            )
+        except ToolError as exc:
+            raise ToolError(exc.code, "读取旧学习线失败：%s" % exc.message)
+    if line is None and items is None:
+        raise ToolError("bad_request", "必须提供 line、items 或 line_id 之一")
+    body = {"store": store["store_id"], "domain_id": domain_id}
+    if line is not None:
+        body["line"] = line
+    if items is not None:
+        if not isinstance(items, list):
+            raise ToolError("bad_request", "参数 items 必须是数组")
+        body["items"] = items
+        field = _str_arg(args, "field")
+        if field:
+            body["field"] = field
+        if line_id:
+            body["line_id"] = line_id
+        if "mastered" in args:
+            body["mastered"] = _bool_arg(args, "mastered")
+    collection = _str_arg(args, "collection")
+    if collection:
+        body["collection"] = collection
+    data = client.request(
+        "POST",
+        "/learning/legacy/import",
+        query={"store": store["store_id"]},
+        body=body,
+    )
+    return _learning_payload(data, store)
+
+
 def _batch_url(batch_id, suffix=""):
     base = "/ocr/batches/%s" % urlparse.quote(str(batch_id), safe="")
     return base + suffix
@@ -2473,6 +3587,25 @@ TOOL_HANDLERS = {
     "kb_session_log": tool_kb_session_log,
     "kb_progress_update": tool_kb_progress_update,
     "kb_line_create": tool_kb_line_create,
+    # 学习图谱 / 训练事件：只读写 store 根级 learning.sqlite，不创建正式笔记。
+    "kb_learning_domains": tool_kb_learning_domains,
+    "kb_learning_upsert_domain": tool_kb_learning_upsert_domain,
+    "kb_learning_concepts": tool_kb_learning_concepts,
+    "kb_learning_upsert_concept": tool_kb_learning_upsert_concept,
+    "kb_learning_concept_domain": tool_kb_learning_concept_domain,
+    "kb_learning_link": tool_kb_learning_link,
+    "kb_learning_policy_create": tool_kb_learning_policy_create,
+    "kb_learning_progress": tool_kb_learning_progress,
+    "kb_learning_domain_progress": tool_kb_learning_domain_progress,
+    "kb_learning_graph": tool_kb_learning_graph,
+    "kb_learning_resume": tool_kb_learning_resume,
+    "kb_learning_record": tool_kb_learning_record,
+    "kb_learning_revert": tool_kb_learning_revert,
+    "kb_learning_events": tool_kb_learning_events,
+    "kb_learning_line_state": tool_kb_learning_line_state,
+    "kb_learning_update_line_state": tool_kb_learning_update_line_state,
+    "kb_learning_bind_session": tool_kb_learning_bind_session,
+    "kb_learning_import_legacy": tool_kb_learning_import_legacy,
     "kb_ocr_batch_info": tool_kb_ocr_batch_info,
     "kb_ocr_sample": tool_kb_ocr_sample,
     "kb_ocr_stage1_done": tool_kb_ocr_stage1_done,
@@ -2520,6 +3653,24 @@ SOURCES_PROP = {
     "items": {"type": "string"},
     "description": "引用列表，格式如 \"C011#p49\"；引用必须可复核，不得编造",
 }
+SESSION_ID_PROP = {
+    "type": "string",
+    "maxLength": 200,
+    "description": (
+        "会话 id：传入后草稿会进入该会话的待确认收件箱，用户可在 UI 里确认落库；"
+        "不传时仍返回草稿回执，但不入队（UI 无法绑定确认）。"
+    ),
+}
+MESSAGE_ID_PROP = {
+    "type": "string",
+    "maxLength": 200,
+    "description": "可选：消息 id，仅写入草稿便于 UI 溯源；不传则返回空字符串",
+}
+DEDUPE_KEY_PROP = {
+    "type": "string",
+    "maxLength": 128,
+    "description": "可选幂等键；不传时按草稿内容派生，同一份提案得到同一个 key",
+}
 
 
 def _schema(properties, required=None):
@@ -2550,7 +3701,11 @@ TOOLS = [
                 "all_collections": {
                     "type": "boolean",
                     "default": False,
-                    "description": "为 true 时在该 store 的全部 collection 中检索并合并结果（k 为总数）",
+                    "description": (
+                        "为 true 时在该 store 的全部 collection 中并行检索，"
+                        "按库内名次 RRF 融合（不混用各库局部 rerank 分数），k 为总数；"
+                        "响应带 collections/section_status，单库失败或空库不会污染其它库。"
+                    ),
                 },
                 "target": {
                     "type": "string",
@@ -2598,10 +3753,13 @@ TOOLS = [
         "name": "kb_get",
         "description": (
             "按 doc_id / slug / chunk_id（或 ck_ 稳定 uid）取回原文片段（可按页），返回 text 与 citation；"
-            "引用必须可复核，不得编造页码。"
+            "引用必须可复核，不得编造页码。store/collection 是检索范围：限定后不会去别的库取资料，"
+            "跨 collection 同名 slug/doc_id 会报 ambiguous_slug/ambiguous_doc_id。"
         ),
         "inputSchema": _schema(
             {
+                "store": STORE_PROP,
+                "collection": COLLECTION_PROP,
                 "doc_id": {"type": "string", "description": "资料 id；与 slug 二选一"},
                 "slug": {
                     "type": "string",
@@ -2761,8 +3919,10 @@ TOOLS = [
     {
         "name": "kb_note_create",
         "description": (
-            "新建全局笔记（concept/session/plan/speculation/answer）；笔记不属于任何资料库；"
-            "sources 引用写入正文且必须可复核。"
+            "为「新建全局笔记」（concept/session/plan/speculation/answer）生成待确认草稿；"
+            "不写入 daemon，只返回 status=draft、draft_id/draft_hash、payload、"
+            "requires_ui_confirmation=true、persisted=false；"
+            "只有用户在知识管家 UI 点击确认后才会落库。sources 引用必须可复核。"
         ),
         "inputSchema": _schema(
             {
@@ -2797,11 +3957,9 @@ TOOLS = [
                     ],
                     "description": "生命周期状态，默认 active",
                 },
-                "dedupe_key": {
-                    "type": "string",
-                    "maxLength": 128,
-                    "description": "幂等键（可选）：同一个 key 重复提交只保留一条笔记",
-                },
+                "dedupe_key": DEDUPE_KEY_PROP,
+                "session_id": SESSION_ID_PROP,
+                "message_id": MESSAGE_ID_PROP,
             },
             ["title", "body"],
         ),
@@ -2809,7 +3967,10 @@ TOOLS = [
     {
         "name": "kb_note_append",
         "description": (
-            "向已有笔记末尾追加内容，不覆盖原文；服务端用 base_rev 保护并发写入。"
+            "为「向已有笔记末尾追加内容」生成待确认草稿：只 GET 读取当前 body/rev 组提案，"
+            "绝不 PATCH /notes；返回 status=draft、draft_id/draft_hash、payload、"
+            "requires_ui_confirmation=true、persisted=false；"
+            "只有用户在知识管家 UI 点击确认后才会落库。"
         ),
         "inputSchema": _schema(
             {
@@ -2820,6 +3981,9 @@ TOOLS = [
                     "description": "追加的 Markdown，≤100KB",
                 },
                 "sources": SOURCES_PROP,
+                "dedupe_key": DEDUPE_KEY_PROP,
+                "session_id": SESSION_ID_PROP,
+                "message_id": MESSAGE_ID_PROP,
             },
             ["note_id", "body"],
         ),
@@ -2827,8 +3991,10 @@ TOOLS = [
     {
         "name": "kb_note_patch",
         "description": (
-            "局部更新全局笔记（正文/标题/tags/type/sources/status 至少一项），"
-            "用 base_rev 保护并发写入。"
+            "为「局部更新全局笔记」（正文/标题/tags/type/sources/status 至少一项）生成待确认草稿："
+            "只 GET 读取当前 rev 组提案，绝不 PATCH /notes；返回 status=draft、"
+            "draft_id/draft_hash、payload、requires_ui_confirmation=true、persisted=false；"
+            "只有用户在知识管家 UI 点击确认后才会落库。"
         ),
         "inputSchema": _schema(
             {
@@ -2863,13 +4029,21 @@ TOOLS = [
                     "type": "integer",
                     "description": "并发保护；省略时读取当前 rev",
                 },
+                "dedupe_key": DEDUPE_KEY_PROP,
+                "session_id": SESSION_ID_PROP,
+                "message_id": MESSAGE_ID_PROP,
             },
             ["note_id"],
         ),
     },
     {
         "name": "kb_note_delete",
-        "description": "删除全局笔记（md 移入回收站，可 restore）。",
+        "description": (
+            "为「删除全局笔记」（md 移入回收站，可 restore）生成待确认草稿："
+            "只 GET 读取 slug/rev 组提案，绝不 DELETE /notes；返回 status=draft、"
+            "draft_id/draft_hash、payload、requires_ui_confirmation=true、persisted=false；"
+            "只有用户在知识管家 UI 点击确认后才会落库。"
+        ),
         "inputSchema": _schema(
             {
                 "note_id": {"type": "string", "description": "目标笔记 id"},
@@ -2877,6 +4051,9 @@ TOOLS = [
                     "type": "integer",
                     "description": "并发保护；省略时不校验 rev",
                 },
+                "dedupe_key": DEDUPE_KEY_PROP,
+                "session_id": SESSION_ID_PROP,
+                "message_id": MESSAGE_ID_PROP,
             },
             ["note_id"],
         ),
@@ -2917,7 +4094,12 @@ TOOLS = [
     },
     {
         "name": "kb_capture",
-        "description": "把一次问答整理成全局 type=answer 笔记，正文包含问题、回答、引用与生成时间。",
+        "description": (
+            "为「把一次问答整理成全局 type=answer 笔记」生成待确认草稿（正文含问题、回答、"
+            "引用与生成时间）；不写入 daemon，只返回 status=draft、draft_id/draft_hash、"
+            "payload、requires_ui_confirmation=true、persisted=false；"
+            "只有用户在知识管家 UI 点击确认后才会落库。"
+        ),
         "inputSchema": _schema(
             {
                 "query": {"type": "string", "description": "用户的问题", "minLength": 1},
@@ -2937,13 +4119,21 @@ TOOLS = [
                     "maxLength": 200,
                     "description": "笔记标题；省略时用问题首行",
                 },
+                "dedupe_key": DEDUPE_KEY_PROP,
+                "session_id": SESSION_ID_PROP,
+                "message_id": MESSAGE_ID_PROP,
             },
             ["query", "answer"],
         ),
     },
     {
         "name": "kb_session_log",
-        "description": "记录一次学习会话笔记，并追加到对应学习线进度（先写笔记，再更新 sessions）。",
+        "description": (
+            "为「学习会话笔记 + 学习线进度更新」生成待确认草稿：payload.note 是拟议笔记，"
+            "payload.progress 是拟议进度；不 POST /notes、不 PATCH /lines，"
+            "返回 status=draft、draft_id/draft_hash、requires_ui_confirmation=true、"
+            "persisted=false、progress_updated=false；只有用户在知识管家 UI 点击确认后才会落库。"
+        ),
         "inputSchema": _schema(
             {
                 "store": STORE_PROP,
@@ -2969,6 +4159,9 @@ TOOLS = [
                     "type": "string",
                     "description": "会话日期 YYYY-MM-DD，默认今天",
                 },
+                "dedupe_key": DEDUPE_KEY_PROP,
+                "session_id": SESSION_ID_PROP,
+                "message_id": MESSAGE_ID_PROP,
             },
             ["collection", "line", "summary"],
         ),
@@ -3079,6 +4272,413 @@ TOOLS = [
                 },
             },
             ["collection", "title"],
+        ),
+    },
+    {
+        "name": "kb_learning_domains",
+        "description": "列出 store 的学习领域；只读 learning.sqlite，不返回笔记或检索索引。",
+        "inputSchema": _schema({"store": STORE_PROP}),
+    },
+    {
+        "name": "kb_learning_upsert_domain",
+        "description": (
+            "按 domain_id 或 slug 幂等创建/更新学习领域；同 ID 同内容返回 "
+            "idempotent=true，同 ID 改标题等字段返回 conflict。"
+        ),
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "title": {"type": "string", "minLength": 1, "description": "领域标题"},
+                "domain_id": {
+                    "type": "string",
+                    "description": "显式稳定 ID；省略时生成 dom_*",
+                },
+                "slug": {"type": "string", "description": "唯一 slug，默认取标题"},
+                "parent_id": {"type": "string", "description": "父领域 ID"},
+                "metadata": {"type": "object", "description": "自定义元数据"},
+            },
+            ["title"],
+        ),
+    },
+    {
+        "name": "kb_learning_concepts",
+        "description": "列出学习知识点；可按 domain_id 过滤，返回其领域成员关系。",
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "domain_id": {"type": "string", "description": "只列该领域下的知识点"},
+            }
+        ),
+    },
+    {
+        "name": "kb_learning_upsert_concept",
+        "description": (
+            "按 concept_id 或 slug 幂等创建/更新知识点；domain_ids 为领域成员关系。"
+            "只写学习库，不创建正式笔记。"
+        ),
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "title": {"type": "string", "minLength": 1, "description": "知识点标题"},
+                "concept_id": {
+                    "type": "string",
+                    "description": "显式稳定 ID；省略时生成 con_*",
+                },
+                "slug": {"type": "string", "description": "唯一 slug，默认取标题"},
+                "kind": {
+                    "type": "string",
+                    "description": "concept / pattern / gesture 等语义分类，默认 concept",
+                },
+                "domain_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "所属领域 ID 列表；共享 pattern 可传多个",
+                },
+                "metadata": {"type": "object", "description": "自定义元数据"},
+            },
+            ["title"],
+        ),
+    },
+    {
+        "name": "kb_learning_concept_domain",
+        "description": "把知识点加入领域（ConceptDomain 幂等 upsert），可指定 role。",
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "concept_id": {"type": "string", "description": "知识点 ID"},
+                "domain_id": {"type": "string", "description": "领域 ID"},
+                "role": {"type": "string", "description": "成员角色，默认 member"},
+            },
+            ["concept_id", "domain_id"],
+        ),
+    },
+    {
+        "name": "kb_learning_link",
+        "description": (
+            "幂等创建知识点关系（part_of/prerequisite/related/instantiates/"
+            "assesses/trains_with）；part_of 与 prerequisite 会拒绝自环和环。"
+        ),
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "source_concept_id": {"type": "string", "description": "起点知识点 ID"},
+                "target_concept_id": {"type": "string", "description": "终点知识点 ID"},
+                "relation": {
+                    "type": "string",
+                    "enum": list(LEARNING_RELATIONS),
+                    "description": "关系类型",
+                },
+                "edge_id": {
+                    "type": "string",
+                    "description": "显式稳定 ID；省略时生成 edge_*",
+                },
+                "metadata": {"type": "object", "description": "自定义元数据"},
+            },
+            ["source_concept_id", "target_concept_id", "relation"],
+        ),
+    },
+    {
+        "name": "kb_learning_policy_create",
+        "description": (
+            "幂等创建显式训练同步策略；只有策略命中的关系才产生 transfer。"
+            "related / part_of 不是同步关系，会被拒绝。"
+        ),
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "name": {"type": "string", "minLength": 1, "description": "策略名称"},
+                "target_scope_type": {
+                    "type": "string",
+                    "enum": list(LEARNING_SCOPES),
+                    "description": "迁移目标作用域",
+                },
+                "policy_id": {
+                    "type": "string",
+                    "description": "显式稳定 ID；省略时生成 pol_*",
+                },
+                "relation": {
+                    "type": "string",
+                    "enum": ["prerequisite", "instantiates", "assesses", "trains_with"],
+                    "description": "触发迁移的关系类型",
+                },
+                "source_domain_id": {"type": "string", "description": "源领域过滤"},
+                "target_domain_id": {"type": "string", "description": "目标领域"},
+                "target_line_id": {"type": "string", "description": "目标学习线"},
+                "weight": {
+                    "type": "number",
+                    "description": "迁移权重，默认 1.0",
+                },
+                "enabled": {
+                    "type": "boolean",
+                    "description": "是否启用，默认 true",
+                },
+                "metadata": {"type": "object", "description": "自定义元数据"},
+            },
+            ["name", "target_scope_type"],
+        ),
+    },
+    {
+        "name": "kb_learning_progress",
+        "description": (
+            "读取知识点进度（direct/transfer/effective）；省略 concept_id 时列出"
+            "按 domain_id/line_id 过滤的进度行。"
+        ),
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "concept_id": {"type": "string", "description": "知识点 ID"},
+                "scope_type": {
+                    "type": "string",
+                    "enum": list(LEARNING_SCOPES),
+                    "description": "读取的作用域；省略则按 concept 推导",
+                },
+                "domain_id": {"type": "string", "description": "领域 ID"},
+                "line_id": {"type": "string", "description": "学习线 ID（也接受 line）"},
+                "line": {"type": "string", "description": "学习线 ID 的别名"},
+            }
+        ),
+    },
+    {
+        "name": "kb_learning_domain_progress",
+        "description": "读取领域派生进度（成员 effective 分数聚合，is_derived=true）。",
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "domain_id": {"type": "string", "description": "领域 ID"},
+            },
+            ["domain_id"],
+        ),
+    },
+    {
+        "name": "kb_learning_graph",
+        "description": (
+            "读取概念图谱子图；可按 root_concept_id/domain_id 限定，depth 0-8、"
+            "max_nodes 1-1000，truncated 表示是否截断。"
+        ),
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "root_concept_id": {"type": "string", "description": "根知识点 ID"},
+                "domain_id": {"type": "string", "description": "限定领域 ID"},
+                "depth": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 8,
+                    "description": "深度，默认 1",
+                },
+                "max_nodes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000,
+                    "description": "节点上限，默认 200",
+                },
+                "direction": {
+                    "type": "string",
+                    "enum": ["out", "in", "both"],
+                    "description": "边方向，默认 both",
+                },
+                "relation_types": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": list(LEARNING_RELATIONS)},
+                    "description": "只保留这些关系类型",
+                },
+            }
+        ),
+    },
+    {
+        "name": "kb_learning_resume",
+        "description": (
+            "续学：按 line_id/line、session_id 或 workspace_id 解析当前位置、"
+            "进度、附近图谱与候选线；无匹配返回 not_found。"
+        ),
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "line_id": {"type": "string", "description": "学习线 ID"},
+                "line": {"type": "string", "description": "学习线 ID 的别名"},
+                "session_id": {"type": "string", "description": "会话 ID"},
+                "workspace_id": {"type": "string", "description": "工作区 ID"},
+            }
+        ),
+    },
+    {
+        "name": "kb_learning_record",
+        "description": (
+            "记录一次训练事件并原子更新进度；event_id 是幂等键。只改进度，"
+            "不创建正式笔记；显式 policy_ids 才产生跨域 transfer。"
+        ),
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "concept_id": {"type": "string", "description": "训练的知识点 ID"},
+                "delta": {
+                    "type": "number",
+                    "description": "本次增量（可正可负）",
+                },
+                "event_id": {
+                    "type": "string",
+                    "description": "幂等事件 ID；省略时生成 evt_*",
+                },
+                "scope_type": {
+                    "type": "string",
+                    "enum": list(LEARNING_SCOPES),
+                    "description": "作用域，默认 shared",
+                },
+                "domain_id": {"type": "string", "description": "domain 作用域 ID"},
+                "line_id": {"type": "string", "description": "line 作用域 ID"},
+                "kind": {"type": "string", "description": "事件类型，默认 practice"},
+                "session_id": {"type": "string", "description": "会话 ID"},
+                "workspace_id": {"type": "string", "description": "工作区 ID"},
+                "occurred_at": {
+                    "type": "string",
+                    "description": "事件发生时间（ISO-8601）；省略用当前时间",
+                },
+                "evidence": {
+                    "type": "object",
+                    "description": "显式实践证据，如 {drill, tempo, notes}",
+                },
+                "metadata": {"type": "object", "description": "自定义元数据"},
+                "policy_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "显式启用的同步策略 ID 列表",
+                },
+            },
+            ["concept_id", "delta"],
+        ),
+    },
+    {
+        "name": "kb_learning_revert",
+        "description": (
+            "撤销一条训练事件：生成补偿事件并回滚进度；只能撤销一层，"
+            "revert_event_id 是补偿事件幂等键。"
+        ),
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "event_id": {"type": "string", "description": "要撤销的训练事件 ID"},
+                "revert_event_id": {
+                    "type": "string",
+                    "description": "补偿事件 ID；省略时生成 evt_*",
+                },
+                "reason": {"type": "string", "description": "撤销原因"},
+            },
+            ["event_id"],
+        ),
+    },
+    {
+        "name": "kb_learning_events",
+        "description": "列出训练事件审计记录，可按 line_id/line 或 concept_id 过滤。",
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "line_id": {"type": "string", "description": "学习线 ID"},
+                "line": {"type": "string", "description": "学习线 ID 的别名"},
+                "concept_id": {"type": "string", "description": "知识点 ID"},
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "返回条数，默认 20",
+                },
+            }
+        ),
+    },
+    {
+        "name": "kb_learning_line_state",
+        "description": "读取学习线当前位置与 rev；不存在返回 not_found。",
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "line_id": {"type": "string", "description": "学习线 ID"},
+            },
+            ["line_id"],
+        ),
+    },
+    {
+        "name": "kb_learning_update_line_state",
+        "description": (
+            "更新学习线当前位置/状态；传 expected_rev 做 CAS，rev 不匹配返回 conflict。"
+        ),
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "line_id": {"type": "string", "description": "学习线 ID"},
+                "current_concept_id": {"type": "string", "description": "当前知识点"},
+                "current_domain_id": {"type": "string", "description": "当前领域"},
+                "current_position": {
+                    "type": "object",
+                    "description": "当前位置，如 {doc_id, slug, page, heading}",
+                },
+                "status": {
+                    "type": "string",
+                    "description": "学习线状态，如 active/paused/done",
+                },
+                "last_active_at": {
+                    "type": "string",
+                    "description": "最后活跃时间（ISO-8601）",
+                },
+                "expected_rev": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "CAS 期望 rev；省略则强制覆盖",
+                },
+                "session_id": {"type": "string", "description": "最近会话 ID"},
+                "workspace_id": {"type": "string", "description": "最近工作区 ID"},
+            },
+            ["line_id"],
+        ),
+    },
+    {
+        "name": "kb_learning_bind_session",
+        "description": "把会话绑定到学习线；同一会话重复绑定幂等。",
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "line_id": {"type": "string", "description": "学习线 ID"},
+                "session_id": {"type": "string", "description": "会话 ID"},
+                "workspace_id": {"type": "string", "description": "工作区 ID"},
+            },
+            ["line_id", "session_id"],
+        ),
+    },
+    {
+        "name": "kb_learning_import_legacy",
+        "description": (
+            "把旧学习线/条目迁移为学习领域映射；line、items、line_id 三选一。"
+            "迁移只写 learning_legacy_* 映射，不改旧学习线 JSON。"
+        ),
+        "inputSchema": _schema(
+            {
+                "store": STORE_PROP,
+                "domain_id": {"type": "string", "description": "承载迁移项的领域 ID"},
+                "line": {
+                    "type": "object",
+                    "description": "旧学习线详情对象（milestones/open/mastered 等）",
+                },
+                "items": {
+                    "type": "array",
+                    "items": {},
+                    "description": "旧条目数组；与 line 二选一",
+                },
+                "line_id": {
+                    "type": "string",
+                    "description": "旧学习线 ID；未传 line/items 时只读读取 /lines/{id}",
+                },
+                "field": {
+                    "type": "string",
+                    "description": "items 模式下取哪个字段，默认 topic",
+                },
+                "collection": {
+                    "type": "string",
+                    "description": "旧条目所属 collection（可选）",
+                },
+                "mastered": {
+                    "type": "boolean",
+                    "description": "items 模式下是否标记为已掌握",
+                },
+            },
+            ["domain_id"],
         ),
     },
     {
@@ -3489,6 +5089,10 @@ def handle_message(message, client: DaemonClient):
             return _rpc_error(msg_id, -32602, "未知工具：%s" % name)
         try:
             data = handler(arguments, client)
+            # 六个笔记写入口统一进收件箱：工具本身仍不写正式库；
+            # 入队失败不影响草稿回执，只把原因写回 queued/queue_note。
+            if name in DRAFT_WRITE_TOOLS and isinstance(data, dict):
+                data = _queue_draft(client, data)
             # MCP 文本直接给业务数据；错误统一走 {"error":{code,message}}
             text = json.dumps(data, ensure_ascii=False)
             return _rpc_result(msg_id, _tool_content(text))

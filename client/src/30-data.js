@@ -5540,7 +5540,1155 @@ var KBViews = (function () {
     );
   }
 
+  // ---------- 学习（真实 daemon /learning/* API） ----------
+  //
+  // 这里只做「取数 + 表单 + 调用真实接口」，图谱本身仍是 client/src/47-learning.js
+  // 的纯展示组件（KBLearning.Graph）。学习线与会话的绑定走 Host /learning/bind，
+  // 由 46-agent.js 的 DockBar 负责；主面板按 daemon 的 /learning/resume 续学。
+
+  var LEARNING_RELATION_OPTIONS = [
+    { value: 'prerequisite', label: '前置（prerequisite）' },
+    { value: 'part_of', label: '组成（part_of）' },
+    { value: 'instantiates', label: '实例化（instantiates）' },
+    { value: 'assesses', label: '测评（assesses）' },
+    { value: 'trains_with', label: '联合训练（trains_with）' },
+    { value: 'related', label: '相关（related）' }
+  ];
+
+  var LEARNING_KIND_OPTIONS = [
+    { value: 'concept', label: '概念' },
+    { value: 'skill', label: '技能' },
+    { value: 'pattern', label: '范式 / pattern' },
+    { value: 'work', label: '作品' }
+  ];
+
+  function learningStatusLabel(status) {
+    var map = (typeof KBLearning !== 'undefined' && KBLearning.STATUS) || {};
+    return map[status] || '未开始';
+  }
+
+  function learningChangeLabel(status) {
+    var map = (typeof KBLearning !== 'undefined' && KBLearning.CHANGE_STATUS) || {};
+    return map[status] || status || '待处理';
+  }
+
+  function learningErrorText(err) {
+    if (!err) return '未知错误';
+    if (err.code === 'network') return '连不上知识管家服务（offline），检查 daemon 后重试。';
+    return errText(err);
+  }
+
+  function Learning(props) {
+    var p = props || {};
+    var store = p.store || p.storeId || p.store_id;
+    var collection = p.collection || p.collectionId || p.collection_id || '';
+
+    var [activeLineId, setActiveLineId] = useState(null);
+    var [selectedDomainId, setSelectedDomainId] = useState(null);
+    var [tick, setTick] = useState(0);
+
+    var [domainTitle, setDomainTitle] = useState('');
+    var [domainSlug, setDomainSlug] = useState('');
+    var [conceptTitle, setConceptTitle] = useState('');
+    var [conceptKind, setConceptKind] = useState('concept');
+    var [edgeSource, setEdgeSource] = useState('');
+    var [edgeTarget, setEdgeTarget] = useState('');
+    var [edgeRelation, setEdgeRelation] = useState('prerequisite');
+    var [memberConceptId, setMemberConceptId] = useState('');
+
+    var [projectTitle, setProjectTitle] = useState('');
+    var [projectDomain, setProjectDomain] = useState('');
+    var [projectGoal, setProjectGoal] = useState('');
+
+    var [formBusy, setFormBusy] = useState(false);
+    var [formError, setFormError] = useState(null);
+
+    var [trainTargets, setTrainTargets] = useState([]);
+    var [trainDelta, setTrainDelta] = useState('0.1');
+    var [trainNote, setTrainNote] = useState('');
+    var [trainBusy, setTrainBusy] = useState(false);
+    var [trainError, setTrainError] = useState(null);
+    var [trainingResults, setTrainingResults] = useState([]);
+    var [undoing, setUndoing] = useState('');
+
+    function reload() {
+      setTick(function (n) {
+        return n + 1;
+      });
+    }
+
+    var load = KBUI.useAsync(
+      function () {
+        var failures = [];
+        function safe(promise, label, fallback) {
+          return promise.catch(function (err) {
+            failures.push({ label: label, error: err });
+            return fallback;
+          });
+        }
+        var resumeQs = KBApi.qs({ store: store, line_id: activeLineId || undefined });
+        return Promise.all([
+          safe(KBApi.req('GET', '/learning/domains' + KBApi.qs({ store: store })), '学习域', { domains: [] }),
+          safe(KBApi.req('GET', '/learning/concepts' + KBApi.qs({ store: store })), '知识点', { concepts: [] }),
+          safe(KBApi.req('GET', '/learning/resume' + resumeQs), '续学位置', { status: 'empty' }),
+          safe(KBApi.req('GET', '/learning/events' + KBApi.qs({ store: store, limit: 20 })), '最近事件', { events: [] }),
+          safe(KBApi.req('GET', '/learning/graph' + KBApi.qs({ store: store, max_nodes: 500 })), '图谱进度', {
+            nodes: [],
+            edges: [],
+            domain_progress: []
+          })
+        ]).then(function (rows) {
+          var resume = rows[2] && typeof rows[2] === 'object' ? rows[2] : { status: 'empty' };
+          var lineId = resume.line && resume.line.line_id ? resume.line.line_id : '';
+          var legacy = Promise.resolve(null);
+          if (lineId && collection) {
+            legacy = KBApi.req('GET', '/lines/' + enc(lineId) + KBApi.qs({ store: store, collection: collection })).catch(
+              function () {
+                return null;
+              }
+            );
+          }
+          return legacy.then(function (lineDetail) {
+            return {
+              domains: Array.isArray(rows[0] && rows[0].domains) ? rows[0].domains : [],
+              concepts: Array.isArray(rows[1] && rows[1].concepts) ? rows[1].concepts : [],
+              resume: resume,
+              events: Array.isArray(rows[3] && rows[3].events) ? rows[3].events : [],
+              progress: Array.isArray(rows[4] && rows[4].domain_progress) ? rows[4].domain_progress : [],
+              graph: rows[4],
+              lineDetail: lineDetail,
+              failures: failures
+            };
+          });
+        });
+      },
+      [store, collection, activeLineId, tick]
+    );
+
+    var data = load.data;
+    var domains = (data && data.domains) || [];
+    var concepts = (data && data.concepts) || [];
+    var events = (data && data.events) || [];
+    var progress = (data && data.progress) || [];
+    var resume = (data && data.resume) || { status: 'empty' };
+    var failures = (data && data.failures) || [];
+
+    useEffect(
+      function () {
+        if (!data) return;
+        var exists = false;
+        for (var i = 0; i < domains.length; i += 1) {
+          if (domains[i].domain_id === selectedDomainId) exists = true;
+        }
+        if (exists) return;
+        var wanted = resume.line && resume.line.current_domain_id ? resume.line.current_domain_id : '';
+        for (var j = 0; j < domains.length; j += 1) {
+          if (domains[j].domain_id === wanted) {
+            setSelectedDomainId(wanted);
+            return;
+          }
+        }
+        if (domains.length) setSelectedDomainId(domains[0].domain_id);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      },
+      [data]
+    );
+
+    useEffect(
+      function () {
+        if (!data) return;
+        var withMembers = domains
+          .filter(function (domain) {
+            return concepts.some(function (concept) {
+              return (concept.domains || []).some(function (item) {
+                return item && item.domain_id === domain.domain_id;
+              });
+            });
+          })
+          .map(function (domain) {
+            return domain.domain_id;
+          });
+        setTrainTargets(function (current) {
+          var kept = current.filter(function (id) {
+            return withMembers.indexOf(id) >= 0;
+          });
+          return kept.length ? kept : withMembers;
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      },
+      [data]
+    );
+
+    var progressById = useMemo(
+      function () {
+        var map = {};
+        progress.forEach(function (row) {
+          if (row && row.domain_id) map[row.domain_id] = row;
+        });
+        return map;
+      },
+      [data]
+    );
+
+    var graphDomains = useMemo(
+      function () {
+        if (typeof KBLearning === 'undefined' || !KBLearning.adaptDomains) return [];
+        return KBLearning.adaptDomains({ domains: domains, concepts: concepts, progress: progress, events: events });
+      },
+      [data]
+    );
+
+    var pattern = useMemo(
+      function () {
+        if (typeof KBLearning === 'undefined' || !KBLearning.adaptPattern) {
+          return { id: 'learning', title: '学习项目', description: '', meta: '' };
+        }
+        var title = data && data.lineDetail && data.lineDetail.title ? data.lineDetail.title : '';
+        return KBLearning.adaptPattern({
+          line: resume.line,
+          domains: graphDomains,
+          selectedDomainId: selectedDomainId,
+          title: title
+        });
+      },
+      [data, graphDomains, selectedDomainId]
+    );
+
+    var selectedDomain = useMemo(
+      function () {
+        for (var i = 0; i < domains.length; i += 1) {
+          if (domains[i].domain_id === selectedDomainId) return domains[i];
+        }
+        return null;
+      },
+      [data, selectedDomainId]
+    );
+
+    var memberConcepts = useMemo(
+      function () {
+        if (!selectedDomainId) return [];
+        return concepts.filter(function (concept) {
+          return (concept.domains || []).some(function (item) {
+            return item && item.domain_id === selectedDomainId;
+          });
+        });
+      },
+      [data, selectedDomainId]
+    );
+
+    var trainingData = useMemo(
+      function () {
+        if (!trainingResults.length || typeof KBLearning === 'undefined' || !KBLearning.adaptTraining) return null;
+        return KBLearning.adaptTraining('联合训练结果', trainingResults);
+      },
+      [trainingResults]
+    );
+
+    function scoreOf(domainId) {
+      var row = progressById[domainId];
+      return row ? row.derived_score : null;
+    }
+
+    function titleOf(domainId) {
+      for (var i = 0; i < domains.length; i += 1) {
+        if (domains[i].domain_id === domainId) return domains[i].title || domainId;
+      }
+      return domainId;
+    }
+
+    function membersOf(domainId) {
+      return concepts.filter(function (concept) {
+        return (concept.domains || []).some(function (item) {
+          return item && item.domain_id === domainId;
+        });
+      });
+    }
+
+    function withBusy(fn) {
+      setFormBusy(true);
+      setFormError(null);
+      return Promise.resolve()
+        .then(fn)
+        .then(function () {
+          setFormBusy(false);
+          reload();
+        })
+        .catch(function (err) {
+          setFormBusy(false);
+          setFormError(err);
+        });
+    }
+
+    function createDomain() {
+      var title = String(domainTitle || '').trim();
+      if (!title) {
+        setFormError({ code: 'bad_request', message: '学习域名称不能为空。' });
+        return;
+      }
+      var body = { title: title };
+      if (String(domainSlug || '').trim()) body.slug = String(domainSlug).trim();
+      withBusy(function () {
+        return KBApi.req('POST', '/learning/domains', body).then(function (created) {
+          setDomainTitle('');
+          setDomainSlug('');
+          if (created && created.domain_id) setSelectedDomainId(created.domain_id);
+          toast('ok', '已新建学习域：' + (created && created.title ? created.title : title));
+        });
+      });
+    }
+
+    function createConcept() {
+      var title = String(conceptTitle || '').trim();
+      if (!title) {
+        setFormError({ code: 'bad_request', message: '知识点名称不能为空。' });
+        return;
+      }
+      if (!selectedDomainId) {
+        setFormError({ code: 'bad_request', message: '先在左侧选择一个学习域。' });
+        return;
+      }
+      withBusy(function () {
+        return KBApi.req('POST', '/learning/concepts', {
+          title: title,
+          kind: conceptKind || 'concept',
+          domain_ids: [selectedDomainId]
+        }).then(function () {
+          setConceptTitle('');
+          toast('ok', '知识点已加入当前学习域');
+        });
+      });
+    }
+
+    function createEdge() {
+      if (!edgeSource || !edgeTarget) {
+        setFormError({ code: 'bad_request', message: '请选择关系的起点和终点知识点。' });
+        return;
+      }
+      if (edgeSource === edgeTarget) {
+        setFormError({ code: 'bad_request', message: '关系的起点和终点不能是同一个知识点。' });
+        return;
+      }
+      withBusy(function () {
+        return KBApi.req('POST', '/learning/edges', {
+          source_concept_id: edgeSource,
+          target_concept_id: edgeTarget,
+          relation: edgeRelation
+        }).then(function () {
+          toast('ok', '关系已写入：' + edgeRelation);
+        });
+      });
+    }
+
+    function addMember() {
+      if (!memberConceptId || !selectedDomainId) {
+        setFormError({ code: 'bad_request', message: '选择知识点和当前学习域。' });
+        return;
+      }
+      withBusy(function () {
+        return KBApi.req('POST', '/learning/concepts/' + enc(memberConceptId) + '/domains', {
+          domain_id: selectedDomainId
+        }).then(function () {
+          setMemberConceptId('');
+          toast('ok', '知识点已加入当前学习域');
+        });
+      });
+    }
+
+    function createProject() {
+      var title = String(projectTitle || '').trim();
+      if (!title) {
+        setFormError({ code: 'bad_request', message: '学习项目名称不能为空。' });
+        return;
+      }
+      if (!collection) {
+        setFormError({ code: 'bad_request', message: '面板还没有选择资料库，无法新建学习项目。' });
+        return;
+      }
+      var domainId = projectDomain || selectedDomainId || '';
+      if (!domainId) {
+        setFormError({ code: 'bad_request', message: '先新建一个学习域，再创建学习项目。' });
+        return;
+      }
+      withBusy(function () {
+        return KBApi.req('POST', '/collections/' + enc(collection) + '/lines', {
+          store: store,
+          title: title,
+          goal: String(projectGoal || ''),
+          status: 'active'
+        }).then(function (line) {
+          if (!line || !line.line_id) throw new Error('服务端没有返回学习线 ID');
+          var members = membersOf(domainId);
+          return KBApi.req('PUT', '/learning/lines/' + enc(line.line_id), {
+            status: 'active',
+            current_domain_id: domainId,
+            current_concept_id: members.length ? members[0].concept_id : undefined
+          }).then(function () {
+            setProjectTitle('');
+            setProjectGoal('');
+            setActiveLineId(line.line_id);
+            setSelectedDomainId(domainId);
+            toast('ok', '学习项目已创建：' + title);
+          });
+        });
+      });
+    }
+
+    function chooseLine(lineId) {
+      if (!lineId) return;
+      setActiveLineId(lineId);
+      setFormError(null);
+    }
+
+    function toggleTrainTarget(domainId) {
+      setTrainTargets(function (current) {
+        var at = current.indexOf(domainId);
+        if (at >= 0) {
+          return current.filter(function (id) {
+            return id !== domainId;
+          });
+        }
+        return current.concat([domainId]);
+      });
+    }
+
+    function runTraining() {
+      if (typeof KBLearning === 'undefined' || !KBLearning.statusFromScore) {
+        setTrainError({ code: 'bad_request', message: '图谱适配器不可用，无法训练。' });
+        return;
+      }
+      var value = Number(trainDelta);
+      if (!isFinite(value) || value === 0 || value < -1 || value > 1) {
+        setTrainError({ code: 'bad_request', message: '训练量必须在 [-1,1] 内且不为 0。' });
+        return;
+      }
+      var targets = trainTargets.filter(function (id) {
+        return membersOf(id).length > 0;
+      });
+      if (!targets.length) {
+        setTrainError({ code: 'bad_request', message: '至少勾选一个含知识点的学习域。' });
+        return;
+      }
+      var results = [];
+      setTrainBusy(true);
+      setTrainError(null);
+      setTrainingResults([]);
+      var chain = targets.reduce(function (promise, domainId) {
+        return promise.then(function () {
+          var members = membersOf(domainId);
+          var concept = members[0];
+          var before = scoreOf(domainId);
+          return KBApi.req('POST', '/learning/trainings', {
+            concept_id: concept.concept_id,
+            delta: value,
+            scope_type: 'domain',
+            domain_id: domainId,
+            line_id: resume.line && resume.line.line_id ? resume.line.line_id : undefined,
+            kind: 'practice',
+            evidence: {
+              source: 'learning-ui',
+              summary: String(trainNote || '').trim() || '联合训练：' + titleOf(domainId)
+            },
+            metadata: { ui: 'learning', domain_label: titleOf(domainId) }
+          }).then(
+            function (event) {
+              var effect = event && Array.isArray(event.effects) ? event.effects[0] || {} : {};
+              results.push({
+                domainId: domainId,
+                label: titleOf(domainId),
+                from: KBLearning.percent(before),
+                to: KBLearning.percent(effect.after_score),
+                status: 'applied',
+                eventId: event && event.event_id ? event.event_id : '',
+                message: '已写入事件 ' + (event && event.event_id ? event.event_id : '') + '（原子）',
+                evidence: (typeof KBLearning.evidenceFromRaw === 'function' ? KBLearning.evidenceFromRaw(event.evidence, event, 't') : [])
+              });
+            },
+            function (err) {
+              results.push({
+                domainId: domainId,
+                label: titleOf(domainId),
+                from: KBLearning.percent(before),
+                to: KBLearning.percent(before),
+                status: 'failed',
+                eventId: '',
+                message: learningErrorText(err),
+                evidence: []
+              });
+            }
+          );
+        });
+      }, Promise.resolve());
+      chain.then(function () {
+        setTrainingResults(results.slice());
+        setTrainBusy(false);
+        reload();
+      });
+    }
+
+    function undoChange(change) {
+      if (!change || !change.eventId) return;
+      setUndoing(change.eventId);
+      KBApi.req('POST', '/learning/trainings/' + enc(change.eventId) + '/revert', {
+        reason: 'learning-ui 撤销'
+      }).then(
+        function (event) {
+          setUndoing('');
+          setTrainingResults(function (current) {
+            return current.map(function (row) {
+              if (row.eventId !== change.eventId) return row;
+              return Object.assign({}, row, {
+                status: 'rolled_back',
+                message: '已撤销，补偿事件 ' + (event && event.event_id ? event.event_id : ''),
+                revertEventId: event && event.event_id ? event.event_id : ''
+              });
+            });
+          });
+          toast('ok', '已撤销：' + change.label);
+          reload();
+        },
+        function (err) {
+          setUndoing('');
+          setTrainError(err);
+        }
+      );
+    }
+
+    function resolveDocId(slug) {
+      if (!collection) return Promise.resolve('');
+      return KBApi.req('GET', '/collections/' + enc(collection) + '/docs' + KBApi.qs({ store: store })).then(
+        function (res) {
+          var docs = Array.isArray(res && res.docs) ? res.docs : [];
+          for (var i = 0; i < docs.length; i += 1) {
+            if (String(docs[i].slug || '') === String(slug)) return docs[i].doc_id || docs[i].id || '';
+          }
+          return '';
+        }
+      );
+    }
+
+    function openEvidence(evidence) {
+      if (!evidence) return;
+      if (evidence.kind === 'note' && evidence.noteId) {
+        openNoteNav(p, evidence.noteId);
+        return;
+      }
+      if (evidence.docId || evidence.slug) {
+        var open = function (docId) {
+          if (!docId) {
+            toast('warn', '找不到资料 ' + (evidence.slug || ''));
+            return;
+          }
+          if (typeof KBReader !== 'undefined' && KBReader && typeof KBReader.open === 'function') {
+            KBReader.open({
+              docId: docId,
+              page: evidence.bookPage ? Number(evidence.bookPage) : undefined,
+              pdfPage: evidence.pdfPage ? Number(evidence.pdfPage) : undefined,
+              title: evidence.title || evidence.label
+            });
+          }
+        };
+        if (evidence.docId) open(evidence.docId);
+        else resolveDocId(evidence.slug).then(open);
+        return;
+      }
+      toast('info', evidence.label || '这条证据没有可跳转的目标');
+    }
+
+    function evidenceButtons(list) {
+      var rows = Array.isArray(list) ? list : [];
+      if (!rows.length) return null;
+      return h(
+        'div',
+        { className: 'kb-learning-evidence-links' },
+        rows.slice(0, 6).map(function (evidence, i) {
+          return h(
+            'button',
+            {
+              key: 'ev-' + i,
+              type: 'button',
+              className: 'kb-learning-evidence-link',
+              onClick: function () {
+                openEvidence(evidence);
+              },
+              title: evidence.detail || ''
+            },
+            (evidence.kind === 'note' ? '笔记 · ' : evidence.kind === 'pdf' ? 'PDF · ' : '证据 · ') +
+              (evidence.label || evidence.id || '')
+          );
+        })
+      );
+    }
+
+    function renderResume() {
+      var line = resume.line || null;
+      var candidates = Array.isArray(resume.candidates) ? resume.candidates : [];
+      var body = [];
+      if (line && line.line_id) {
+        var lineTitle = data && data.lineDetail && data.lineDetail.title ? data.lineDetail.title : '';
+        body.push(
+          h(
+            'div',
+            { className: 'kb-learning-resume-current' },
+            h('strong', null, lineTitle || '学习线 ' + line.line_id),
+            h('span', { className: 'kb-mono' }, line.line_id),
+            h('span', null, '状态：' + (line.status || 'active')),
+            resume.current_domain
+              ? h('span', null, '当前域：' + (resume.current_domain.title || resume.current_domain.domain_id || ''))
+              : null,
+            resume.current_concept
+              ? h('span', null, '当前知识点：' + (resume.current_concept.title || resume.current_concept.concept_id || ''))
+              : null,
+            h(
+              KBUI.Btn,
+              {
+                size: 'sm',
+                kind: 'ghost',
+                onClick: function () {
+                  setActiveLineId(null);
+                }
+              },
+              '回到默认续学'
+            )
+          )
+        );
+      }
+      if (resume.status === 'ambiguous') {
+        body.push(
+          h('p', { className: 'kb-learning-hint' }, '有多条活跃学习线，必须明确选择一条；平台不会替你挑。'),
+          h(
+            'div',
+            { className: 'kb-learning-candidates' },
+            candidates.map(function (candidate, i) {
+              var id = candidate.line_id || (candidate.line && candidate.line.line_id) || '';
+              return h(
+                'button',
+                {
+                  key: 'cand-' + i,
+                  type: 'button',
+                  className: 'kb-learning-candidate' + (id === activeLineId ? ' is-active' : ''),
+                  onClick: function () {
+                    chooseLine(id);
+                  }
+                },
+                h('strong', null, id || '未知学习线'),
+                h('span', null, '状态：' + ((candidate.status || (candidate.line && candidate.line.status)) || 'active'))
+              );
+            })
+          )
+        );
+      }
+      if (resume.status === 'empty' || (!line && !candidates.length)) {
+        body.push(
+          h('p', { className: 'kb-learning-hint' }, '还没有可续学的学习线。新建一个学习项目，或直接创建学习域。'),
+          h(
+            'div',
+            { className: 'kb-learning-inline-form' },
+            KBUI.Input
+              ? h(KBUI.Input, {
+                  value: projectTitle,
+                  onChange: function (value) {
+                    setProjectTitle(value);
+                  },
+                  placeholder: '学习项目名称，例如：Partimento 入门'
+                })
+              : null,
+            h(KBUI.Select, {
+              value: projectDomain || selectedDomainId || '',
+              options: domains.map(function (domain) {
+                return { value: domain.domain_id, label: domain.title || domain.domain_id };
+              }),
+              onChange: function (value) {
+                setProjectDomain(value);
+              },
+              placeholder: '初始学习域'
+            }),
+            KBUI.Input
+              ? h(KBUI.Input, {
+                  value: projectGoal,
+                  onChange: function (value) {
+                    setProjectGoal(value);
+                  },
+                  placeholder: '学习目标（可选）'
+                })
+              : null,
+            h(
+              KBUI.Btn,
+              {
+                kind: 'primary',
+                loading: formBusy,
+                disabled: !collection,
+                onClick: createProject,
+                title: collection ? '' : '面板还没有选择资料库'
+              },
+              '新建学习项目'
+            )
+          )
+        );
+      }
+      if (!body.length) {
+        body.push(h('p', { className: 'kb-learning-hint' }, '续学状态：' + (resume.status || 'unknown')));
+      }
+      return h(
+        'section',
+        { className: 'kb-learning-project', 'data-resume-status': resume.status || 'empty' },
+        h('h3', null, '学习项目 / 续学'),
+        body,
+        evidenceButtons(
+          (resume.recent_events || []).reduce(function (all, event) {
+            return all.concat(typeof KBLearning !== 'undefined' ? KBLearning.evidenceFromRaw(event.evidence, event, 'r') : []);
+          }, [])
+        )
+      );
+    }
+
+    function renderDomainsPanel() {
+      return h(
+        'section',
+        { className: 'kb-learning-domains' },
+        h('h3', null, '学习域'),
+        domains.length
+          ? h(
+              'div',
+              { className: 'kb-learning-domain-grid' },
+              domains.map(function (domain) {
+                var row = progressById[domain.domain_id];
+                var members = membersOf(domain.domain_id);
+                return h(
+                  'button',
+                  {
+                    key: domain.domain_id,
+                    type: 'button',
+                    className:
+                      'kb-learning-domain-card' + (domain.domain_id === selectedDomainId ? ' is-active' : ''),
+                    'data-domain-id': domain.domain_id,
+                    onClick: function () {
+                      setSelectedDomainId(domain.domain_id);
+                    }
+                  },
+                  h('strong', null, domain.title || domain.domain_id),
+                  h('span', { className: 'kb-learning-domain-meta' }, (members.length ? members.length : 0) + ' 个知识点'),
+                  h(
+                    'span',
+                    { className: 'kb-learning-domain-meta' },
+                    row ? '派生进度 ' + KBLearning.percent(row.derived_score) : '暂无派生进度'
+                  )
+                );
+              })
+            )
+          : h(KBUI.Empty, {
+              icon: 'book',
+              title: '还没有学习域',
+              desc: '先创建学习域，再往里添加知识点、建关系和联合训练。'
+            }),
+        h(
+          'div',
+          { className: 'kb-learning-inline-form' },
+          h(KBUI.Input, {
+            value: domainTitle,
+            onChange: function (value) {
+              setDomainTitle(value);
+            },
+            placeholder: '新学习域名称'
+          }),
+          h(KBUI.Input, {
+            value: domainSlug,
+            onChange: function (value) {
+              setDomainSlug(value);
+            },
+            placeholder: 'slug（可选）'
+          }),
+          h(KBUI.Btn, { kind: 'primary', loading: formBusy, onClick: createDomain }, '新建学习域')
+        ),
+        formError ? h('div', { className: 'kb-learning-banner kb-learning-banner-error', role: 'alert' }, learningErrorText(formError)) : null
+      );
+    }
+
+    function renderGraph() {
+      if (typeof KBLearning === 'undefined' || !KBLearning.Graph) {
+        return h(KBUI.ErrorBox, { error: { code: 'internal', message: '图谱组件未打进构建（47-learning.js）' } });
+      }
+      return h(
+        'section',
+        { className: 'kb-learning-graph-section' },
+        h(KBLearning.Graph, {
+          data: { pattern: pattern, domains: graphDomains },
+          title: '域学习图谱',
+          subtitle: '节点是学习域，边来自当前 pattern；点击节点查看证据，点证据打开笔记或 PDF。',
+          maxVisibleDomains: 6,
+          onSelectDomain: function (domain) {
+            if (domain && domain.id) setSelectedDomainId(domain.id);
+          },
+          onOpenNote: function (noteId) {
+            openNoteNav(p, noteId);
+          },
+          onOpenCitation: function (evidence) {
+            openEvidence(evidence);
+          },
+          onOpenPdf: function (evidence) {
+            openEvidence(evidence);
+          },
+          onOpenEvidence: function (evidence) {
+            openEvidence(evidence);
+          }
+        }),
+        trainingData
+          ? h(KBLearning.Graph, {
+              data: { pattern: pattern, domains: graphDomains, training: trainingData },
+              title: '最近一次联合训练',
+              defaultExpanded: false,
+              onOpenNote: function (noteId) {
+                openNoteNav(p, noteId);
+              },
+              onOpenPdf: function (evidence) {
+                openEvidence(evidence);
+              },
+              onOpenCitation: function (evidence) {
+                openEvidence(evidence);
+              },
+              onOpenEvidence: function (evidence) {
+                openEvidence(evidence);
+              }
+            })
+          : null
+      );
+    }
+
+    function renderConcepts() {
+      if (!selectedDomain) {
+        return h(KBUI.Empty, { icon: 'book', title: '先选择一个学习域' });
+      }
+      var allForMember = concepts.filter(function (concept) {
+        return !(concept.domains || []).some(function (item) {
+          return item && item.domain_id === selectedDomainId;
+        });
+      });
+      var conceptOptions = concepts.map(function (concept) {
+        return { value: concept.concept_id, label: concept.title || concept.concept_id };
+      });
+      return h(
+        'section',
+        { className: 'kb-learning-concepts' },
+        h('h3', null, '域内容 · ' + (selectedDomain.title || selectedDomain.domain_id)),
+        memberConcepts.length
+          ? h(
+              'ul',
+              { className: 'kb-learning-concept-list' },
+              memberConcepts.map(function (concept) {
+                return h(
+                  'li',
+                  { key: concept.concept_id, 'data-concept-id': concept.concept_id },
+                  h('strong', null, concept.title || concept.concept_id),
+                  h('span', { className: 'kb-learning-concept-kind' }, concept.kind || 'concept'),
+                  evidenceButtons(
+                    typeof KBLearning !== 'undefined'
+                      ? KBLearning.adaptDomain(selectedDomain, {
+                          progress: progressById[selectedDomainId],
+                          concepts: [concept],
+                          events: []
+                        }).evidence
+                      : []
+                  )
+                );
+              })
+            )
+          : h('p', { className: 'kb-learning-hint' }, '当前学习域还没有知识点。'),
+        h(
+          'div',
+          { className: 'kb-learning-forms' },
+          h(
+            'div',
+            { className: 'kb-learning-form' },
+            h('h4', null, '新建知识点'),
+            h(KBUI.Input, {
+              value: conceptTitle,
+              onChange: function (value) {
+                setConceptTitle(value);
+              },
+              placeholder: '知识点名称'
+            }),
+            h(KBUI.Select, {
+              value: conceptKind,
+              options: LEARNING_KIND_OPTIONS,
+              onChange: function (value) {
+                setConceptKind(value);
+              }
+            }),
+            h(KBUI.Btn, { kind: 'primary', loading: formBusy, onClick: createConcept }, '加入当前域')
+          ),
+          h(
+            'div',
+            { className: 'kb-learning-form' },
+            h('h4', null, '编辑关系'),
+            h(KBUI.Select, {
+              value: edgeSource,
+              options: conceptOptions,
+              onChange: function (value) {
+                setEdgeSource(value);
+              },
+              placeholder: '起点知识点'
+            }),
+            h(KBUI.Select, {
+              value: edgeTarget,
+              options: conceptOptions,
+              onChange: function (value) {
+                setEdgeTarget(value);
+              },
+              placeholder: '终点知识点'
+            }),
+            h(KBUI.Select, {
+              value: edgeRelation,
+              options: LEARNING_RELATION_OPTIONS,
+              onChange: function (value) {
+                setEdgeRelation(value);
+              }
+            }),
+            h(KBUI.Btn, { loading: formBusy, onClick: createEdge }, '写入关系')
+          ),
+          h(
+            'div',
+            { className: 'kb-learning-form' },
+            h('h4', null, '把已有知识点加入当前域'),
+            h(KBUI.Select, {
+              value: memberConceptId,
+              options: allForMember.map(function (concept) {
+                return { value: concept.concept_id, label: concept.title || concept.concept_id };
+              }),
+              onChange: function (value) {
+                setMemberConceptId(value);
+              },
+              placeholder: allForMember.length ? '选择知识点' : '没有可加入的知识点'
+            }),
+            h(KBUI.Btn, { loading: formBusy, disabled: !allForMember.length, onClick: addMember }, '加入当前域')
+          )
+        )
+      );
+    }
+
+    function renderTraining() {
+      return h(
+        'section',
+        { className: 'kb-learning-training-form', 'data-training-status': trainingData ? trainingData.status : '' },
+        h('h3', null, '联合训练'),
+        h(
+          'p',
+          { className: 'kb-learning-hint' },
+          '勾选多个学习域后逐域写入原子训练事件；每个域要么成功、要么失败，失败不改进度。'
+        ),
+        h(
+          'div',
+          { className: 'kb-learning-targets' },
+          domains.map(function (domain) {
+            var count = membersOf(domain.domain_id).length;
+            return h(
+              'label',
+              {
+                key: 'target-' + domain.domain_id,
+                className: 'kb-learning-target' + (count ? '' : ' is-disabled'),
+                'data-train-target': domain.domain_id
+              },
+              h('input', {
+                type: 'checkbox',
+                checked: trainTargets.indexOf(domain.domain_id) >= 0,
+                disabled: !count,
+                onChange: function () {
+                  toggleTrainTarget(domain.domain_id);
+                }
+              }),
+              h('span', null, (domain.title || domain.domain_id) + ' · ' + count + ' 个知识点')
+            );
+          })
+        ),
+        h(
+          'div',
+          { className: 'kb-learning-inline-form' },
+          h('input', {
+            className: 'kb-input',
+            type: 'number',
+            step: '0.05',
+            min: '-1',
+            max: '1',
+            value: trainDelta,
+            'aria-label': '训练量',
+            onChange: function (event) {
+              setTrainDelta(event.target.value);
+            }
+          }),
+          h(KBUI.Input, {
+            value: trainNote,
+            onChange: function (value) {
+              setTrainNote(value);
+            },
+            placeholder: '证据说明（写进每个事件）'
+          }),
+          h(
+            KBUI.Btn,
+            { kind: 'primary', loading: trainBusy, disabled: trainBusy, onClick: runTraining },
+            '运行联合训练'
+          )
+        ),
+        trainError
+          ? h('div', { className: 'kb-learning-banner kb-learning-banner-error', role: 'alert' }, learningErrorText(trainError))
+          : null,
+        trainingResults.length
+          ? h(
+              'div',
+              { className: 'kb-learning-training-results' },
+              h('h4', null, '逐域结果'),
+              trainingResults.map(function (change, i) {
+                return h(
+                  'div',
+                  {
+                    key: 'change-' + i,
+                    className: 'kb-learning-change',
+                    'data-change-domain': change.domainId,
+                    'data-change-status': change.status
+                  },
+                  h('strong', null, change.label),
+                  h('span', { className: 'kb-learning-change-status' }, learningChangeLabel(change.status)),
+                  h('span', null, (change.from || '—') + ' → ' + (change.to || '—')),
+                  change.eventId
+                    ? h('code', { className: 'kb-learning-event-id' }, change.eventId)
+                    : h('span', { className: 'kb-learning-hint' }, '无事件 ID（未写入）'),
+                  h('span', { className: 'kb-learning-hint' }, change.message || ''),
+                  change.status === 'applied' && change.eventId
+                    ? h(
+                        KBUI.Btn,
+                        {
+                          size: 'sm',
+                          loading: undoing === change.eventId,
+                          onClick: function () {
+                            undoChange(change);
+                          }
+                        },
+                        '撤销'
+                      )
+                    : null,
+                  evidenceButtons(change.evidence)
+                );
+              })
+            )
+          : null
+      );
+    }
+
+    function renderEvents() {
+      if (!events.length) return null;
+      return h(
+        'section',
+        { className: 'kb-learning-events' },
+        h('h3', null, '最近训练事件'),
+        h(
+          'ul',
+          { className: 'kb-learning-event-list' },
+          events.slice(0, 12).map(function (event) {
+            var row = typeof KBLearning !== 'undefined' ? KBLearning.adaptEvent(event) : { id: event.event_id, kind: event.kind };
+            var evidence = typeof KBLearning !== 'undefined' ? KBLearning.evidenceFromRaw(event.evidence, event, 'e') : [];
+            return h(
+              'li',
+              { key: row.id || 'event', 'data-event-id': row.id, className: 'kb-learning-event' },
+              h('code', null, row.id || '—'),
+              h('span', null, row.kind || ''),
+              h('span', null, lessonTimestamp(row.occurredAt)),
+              row.reversedBy ? h('span', { className: 'kb-learning-badge' }, '已撤销') : null,
+              row.reverses ? h('span', { className: 'kb-learning-badge' }, '补偿事件') : null,
+              evidenceButtons(evidence)
+            );
+          })
+        )
+      );
+    }
+
+    function lessonTimestamp(value) {
+      if (!value) return '';
+      try {
+        return KBUI.fmtTime(value);
+      } catch (e) {
+        return String(value);
+      }
+    }
+
+    var head = h(
+      'div',
+      { className: 'kb-view-head' },
+      h('div', null, h('h2', null, '学习'), h('p', { className: 'kb-view-sub' }, '学习项目、领域图谱与跨域联合训练（真实 /learning API）')),
+      h(
+        'div',
+        { className: 'kb-view-actions' },
+        h(
+          KBUI.Btn,
+          {
+            size: 'sm',
+            kind: 'ghost',
+            icon: 'refresh',
+            onClick: reload
+          },
+          '刷新'
+        )
+      )
+    );
+
+    var banner = null;
+    if (failures.length) {
+      banner = h(
+        'div',
+        { className: 'kb-learning-banner kb-learning-banner-partial', role: 'status' },
+        '部分数据加载失败：' +
+          failures
+            .map(function (item) {
+              return item.label + '（' + learningErrorText(item.error) + '）';
+            })
+            .join('；') +
+          '。页面其余部分仍可用。'
+      );
+    }
+
+    if (load.loading && !data) {
+      return h('div', { className: 'kb-learning-view' }, head, h(KBUI.Loading, { text: '加载学习数据…' }));
+    }
+    if (load.error) {
+      return h(
+        'div',
+        { className: 'kb-learning-view' },
+        head,
+        h(KBUI.ErrorBox, { error: load.error, onRetry: reload }),
+        h(
+          'p',
+          { className: 'kb-learning-hint' },
+          load.error && load.error.code === 'network' ? '当前离线：daemon 不可达。' : '学习数据加载失败。'
+        )
+      );
+    }
+    if (!data || !domains.length) {
+      return h(
+        'div',
+        { className: 'kb-learning-view' },
+        head,
+        banner,
+        h(KBUI.Empty, {
+          icon: 'book',
+          title: '还没有学习域',
+          desc: '先创建一个学习域；也可以先建学习项目，再往里加知识点。'
+        }),
+        renderResume(),
+        renderDomainsPanel()
+      );
+    }
+
+    return h(
+      'div',
+      { className: 'kb-learning-view', 'data-store': store || '', 'data-collection': collection || '' },
+      head,
+      banner,
+      renderResume(),
+      renderDomainsPanel(),
+      renderGraph(),
+      renderConcepts(),
+      renderTraining(),
+      renderEvents()
+    );
+  }
+
   // useOcrBatches 也要导出：面板顶栏要能显示「批量 OCR 47%」的常驻入口，
   // 否则用户切到别的页就看不到后台跑到哪了。
-  return { Sources: Sources, Notes: Notes, Lines: Lines, Search: Search, OcrBatches: OcrBatches, useOcrBatches: useOcrBatches, Pending: Pending, PendingQueue: PendingQueue, usePending: usePending };
+  return { Sources: Sources, Notes: Notes, Lines: Lines, Search: Search, Learning: Learning, OcrBatches: OcrBatches, useOcrBatches: useOcrBatches, Pending: Pending, PendingQueue: PendingQueue, usePending: usePending };
 })();

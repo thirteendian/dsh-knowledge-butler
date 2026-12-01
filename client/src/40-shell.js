@@ -51,16 +51,33 @@ var KBShell = (function () { 'use strict';
     { key: 'sources', label: '资料', icon: 'doc' },
     { key: 'notes', label: '笔记', icon: 'note' },
     { key: 'lines', label: '学习线', icon: 'line' },
+    { key: 'learning', label: '学习', labelEn: 'Learning', icon: 'line' },
     { key: 'settings', label: '设置', icon: 'gear' }
   ];
 
-  var VIEW_LABEL = { Sources: '资料', Notes: '笔记', Lines: '学习线', Pending: '待处理', Search: '搜索' };
+  // 新增路由若还没有对应 i18n 键，按 <html lang> 给一个英文后备，避免 en 界面混进中文。
+  function navLabel(item) {
+    var fallback = item.label;
+    try {
+      var attr =
+        typeof document !== 'undefined' && document && document.documentElement
+          ? String(document.documentElement.getAttribute('lang') || '').toLowerCase()
+          : '';
+      if (attr.indexOf('en') === 0 && item.labelEn) fallback = item.labelEn;
+    } catch (err) {
+      /* 非浏览器环境保持中文 */
+    }
+    return t('nav.' + item.key, fallback);
+  }
+
+  var VIEW_LABEL = { Sources: '资料', Notes: '笔记', Lines: '学习线', Learning: '学习', Pending: '待处理', Search: '搜索' };
   var ROUTE_TITLE = {
     overview: '概览',
     pending: '待处理',
     sources: '资料',
     notes: '笔记',
     lines: '学习线',
+    learning: '学习',
     settings: '设置',
     search: '搜索'
   };
@@ -3227,7 +3244,7 @@ var KBShell = (function () { 'use strict';
         label: t('agent.tools.label', '把知识库挂给每个 agent'),
         hint: t(
           'agent.tools.hint',
-          '开启后，所有会话都能调用 kb_search / kb_get / kb_note_save / kb_jump 四个工具。'
+          '开启后，所有会话可调用 kb_search / kb_get / kb_jump / kb_note_save / kb_note_append / kb_note_patch 六个工具；笔记工具只生成草稿。'
         )
       },
       {
@@ -3240,10 +3257,10 @@ var KBShell = (function () { 'use strict';
       },
       {
         key: 'noteSuggest',
-        label: t('agent.noteSuggest.label', '允许 agent 主动存笔记'),
+        label: t('agent.noteSuggest.label', '允许 agent 提议保存笔记草稿'),
         hint: t(
           'agent.noteSuggest.hint',
-          '讨论出结论时，agent 可以把要点整理进知识库（正文带引用，不抄对话）。'
+          '讨论出结论时，agent 可以整理草稿并请你确认；只有你在 UI 点击「保存笔记」才会正式写入。'
         )
       },
       {
@@ -3869,6 +3886,8 @@ var KBShell = (function () { 'use strict';
             ? 'Notes'
             : route === 'lines'
               ? 'Lines'
+              : route === 'learning'
+                ? 'Learning'
               : route === 'pending'
                 ? 'Pending'
                 : null;
@@ -3902,12 +3921,12 @@ var KBShell = (function () { 'use strict';
             setRoute(item.key);
             setNavDrawer(false);
           },
-          title: t('nav.' + item.key, item.label),
-          'aria-label': t('nav.' + item.key, item.label),
+          title: navLabel(item),
+          'aria-label': navLabel(item),
           'aria-current': active ? 'page' : undefined
         },
         h(UI.Icon, { name: item.icon, size: 17 }),
-        h('span', { className: 'kb-nav-label' }, t('nav.' + item.key, item.label)),
+        h('span', { className: 'kb-nav-label' }, navLabel(item)),
         item.key === 'pending' && pendingCount > 0
           ? h(
               'span',

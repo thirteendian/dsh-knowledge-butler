@@ -157,6 +157,23 @@ function writeSessionLog() {
 
 writeSessionLog();
 
+// 跨库重名 slug 的会话：只有一轮、答案里带显式 slug，便于观察「先记一条 → 重扫变歧义 → 清旧」。
+const AMB_SID = 'ambiguous-session';
+function writeAmbiguousSession() {
+  const dir = path.join(process.env.KB_SESSIONS_DIR, '--jump-workspace--', AMB_SID);
+  fs.mkdirSync(dir, { recursive: true });
+  const events = [
+    { type: 'session', seq: 1, time: EVENT_TIME, data: {} },
+    assistantEvent(1, 2, 'msg-amb-1', '回到这一页：[[baragwanath_solfeggio_2020#124]]（PDF p.145）。')
+  ];
+  const buffer = Buffer.concat(
+    events.map((event) => zlib.zstdCompressSync(Buffer.from(`${JSON.stringify(event)}\n`)))
+  );
+  fs.writeFileSync(path.join(dir, 'session.v4.jsonl.zstd'), buffer);
+}
+
+writeAmbiguousSession();
+
 /* ------------------------------------------------------------ 假 daemon */
 
 const BASE_INFO = {
@@ -180,6 +197,16 @@ const BASE_INFO = {
     }
   ]
 };
+
+// 第二个库也放一本同名 slug 的书，用来验证「跨库重名不猜、直接报歧义」。
+// 默认关闭，只有相应用例开头才打开，避免影响前面「一份资料」的断言。
+let extraSlugCollection = false;
+
+function storeCollections() {
+  const list = [{ collection_id: 'C1', name: 'C1', docs: 1, notes: 0 }];
+  if (extraSlugCollection) list.push({ collection_id: 'C2', name: 'C2', docs: 1, notes: 0 });
+  return list;
+}
 
 function pdfInfo(url) {
   const page = Number(url.searchParams.get('page'));
@@ -227,20 +254,27 @@ async function startDaemon() {
             {
               store_id: 'S1',
               name: '主库',
-              collections: [{ collection_id: 'C1', name: 'C1', docs: 1, notes: 0 }]
+              collections: storeCollections()
             }
           ]
         })
       );
     }
     if (pathname === '/stores/S1/collections') {
-      return reply(res, 200, envelope({ collections: [{ collection_id: 'C1', name: 'C1', docs: 1, notes: 0 }] }));
+      return reply(res, 200, envelope({ collections: storeCollections() }));
     }
     if (pathname === '/collections/C1/docs') {
       return reply(
         res,
         200,
         envelope({ docs: [{ doc_id: 'd1', slug: SLUG, title: 'Solfeggio', format: 'pdf', pages: 180, status: 'ready' }] })
+      );
+    }
+    if (pathname === '/collections/C2/docs') {
+      return reply(
+        res,
+        200,
+        envelope({ docs: [{ doc_id: 'd2', slug: SLUG, title: 'Solfeggio（另一版）', format: 'pdf', pages: 180, status: 'ready' }] })
       );
     }
     if (pathname === '/collections/C1/lines') {
@@ -562,6 +596,41 @@ try {
     const pages = data.jumps.map((item) => item.book_page).sort((a, b) => a - b);
     assert(JSON.stringify(pages) === '[50]', `pages=${JSON.stringify(pages)}`);
     assert(data.jumps.every((item) => item.slug === SLUG && item.confidence === 'verified'), JSON.stringify(data.jumps));
+  });
+
+  await check('跨库同 slug：跳过歧义，重扫成空结果会清掉该轮旧跳转', async () => {
+    // 先只有一本：正常记下一条。
+    const first = dataOf(await request('POST', `${PREFIX}/session/${AMB_SID}/jumps/scan`, { turn: 1 }));
+    assert(first.jumps.length === 1, `首次应记 1 条：${JSON.stringify(first.jumps)}`);
+    const storedBefore = JSON.parse(fs.readFileSync(path.join(process.env.KB_RUNTIME_DIR, 'session-jumps.json'), 'utf8'));
+    assert(storedBefore.sessions[AMB_SID].turns['1'].jumps.length === 1, '首次没有落盘');
+
+    // 第二个库也有同名 slug：不能再静默挑第一本。
+    extraSlugCollection = true;
+    try {
+      const second = dataOf(await request('POST', `${PREFIX}/session/${AMB_SID}/jumps/scan`, { turn: 1, force: true }));
+      assert(second.jumps.length === 0, `歧义时不该猜：${JSON.stringify(second.jumps)}`);
+      const skip = second.skipped.find((item) => item.reason === 'ambiguous-slug');
+      assert(skip, `skipped=${JSON.stringify(second.skipped)}`);
+      assert(skip.slug === SLUG, `skip.slug=${skip.slug}`);
+      assert(
+        Array.isArray(skip.collections) && skip.collections.length === 2 && skip.collections.includes('C2'),
+        `skip.collections=${JSON.stringify(skip.collections)}`
+      );
+      // 重扫出空结果：这一轮的旧跳转必须被删掉，而不是留在列表里让用户点错书。
+      const list = dataOf(await request('GET', `${PREFIX}/session/${AMB_SID}/jumps`));
+      assert(list.total === 0, `旧跳转没清掉：total=${list.total}`);
+      const storedAfter = JSON.parse(fs.readFileSync(path.join(process.env.KB_RUNTIME_DIR, 'session-jumps.json'), 'utf8'));
+      assert(
+        !storedAfter.sessions[AMB_SID] || !storedAfter.sessions[AMB_SID].turns['1'],
+        `盘上还留着第 1 轮：${JSON.stringify(storedAfter.sessions[AMB_SID])}`
+      );
+      const state = dataOf(await request('GET', `${PREFIX}/session/${AMB_SID}/state`));
+      assert(state.jumps.total === 0, `state total=${state.jumps.total}`);
+    } finally {
+      extraSlugCollection = false;
+    }
+    return '歧义跳过（2 个库）→ 旧跳转清空';
   });
 
   await check('daemon 掉线：scan 200 + skipped daemon-down，历史仍可读', async () => {

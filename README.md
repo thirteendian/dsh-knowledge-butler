@@ -5,6 +5,7 @@ DeepSeek Harness 插件：一个本地知识库，**人翻得顺，agent 也查�
 - **资料**：书目/文档按领域（collection）入库，md / txt / pdf 自动切块建索引，读的时候能按页码跳。
 - **笔记**：跨资料库的**一个全局笔记库**，不属于任何 collection；Markdown 书写，阅读器按 GitHub / VSCode 的样子渲染；稳定的 `note_id`，改名不断链。笔记索引与资料库索引完全分开。
 - **学习线**：一条线记「学到哪、会了什么、还悬着什么、下一步做什么、什么该复习」，按 `rev` 写不互相覆盖。
+- **学习面板**：主面板新增「学习」页，把学习域、知识点、关系与「域派生进度」画成一张径向图（节点打开笔记/PDF 证据）；可新建/选择/续学学习项目，也可以勾多个学习域做**逐域原子**联合训练。每个域单独一条训练事件、逐域显示 `from → to` 与事件 ID，部分失败单独标红，撤销走补偿事件（`POST /learning/trainings/{id}/revert`）。对话页 Dock 的「学习」按钮复用同一份 Host 绑定，可把当前会话绑到某条学习线。
 - **核对原文**：正文里的 `[[slug#p49]]` 是**书页**引用；点一下，内嵌阅读器按这本书的 `book_to_pdf` 逐页表（来自 `kb/index/page_map.csv`）和 `page_offset` 换算成 PDF 页再打开（浏览器自带 PDF 引擎，整本可翻、可选中、可搜索）。分段偏移、扫成一页两页的都认。换算表里查不到这一页时，`GET /docs/{id}/pdfinfo?page=49` 的 `pdf_page` 是 `null`（不猜）；阅读器对 `unknown` 映射同样返回 `null` 并提示切到逐页，**不会把书页号硬当 PDF 页**，精确跳页依赖 `page_map` / `book_to_pdf`。
   - **旧库（升级前 OCR 的）跳页不必重导入**：新版本给 `page_offset.raw` 的解析加了兜底，重启 daemon 后 `[[C011#p49]]` 能换算到 PDF 28/29 —— 书页→PDF 页是读时换算，不依赖索引里有没有记这一页。
   - **但「按 p49 取正文」仍取决于页标**：`GET /docs/{id}?page=49`、`kb_get page=49` 要 OCR chunk 里有 p49 的页标；旧库跨页扫描只记了偶数书页（左页），所以按右页**引用正文**仍需重导入/重建索引。步骤：先保留旧 OCR run 目录（回滚用）→ 设置页对这本书「重新识别」或 `POST /docs/{id}/ocr {force:true}` → 确认新 run 的 p49/p51 都能查到 → 再删旧 run。
@@ -102,7 +103,10 @@ npm run pack:check             # 发布门禁：npm pack → 解包 → import +
 | `server/.venv/bin/python tests/ocr_batches.py` | 批次 110 项：建批次 → 阶段 1 门 → 逐本 OCR → 阶段 2 review/fix/reassemble/verify/archive，含 sample 抽页、force 拒绝、fix 校验、二次归档、重开轮次与上一轮交接、page-map 重建/重复页判断、页级标注、原 PDF sha 不变、辅助 PDF 审计/清理 |
 | `node tests/ocr_host.mjs` | OCR Host 会话层 9 项：用假 ctx 验证「阶段 → 建会话 → 审批 never → 回写 sessionId → prompt」，以及两阶段提示词的关键约束 |
 | `node tests/host.mjs` | Host 层 45 项：代理与 Range 透传、/ping、/credential 掩码、/admin/key、/settings 类型化白名单、/session/{id}/state 与 /message、agent 层注册（提示段同步返回）与撤销、上传、断开只停自己 |
-| `node tests/client.mjs` | 客户端装配 22 项：ModuleLoader 装载、插槽注册（面板 + 阅读器 + 对话页三面）、图标、样式只注入一次 |
+| `node tests/client.mjs` | 客户端装配 30 项：ModuleLoader 装载、插槽注册（面板 + 阅读器 + 对话页三面）、图标、样式只注入一次；学习面板 5 项用 `/learning/*` 夹具覆盖图谱/项目/证据、逐域训练部分失败与 revert、Domain/Concept/关系表单、Dock bind、空态与离线横幅 |
+| `node tests/test_learning_ui.js` | 学习脉络图展示层 10 项：mock DTO 沙箱，状态/关系/证据/键盘/折叠/空态/移动 CSS、源码无网络/DOM 依赖 |
+| `node tests/learning_ui.mjs` | 学习 UI 契约 8 项：47 组件与 CSS 已进构建且只有一套图、30-data/46-agent/40-shell 接线、DomainProgress→域状态、TrainingEvent→逐域变化与事件 ID、pattern 续学 |
+| `node tests/learning_host.mjs` | Host 学习绑定 23 项：假 cordis ctx 起真实 daemon，`/learning/state` 空/绑定/跨工作区/needs_choice/唯一活跃线回退、`kb_learning_train` 幂等、笔记提交回写、提示撤销 |
 | `node tests/reader.mjs` | 阅读器跳页/失败态 14 项：沙箱里跑真实的 `client/src/45-reader.js`，断言 iframe 的 `#page=` 用 PDF 页而不是书页号、404/断网失败态与「切到逐页」、`invalidate()` 后重新请求 `pdfinfo`、`page_offset` 回退不猜、逐页模式仍按书页号取 `page.png`、关最后一个标签不再渲染 |
 | `node scripts/check-pdf-jump.mjs` | 真库实测打开/跳页：以 `page_map.csv` 为 oracle，逐本抽首/中/末三页核对 `pdfinfo` 的书页→PDF 页换算、`/pdf` 的 Range 206、`page.png` 的 `x-kb-page`/`x-kb-pdf-page` 头与 PNG 魔数、越界页 404 |
 | `server/.venv/bin/python tests/eval_search.py` | 检索评测：45 条 golden 查询的 recall@8 / MRR@8 / p50 / p95 + 5 条 no-match（`--no-key` 可离线跑） |
